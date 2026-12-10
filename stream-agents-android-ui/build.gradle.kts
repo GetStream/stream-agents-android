@@ -19,6 +19,8 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             test.useJUnitPlatform()
+            // A socket bug otherwise hangs the build instead of failing it.
+            test.systemProperty("junit.jupiter.execution.timeout.default", "60s")
         }
     }
 }

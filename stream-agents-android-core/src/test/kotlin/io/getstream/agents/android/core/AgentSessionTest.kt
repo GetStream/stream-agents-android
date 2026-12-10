@@ -60,7 +60,9 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -3643,6 +3645,98 @@ class AgentSessionTest {
                     chat.conversation.value.state,
                     "detach $it ended the conversation",
                 )
+            }
+        }
+
+    @Test
+    fun `a socket the router closes while it restarts shows its failure as soon as the session reads disconnected`() =
+        runBlocking {
+            val chat = call()
+            val seen = CompletableDeferred<AgentsException?>()
+            val watcher =
+                launch(Dispatchers.Unconfined) {
+                    chat.isConnected.first { !it }
+                    seen.complete(chat.failure.value)
+                }
+
+            router.script.send(Script.Close(1012, "the router is restarting"))
+
+            withTimeout(5.seconds) { watcher.join() }
+            assertEquals(
+                1012,
+                assertIs<AgentsException.SocketClosed>(withTimeout(5.seconds) { seen.await() }).code,
+            )
+        }
+
+    @Test
+    fun `a reader busy with a frame when the session is detached does not end the conversation`() =
+        runBlocking {
+            val chat = agents.chat()
+            val inside = CountDownLatch(1)
+            val hold = CountDownLatch(1)
+            // Unconfined, so this runs on the session's reader thread and holds it in the middle of
+            // a frame.
+            val watcher =
+                launch(Dispatchers.Unconfined) {
+                    chat.conversation.first { it.state == Conversation.State.Responding }
+                    inside.countDown()
+                    hold.await(5, TimeUnit.SECONDS)
+                }
+            try {
+                router.script.send(Script.Send("""{"type":"responding","turn_id":"t1"}"""))
+                withContext(Dispatchers.IO) { assertTrue(inside.await(5, TimeUnit.SECONDS)) }
+
+                chat.detach()
+                // The router's connection ends once the client has read its close frame, so the
+                // reader has a closed socket to reach.
+                until { router.socketsGone.get() > 0 }
+            } finally {
+                hold.countDown()
+            }
+            withTimeout(5.seconds) { watcher.join() }
+
+            val ended =
+                withTimeoutOrNull(1_000) {
+                    chat.conversation.first { it.state == Conversation.State.Ended }
+                }
+            assertNull(ended, "the reader held mid-frame ended a detached conversation")
+            assertNull(chat.failure.value)
+        }
+
+    @Test
+    fun `a drop the reader was handling when the session is detached leaves no failure and keeps the state`() =
+        runBlocking {
+            val chat = call()
+            val before = chat.conversation.value.state
+            val handling = CountDownLatch(1)
+            val detached = CountDownLatch(1)
+            // The reader logs the drop before it stops the session, so holding it there holds it
+            // with the error in hand.
+            Log.beforeLogged = { entry ->
+                if (
+                    entry.message.orEmpty().startsWith("session ${chat.session.id}: socket dropped")
+                ) {
+                    handling.countDown()
+                    detached.await(5, TimeUnit.SECONDS)
+                }
+            }
+            try {
+                router.script.send(Script.Close(1012, "the router is restarting"))
+                withContext(Dispatchers.IO) { assertTrue(handling.await(5, TimeUnit.SECONDS)) }
+
+                chat.detach()
+                detached.countDown()
+
+                val ended =
+                    withTimeoutOrNull(1_000) {
+                        chat.conversation.first { it.state == Conversation.State.Ended }
+                    }
+                assertNull(ended, "the reader holding a drop ended a detached conversation")
+                assertEquals(before, chat.conversation.value.state)
+                assertNull(chat.failure.value)
+            } finally {
+                Log.beforeLogged = null
+                detached.countDown()
             }
         }
 

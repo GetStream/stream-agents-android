@@ -1277,8 +1277,14 @@ internal constructor(
     }
 
     private fun stopped(error: AgentsException?) {
-        stoppedBy.value = error
         synchronized(lifecycle) {
+            // A reader that was still running when detach() or close() let go of the session
+            // reaches this
+            // once its socket closes. The stop that ran first decides the state, so this later one
+            // does nothing.
+            if (phase == Phase.Closed) return
+            // Before isConnected turns false, so a collector of it that reads failure sees why.
+            stoppedBy.value = error
             phase = Phase.Closed
             connected.value = false
         }

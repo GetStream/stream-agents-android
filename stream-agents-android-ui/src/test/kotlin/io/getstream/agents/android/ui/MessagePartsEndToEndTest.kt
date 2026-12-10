@@ -95,7 +95,7 @@ class MessagePartsEndToEndTest {
             val state = AgentSessionState.create(scope = scope) { agents.agent("concierge").chat() }
 
             withTimeout(5_000) { state.connection.first { it is SessionConnectionState.Ready } }
-            server.socketReady.await()
+            withTimeout(5_000) { server.socketReady.await() }
 
             // Turn 1: user asks -> agent thinks, runs web_search, streams prose + OpenUI card.
             state.createResponse("Find a lakeside restaurant in Ohrid")
@@ -240,7 +240,7 @@ class MessagePartsEndToEndTest {
             val state = AgentSessionState.create(scope = scope) { agents.agent("travel").chat() }
 
             withTimeout(5_000) { state.connection.first { it is SessionConnectionState.Ready } }
-            server.socketReady.await()
+            withTimeout(5_000) { server.socketReady.await() }
 
             state.createResponse("Show me my flight card")
             val flightRequest = server.awaitResponseRequest()
