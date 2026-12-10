@@ -222,5 +222,4 @@ Building, testing, regenerating the models and releasing are in [DEVELOPMENT.md]
 
 ## License
 
-The SDK is distributed under the [Stream License](LICENSE). Releases up to 0.9.1 were published from
-[GetStream/Agents](https://github.com/GetStream/Agents) under Apache-2.0.
+The SDK is distributed under the [Stream License](LICENSE).
