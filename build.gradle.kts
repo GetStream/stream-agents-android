@@ -17,10 +17,19 @@ streamProject {
 
     spotless {
         useKtfmt = true
+        // generate.py writes these; its --check compares them byte for byte.
+        excludePatterns = setOf("**/generated/**")
     }
 
     coverage {
-        includedModules = emptySet()
+        includedModules =
+            setOf(
+                "stream-agents-android-core",
+                "stream-agents-android-ui",
+                "stream-agents-android-voice",
+                "stream-agents-android-openui",
+                "stream-agents-android-a2ui",
+            )
     }
 
     publishing {
@@ -33,4 +42,9 @@ detekt {
     toolVersion = "1.23.8"
     config.setFrom(file("config/detekt/detekt.yml"))
     buildUponDefaultConfig = true
+}
+
+apiValidation {
+    ignoredProjects += listOf("stream-agents-android-sample")
+    ignoredPackages += listOf("io.getstream.agents.android.ui.internal")
 }

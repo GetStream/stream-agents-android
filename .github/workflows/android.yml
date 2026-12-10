@@ -1,0 +1,34 @@
+name: Android CI
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+
+  pull_request:
+    branches:
+      - '**'
+
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Develop runs finish so they save the Gradle caches; a newer push only replaces a queued one.
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+jobs:
+  android-ci:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: GetStream/stream-build-conventions-android/.github/workflows/android-ci.yml@8a04423d70cb03e6f6133bc050971fa2fc4a79a3 # v1.7.0
+    with:
+      save-gradle-cache: true
+
+  remove-older-gradle-caches:
+    needs: android-ci
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+    permissions:
+      actions: write
+    uses: GetStream/stream-build-conventions-android/.github/workflows/gradle-cache-cleanup.yml@8a04423d70cb03e6f6133bc050971fa2fc4a79a3 # v1.7.0

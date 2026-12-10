@@ -22,3 +22,5 @@ jobs:
     permissions:
       # The submission job needs it; the other two jobs of the workflow keep read access.
       contents: write
+    with:
+      exclude-projects: ':stream-agents-android-sample'
