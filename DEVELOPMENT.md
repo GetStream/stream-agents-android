@@ -95,5 +95,4 @@ Releases follow the Stream build conventions, as in the other Stream Android SDK
 - **A snapshot:** run the `Publish Snapshot` workflow. It publishes
   `X.Y.Z-<yyyyMMddHHmm>-SNAPSHOT`, one patch above `version`, which expires after 7 days.
 
-Don't change `version` by hand. Releases up to 0.9.1 were published from GetStream/Agents
-(`sdk-kotlin-v*` tags there); 0.9.2 is the first from this repository.
+Don't change `version` by hand.
