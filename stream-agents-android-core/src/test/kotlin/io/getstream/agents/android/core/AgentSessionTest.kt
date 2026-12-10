@@ -3917,15 +3917,14 @@ class AgentSessionTest {
         }
 
     @Test
-    fun `a session that keeps no transcript has no channel to open or watch`() = runBlocking {
+    fun `a session that keeps no transcript has no channel to watch`() = runBlocking {
         val chat = agents.chat()
-        val context = ContextWrapper(null)
 
-        val opening = assertFailsWith<AgentsException.Configuration> { chat.chat(context) }
         val watching =
-            assertFailsWith<AgentsException.Configuration> { chat.channelState(context, this) }
-        assertEquals(opening.message, watching.message)
-        assertTrue(opening.message.orEmpty().contains("keeps no transcript"))
+            assertFailsWith<AgentsException.Configuration> {
+                chat.conversationChannel(ContextWrapper(null), this)
+            }
+        assertTrue(watching.message.orEmpty().contains("keeps no transcript"))
         chat.close()
     }
 

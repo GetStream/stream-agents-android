@@ -617,9 +617,6 @@ public final class io/getstream/agents/android/core/ChannelMessage {
 }
 
 public final class io/getstream/agents/android/core/ChatKt {
-	public static final fun channelState (Lio/getstream/agents/android/core/AgentSession;Landroid/content/Context;Lkotlinx/coroutines/CoroutineScope;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun channelState$default (Lio/getstream/agents/android/core/AgentSession;Landroid/content/Context;Lkotlinx/coroutines/CoroutineScope;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun chat (Lio/getstream/agents/android/core/AgentSession;Landroid/content/Context;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun conversationChannel (Lio/getstream/agents/android/core/AgentSession;Landroid/content/Context;Lkotlinx/coroutines/CoroutineScope;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun conversationChannel$default (Lio/getstream/agents/android/core/AgentSession;Landroid/content/Context;Lkotlinx/coroutines/CoroutineScope;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun overlay (Lio/getstream/agents/android/core/LiveUI;Ljava/util/List;)Ljava/util/Map;
