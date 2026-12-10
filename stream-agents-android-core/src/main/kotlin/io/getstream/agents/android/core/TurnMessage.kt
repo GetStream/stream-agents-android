@@ -199,7 +199,7 @@ public data class TurnMessage(
 
 /**
  * The conversation as messages, for a session kept in no channel, an incognito one, to show with
- * Stream's AI components; a kept session's messages are its channel's ([chat]). A new list each
+ * Stream's AI components; a kept session's messages are its Stream Chat channel's. A new list each
  * time the conversation, the calls waiting in [AgentSession.approvals] or the socket changes. A
  * waiting call asks the user `setUser` named.
  */

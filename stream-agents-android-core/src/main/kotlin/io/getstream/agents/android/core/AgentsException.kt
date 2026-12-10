@@ -77,8 +77,12 @@ public sealed class AgentsException(message: String, cause: Throwable? = null) :
     /** What was asked for cannot be sent, and was refused before any request. */
     public class Configuration(message: String) : AgentsException(message)
 
-    /** Connecting to Stream Chat failed for a reason Stream's Chat SDK gave rather than threw. */
-    public class ChatFailed(reason: String) : AgentsException(reason)
+    /**
+     * Stream Chat failed: connecting to it, or reading the conversation's channel. [reason] is what
+     * Stream said, and [cause], when there is one, what it failed with.
+     */
+    public class ChatFailed @JvmOverloads constructor(reason: String, cause: Throwable? = null) :
+        AgentsException(reason, cause)
 
     /** Joining the call failed for a reason Stream's Video SDK gave rather than threw. */
     public class CallFailed(reason: String) : AgentsException(reason)

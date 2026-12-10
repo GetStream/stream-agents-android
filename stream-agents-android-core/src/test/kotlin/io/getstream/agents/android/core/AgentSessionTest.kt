@@ -20,9 +20,6 @@ package io.getstream.agents.android.core
 
 import android.content.ContextWrapper
 import android.util.Log
-import io.getstream.chat.android.models.Attachment
-import io.getstream.chat.android.models.Message
-import io.getstream.chat.android.models.User as ChatUser
 import io.ktor.websocket.CloseReason
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -1558,15 +1555,15 @@ class AgentSessionTest {
             val ran = CopyOnWriteArrayList<String>()
             val chat = agents.chat(SessionOptions(tools = listOf(refund(ran))))
             val reply =
-                Message(
+                ChannelMessage(
                     id = "m1",
-                    user = ChatUser(id = "a1"),
+                    userId = "a1",
                     attachments =
                         listOf(
-                            Attachment(
+                            ChannelAttachment(
                                 type = "ai_tool_call",
                                 name = "issue_refund",
-                                extraData =
+                                extra =
                                     mapOf(
                                         "id" to "c1",
                                         "status" to "awaiting_approval",
@@ -1579,7 +1576,7 @@ class AgentSessionTest {
                                     ),
                             )
                         ),
-                    extraData =
+                    custom =
                         mapOf("support_runtime" to mapOf("command_id" to "m1", "turn_id" to "t1")),
                 )
 
@@ -3920,15 +3917,14 @@ class AgentSessionTest {
         }
 
     @Test
-    fun `a session that keeps no transcript has no channel to open or watch`() = runBlocking {
+    fun `a session that keeps no transcript has no channel to watch`() = runBlocking {
         val chat = agents.chat()
-        val context = ContextWrapper(null)
 
-        val opening = assertFailsWith<AgentsException.Configuration> { chat.chat(context) }
         val watching =
-            assertFailsWith<AgentsException.Configuration> { chat.channelState(context, this) }
-        assertEquals(opening.message, watching.message)
-        assertTrue(opening.message.orEmpty().contains("keeps no transcript"))
+            assertFailsWith<AgentsException.Configuration> {
+                chat.conversationChannel(ContextWrapper(null), this)
+            }
+        assertTrue(watching.message.orEmpty().contains("keeps no transcript"))
         chat.close()
     }
 

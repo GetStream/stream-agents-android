@@ -47,7 +47,7 @@ Add only the modules your app needs. An app that only chats never pulls in WebRT
 
 ## Installation
 
-The SDK and the Stream Chat it uses come from Stream's Maven repository:
+The SDK and the Stream libraries it uses come from Stream's Maven repository:
 
 ```kotlin
 // settings.gradle.kts

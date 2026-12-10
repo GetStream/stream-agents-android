@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.ui
 
 import android.content.Context
@@ -29,26 +31,19 @@ import io.getstream.agents.android.core.AgentEvent
 import io.getstream.agents.android.core.AgentSession
 import io.getstream.agents.android.core.AgentsException
 import io.getstream.agents.android.core.AudioNotes
+import io.getstream.agents.android.core.ChannelAttachment
+import io.getstream.agents.android.core.ChannelMessage
 import io.getstream.agents.android.core.Conversation
 import io.getstream.agents.android.core.ImageSource
+import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.LiveReasoning
 import io.getstream.agents.android.core.LiveUI
 import io.getstream.agents.android.core.TurnMessage
-import io.getstream.agents.android.core.channelState
-import io.getstream.agents.android.core.chat
+import io.getstream.agents.android.core.conversationChannel
 import io.getstream.agents.android.core.overlay
 import io.getstream.agents.android.core.read
 import io.getstream.agents.android.core.shownToolCall
 import io.getstream.agents.android.core.turnMessages
-import io.getstream.chat.android.client.ChatClient
-import io.getstream.chat.android.client.api.state.loadOlderMessages
-import io.getstream.chat.android.client.channel.state.ChannelState
-import io.getstream.chat.android.client.events.ChatEvent
-import io.getstream.chat.android.client.events.MessageUpdatedEvent
-import io.getstream.chat.android.models.Attachment
-import io.getstream.chat.android.models.Message
-import io.getstream.result.Result
-import io.getstream.result.call.Call
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.Locale
@@ -56,6 +51,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -66,8 +62,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -123,7 +117,7 @@ private data class ToolDecisionState(val isSending: Boolean = false, val failed:
  * Connects [session] to a live [ChatEngine] bound to [scope].
  *
  * Persistent sessions (`session.session.conversationId.isNotEmpty()`) watch their Stream Chat
- * channel, fold live reasoning windows from `MessageUpdatedEvent`, and overlay streaming socket UI
+ * channel, fold live reasoning windows from its message updates, and overlay streaming socket UI
  * onto channel messages with incremental per-id caching. Incognito sessions map
  * `session.turnMessages` directly without opening a Stream Chat channel.
  */
@@ -137,13 +131,13 @@ internal suspend fun connectChatEngine(
 ): ChatEngine {
     val app = context?.applicationContext ?: context
     val isPersistent = session.session.conversationId.isNotEmpty()
-    val channel: StateFlow<ChannelState?>? =
+    val channel =
         if (isPersistent) {
             val channelContext =
                 checkNotNull(app) {
                     "StreamAgents needs an Android Context to watch a persistent chat channel."
                 }
-            session.channelState(channelContext, scope, CHANNEL_PAGE_SIZE)
+            session.conversationChannel(channelContext, scope, CHANNEL_PAGE_SIZE)
         } else {
             null
         }
@@ -240,16 +234,13 @@ internal suspend fun connectChatEngine(
         val liveUi = LiveUI()
         val streamed = MutableStateFlow(0)
 
-        val subscription =
-            session.chat(checkNotNull(app)).subscribe { event: ChatEvent ->
-                if (event !is MessageUpdatedEvent) return@subscribe
-                val cid = session.session.conversationId
-                if (cid.isEmpty() || event.cid != cid) return@subscribe
-                reasoning.read(event.message)
-                val id = event.message.id
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            channel.updates.collect { message ->
+                reasoning.read(message)
+                val id = message.id
                 thinking.update { it + (id to (it[id] ?: 0) + 1) }
             }
-        scope.coroutineContext[Job]?.invokeOnCompletion { subscription.dispose() }
+        }
 
         scope.launch {
             session.conversation.collect { conv ->
@@ -258,29 +249,24 @@ internal suspend fun connectChatEngine(
         }
 
         scope.launch {
-            channel
-                .flatMapLatest { it?.endOfOlderMessages?.map { end -> !end } ?: flowOf(false) }
+            channel.endOfOlder
+                .map { end -> !end }
                 .distinctUntilChanged()
                 .collect { hasOlderMessagesFlow.value = it }
         }
 
         scope.launch {
-            channel
-                .flatMapLatest { it?.messages ?: flowOf(emptyList()) }
+            channel.messages
                 .map { list ->
-                    list
-                        .lastOrNull { it.deletedAt == null }
-                        ?.let { carriesToolSteps(it.extraData) } == true
+                    list.lastOrNull { it.deletedAt == null }?.let { carriesToolSteps(it.custom) } ==
+                        true
                 }
                 .distinctUntilChanged()
                 .collect { latestCarriesToolStepsFlow.value = it }
         }
 
         scope.launch {
-            val kept =
-                channel
-                    .flatMapLatest { it?.messages ?: flowOf(emptyList()) }
-                    .map { list -> list.filter { it.deletedAt == null } }
+            val kept = channel.messages.map { list -> list.filter { it.deletedAt == null } }
             val cache = HashMap<String, CachedChannelMessage>()
             combine(kept, thinking, streamed) { rawMessages, versions, _ ->
                     val live = liveUi.overlay(rawMessages)
@@ -554,20 +540,18 @@ internal suspend fun connectChatEngine(
     }
 
     fun doLoadOlderMessages() {
-        val cid = channel?.value?.cid ?: return
+        val chat = channel ?: return
         if (!hasOlderMessagesFlow.value || loadOlderJob?.isActive == true) return
         loadingOlderFlow.value = true
         loadOlderJob =
             scope.launch {
                 try {
-                    val page =
-                        ChatClient.instance().loadOlderMessages(cid, CHANNEL_PAGE_SIZE).await()
-                    if (page is Result.Failure) {
-                        if (!page.isCanceled)
-                            pagingErrorFlow.value = AgentsException.ChatFailed(page.value.message)
-                    } else {
-                        pagingErrorFlow.value = null
-                    }
+                    chat.loadOlder()
+                    pagingErrorFlow.value = null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    pagingErrorFlow.value = AgentsException.reporting(e)
                 } finally {
                     loadingOlderFlow.value = false
                 }
@@ -581,7 +565,7 @@ internal suspend fun connectChatEngine(
         }
         scope.launch {
             try {
-                val rawMessages = channel?.value?.messages?.value.orEmpty()
+                val rawMessages = channel?.messages?.value.orEmpty()
                 val shown = session.shownToolCall(rawMessages, toolCallId)
                 if (shown != null) {
                     session.decide(shown, allowed)
@@ -818,7 +802,7 @@ internal fun createPreviewChatEngine(
 // ---------------------------------------------------------------------------
 
 private class CachedChannelMessage(
-    val source: Message,
+    val source: ChannelMessage,
     val version: Int,
     val live: Map<String, Any?>?,
     val built: AIMessage,
@@ -832,7 +816,7 @@ private class CachedTurnMessage(val source: TurnMessage, val built: AIMessage)
  * nobody named: anybody in the channel can post a message carrying a tool call step.
  */
 internal fun buildChannelMessage(
-    message: Message,
+    message: ChannelMessage,
     reasoning: LiveReasoning,
     liveCustomData: Map<String, Any?>?,
     startTimeLookup: (callId: String, status: ToolCallStatus, durationMs: Long?) -> Long?,
@@ -841,23 +825,23 @@ internal fun buildChannelMessage(
 ): AIMessage {
     val customData =
         if (liveCustomData != null) {
-            message.extraData + liveCustomData
+            message.custom + liveCustomData
         } else {
-            message.extraData
+            message.custom
         }
-    val isAgents = agentId.isNotEmpty() && message.user.id == agentId
+    val isAgents = agentId.isNotEmpty() && message.userId == agentId
     return AIMessage(
         id = message.id,
         role = if (message.isAgentReply) MessageRole.Assistant else MessageRole.User,
         text = message.text,
-        isGenerating = message.extraData["generating"] == true,
+        isGenerating = message.custom["generating"] == true,
         parts =
             parseMessageParts(
                 rawSteps =
                     message.attachments.map { attachment ->
-                        attachment.type.orEmpty() to
-                            (attachment.extraData +
-                                ("name" to (attachment.name ?: attachment.extraData["name"])))
+                        attachment.type to
+                            (attachment.extra +
+                                ("name" to (attachment.name ?: attachment.extra["name"])))
                     },
                 text = message.text,
                 customData = customData,
@@ -949,10 +933,10 @@ private fun overlayToolDecisions(
 // Attachment & structured part parsing
 // ---------------------------------------------------------------------------
 
-private val Message.isAgentReply: Boolean
+private val ChannelMessage.isAgentReply: Boolean
     get() =
-        extraData["ai_generated"] == true ||
-            (extraData["support_runtime"] as? Map<*, *>)?.get("role") == "assistant"
+        custom["ai_generated"] == true ||
+            (custom["support_runtime"] as? Map<*, *>)?.get("role") == "assistant"
 
 private fun isReasoningStepType(type: String): Boolean =
     type == "ai_reasoning" || type == "reasoning"
@@ -1187,13 +1171,13 @@ private fun parseToolAuthorization(
     return null
 }
 
-private fun parseMediaAttachments(attachments: List<Attachment>): List<MessageAttachment> {
+private fun parseMediaAttachments(attachments: List<ChannelAttachment>): List<MessageAttachment> {
     if (attachments.isEmpty()) return emptyList()
     return attachments.mapNotNull { attachment ->
-        val type = attachment.type.orEmpty()
+        val type = attachment.type
         if (
             isReasoningStepType(type) ||
-                isToolCallStepType(type, attachment.extraData) ||
+                isToolCallStepType(type, attachment.extra) ||
                 isSourceStepType(type)
         ) {
             return@mapNotNull null
@@ -1204,7 +1188,7 @@ private fun parseMediaAttachments(attachments: List<Attachment>): List<MessageAt
             type == "audio" || type == "voiceRecording" || mime?.startsWith("audio/") == true
         val isImage = type == "image" || mime?.startsWith("image/") == true
         val isVideo = type == "video" || mime?.startsWith("video/") == true
-        val size = attachment.fileSize.toLong().takeIf { it > 0L }
+        val size = attachment.fileSize.takeIf { it > 0L }
         val name = attachment.title ?: attachment.name
 
         when {
@@ -1214,9 +1198,9 @@ private fun parseMediaAttachments(attachments: List<Attachment>): List<MessageAt
                     ?.let { url ->
                         val extras =
                             buildMap<String, Any> {
-                                attachment.extraData["duration"]?.let { put("duration", it) }
-                                attachment.extraData["waveform_data"]?.let { put("waveform", it) }
-                                attachment.extraData["waveform"]?.let { put("waveform", it) }
+                                attachment.extra["duration"]?.let { put("duration", it) }
+                                attachment.extra["waveform_data"]?.let { put("waveform", it) }
+                                attachment.extra["waveform"]?.let { put("waveform", it) }
                             }
                         MessageAttachment(
                             kind = MessageAttachment.Kind.Audio,
@@ -1250,7 +1234,7 @@ private fun parseMediaAttachments(attachments: List<Attachment>): List<MessageAt
                                 attachment.thumbUrl
                                     ?.takeIf { it.isNotBlank() }
                                     ?.let { put("thumb_url", it) }
-                                attachment.extraData["duration"]?.let { put("duration", it) }
+                                attachment.extra["duration"]?.let { put("duration", it) }
                             }
                         MessageAttachment(
                             kind = MessageAttachment.Kind.Video,
@@ -1444,8 +1428,3 @@ private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
 private fun photoScale(width: Int, height: Int): Float =
     if (width <= 0 || height <= 0) 1f
     else minOf(1f, PHOTO_LONGEST_SIDE.toFloat() / max(width, height))
-
-private val Result.Failure.isCanceled: Boolean
-    get() = (value as? io.getstream.result.Error.ThrowableError)?.cause is CancellationException
-
-private suspend fun <T : Any> Call<T>.await(): Result<T> = withContext(Dispatchers.IO) { execute() }

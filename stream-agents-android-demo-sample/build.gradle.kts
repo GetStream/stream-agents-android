@@ -41,6 +41,9 @@ kotlin {
     compilerOptions {
         // kotlin.time.Instant, as the SDK's timestamps are, is stable from Kotlin 2.3.
         optIn.add("kotlin.time.ExperimentalTime")
+        // The conversation's channel messages, which Stream's AI components show, come from the
+        // SDK's internal Chat client: no public API carries a kept conversation's history.
+        optIn.add("io.getstream.agents.android.core.InternalAgentsApi")
     }
 }
 

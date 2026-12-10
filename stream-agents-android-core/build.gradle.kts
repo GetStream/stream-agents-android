@@ -62,6 +62,8 @@ kotlin {
     compilerOptions {
         // kotlin.time.Instant and Clock are stable from Kotlin 2.3; on 2.2 they need this.
         optIn.add("kotlin.time.ExperimentalTime")
+        // Stream's Android core marks what this SDK uses of it internal to Stream's SDKs.
+        optIn.add("io.getstream.android.core.annotations.StreamInternalApi")
     }
 }
 
@@ -69,16 +71,19 @@ dependencies {
     api(libs.coroutines.core)
     api(libs.serialization.json)
     api(libs.okhttp)
-    api(libs.stream.chat.client)
-    // ProcessLifecycleOwner, which Stream Chat brings only at runtime.
+    // ProcessLifecycleOwner, which Stream's Android core brings only at runtime.
     implementation(libs.lifecycle.process)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.ktor.client.websockets)
+    // Stream Chat's socket. Never `api`: none of its types is part of this SDK's API.
+    implementation(libs.stream.android.core)
+    implementation(libs.stream.android.core.annotations)
 
     testImplementation(libs.kotlin.test)
     testImplementation(libs.org.json)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.ktor.server.cio)
     testImplementation(libs.ktor.server.websockets)
+    testImplementation(libs.ktor.client.mock)
 }
