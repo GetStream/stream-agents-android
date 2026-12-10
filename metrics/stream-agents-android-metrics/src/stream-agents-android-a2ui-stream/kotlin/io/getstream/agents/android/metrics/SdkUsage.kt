@@ -17,33 +17,10 @@
 package io.getstream.agents.android.metrics
 
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.platform.ComposeView
-import io.getstream.agents.android.a2ui.generativeui.A2UIRenderer
-import io.getstream.agents.android.core.StreamAgents
-import io.getstream.agents.android.core.User
-import io.getstream.agents.android.ui.AIUIHost
-import io.getstream.agents.android.ui.AgentSessionScreen
-import io.getstream.agents.android.ui.StreamAITheme
-import io.getstream.agents.android.ui.rememberAgentSessionState
 
-/** Shows the chat screen with the agent's interactive UI rendered by [A2UIRenderer]. */
+/** Uses core, the UI module and the A2UI module. */
 internal fun useSdk(activity: ComponentActivity) {
-    val agents = StreamAgents(apiKey = "key", context = activity)
-    agents.setUser(User(id = "metrics"), token = "token")
-    activity.setContentView(
-        ComposeView(activity).apply {
-            setContent {
-                StreamAITheme {
-                    val state = rememberAgentSessionState {
-                        agents.agent("metrics").sessions.create()
-                    }
-                    val ui =
-                        AIUIHost(renderers = listOf(A2UIRenderer())) { action ->
-                            println(action.label)
-                        }
-                    AgentSessionScreen(state, ui = ui)
-                }
-            }
-        }
-    )
+    val agents = useCore(activity)
+    useUi(activity, agents)
+    useA2ui(activity, agents)
 }

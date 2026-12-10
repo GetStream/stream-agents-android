@@ -17,27 +17,9 @@
 package io.getstream.agents.android.metrics
 
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.platform.ComposeView
-import io.getstream.agents.android.core.StreamAgents
-import io.getstream.agents.android.core.User
-import io.getstream.agents.android.ui.AgentSessionScreen
-import io.getstream.agents.android.ui.StreamAITheme
-import io.getstream.agents.android.ui.rememberAgentSessionState
 
-/** Shows the drop-in chat screen. */
+/** Uses core and the UI module. */
 internal fun useSdk(activity: ComponentActivity) {
-    val agents = StreamAgents(apiKey = "key", context = activity)
-    agents.setUser(User(id = "metrics"), token = "token")
-    activity.setContentView(
-        ComposeView(activity).apply {
-            setContent {
-                StreamAITheme {
-                    val state = rememberAgentSessionState {
-                        agents.agent("metrics").sessions.create()
-                    }
-                    AgentSessionScreen(state, suggestions = listOf("Hello"))
-                }
-            }
-        }
-    )
+    val agents = useCore(activity)
+    useUi(activity, agents)
 }
