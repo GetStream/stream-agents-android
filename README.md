@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/GetStream/stream-agents-android/actions/workflows/android.yml"><img src="https://github.com/GetStream/stream-agents-android/actions/workflows/android.yml/badge.svg" alt="Android CI" /></a>
-  <a href="https://stream-io-repo.com/io/getstream/stream-agents-android-ui/"><img src="https://img.shields.io/badge/Maven-0.9.1-green" alt="Maven 0.9.1" /></a>
+  <a href="https://stream-io-repo.com/io/getstream/stream-agents-android-ui/"><img src="https://img.shields.io/badge/Maven-0.9.2-green" alt="Maven 0.9.2" /></a>
   <a href="https://developer.android.com/about/versions"><img src="https://img.shields.io/badge/minSdk-24-lightblue" alt="minSdk 24" /></a>
   <a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-2.1%2B-purple" alt="Kotlin 2.1+" /></a>
   <a href="https://developer.android.com/compose"><img src="https://img.shields.io/badge/Jetpack-Compose-4285f4" alt="Jetpack Compose" /></a>
@@ -67,9 +67,9 @@ android {
 }
 
 dependencies {
-    implementation("io.getstream:stream-agents-android-ui:0.9.1")
+    implementation("io.getstream:stream-agents-android-ui:0.9.2")
     // Only for real-time voice
-    implementation("io.getstream:stream-agents-android-voice:0.9.1")
+    implementation("io.getstream:stream-agents-android-voice:0.9.2")
     // For the snippets below: setContent, BackHandler and the mic icon
     implementation(platform("androidx.compose:compose-bom:2026.06.01"))
     implementation("androidx.activity:activity-compose:1.10.1")
