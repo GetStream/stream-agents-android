@@ -41,6 +41,7 @@ include(":stream-agents-android-sample")
 include(":stream-agents-android-demo-sample")
 include(":stream-agents-android-default-sample")
 include(":stream-agents-android-lix-sample")
+include(":metrics:stream-agents-android-metrics")
 
 buildCache {
     local {

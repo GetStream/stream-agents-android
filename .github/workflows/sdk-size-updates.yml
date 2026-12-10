@@ -1,0 +1,24 @@
+name: SDK size updates
+
+on:
+  push:
+    branches:
+      - develop
+
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  update-sdk-sizes:
+    permissions:
+      contents: read
+    uses: GetStream/stream-build-conventions-android/.github/workflows/sdk-size-updates.yml@8a04423d70cb03e6f6133bc050971fa2fc4a79a3 # v1.7.0
+    with:
+      release-bot-client-id: ${{ vars.ANDROID_RELEASE_BOT_CLIENT_ID }}
+      modules: "stream-agents-android-core stream-agents-android-ui stream-agents-android-voice stream-agents-android-openui stream-agents-android-a2ui"
+      metrics-project: "stream-agents-android-metrics"
+    secrets:
+      release-bot-private-key: ${{ secrets.ANDROID_RELEASE_BOT_PRIVATE_KEY }}
