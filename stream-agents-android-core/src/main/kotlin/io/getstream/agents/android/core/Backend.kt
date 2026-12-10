@@ -261,7 +261,7 @@ public class Backend(
         internal set
 
     /** The app's OkHttp client, or one built here on first use. */
-    private val okHttp: OkHttpClient by lazy { okHttpClient ?: OkHttpClient() }
+    internal val okHttp: OkHttpClient by lazy { okHttpClient ?: OkHttpClient() }
 
     /**
      * How long a client built next waits for the last user's to be disconnected: no longer than
