@@ -27,13 +27,15 @@ so text-only apps never pull in Stream Video / WebRTC (`libjingle_peerconnection
 artifact IDs, reverse-DNS lower-case Kotlin packages.
 
 - `core` is a headless `com.android.library`. It holds sessions, responses, the event socket,
-  `Conversation` state, tools, guests, scheduled tasks, router search, `session.chat(context)`,
-  `session.channelState(context, scope)`, `LiveReasoning`, `LiveUI`, and `TurnMessage`. It depends
-  on `stream-chat-android-client`, **never** on `stream-video-android-core`, Jetpack Compose, or
-  `stream-chat-android-ai-compose`. Internal cross-module hooks needed by `:voice`
-  (`Backend.shared`, `Backend.give`, `Backend.refreshedStreamToken`, `Backend.checkConnectedAs`,
-  `AgentSession.cameraFrames`, `AgentSession.awaitStop`, `CameraFrames`, `AgentsException.reporting`)
-  are annotated `@InternalAgentsApi`.
+  `Conversation` state, tools, guests, scheduled tasks, router search, the conversation's Stream
+  Chat channel (see **Stream Chat**), `LiveReasoning`, `LiveUI`, and `TurnMessage`. It depends on
+  `stream-android-core` as an `implementation` detail, **never** on `stream-chat-android-client`,
+  `stream-video-android-core`, Jetpack Compose, or `stream-chat-android-ai-compose`. Internal
+  cross-module hooks needed by `:ui` and `:voice` (`Backend.shared`, `Backend.give`,
+  `Backend.refreshedStreamToken`, `Backend.checkConnectedAs`, `AgentSession.conversationChannel`,
+  `ChannelMessage`, `ChannelAttachment`, `ConversationChannel`, `AgentSession.cameraFrames`,
+  `AgentSession.awaitStop`, `CameraFrames`, `AgentsException.reporting`) are annotated
+  `@InternalAgentsApi`.
 - `ui` depends on `:core` + Compose + Markdown and ships `AgentSessionState`, `SessionScreen`,
   `MessageList`, `MessageInput`, `MarkdownLatex`, `ToolCalls`, `Suggestions`, and `StreamAITheme`.
   It has **no** dependency on `:voice`, WebRTC, or `RECORD_AUDIO`.
@@ -43,7 +45,7 @@ artifact IDs, reverse-DNS lower-case Kotlin packages.
   `rememberVoiceState`, and `VoiceMeter`. It is the only module that depends on Stream Video or
   declares `RECORD_AUDIO`. Pass `AgentSessionState.session` to `rememberVoiceState(session = ...)`
   or `VoiceState.forSession(...)` to upgrade a chat session onto a voice call.
-- Stream Chat 7.15.0+ comes from `https://stream-io-repo.com`, not Maven Central;
+- `stream-android-core` comes from `https://stream-io-repo.com`, not Maven Central;
   `settings.gradle.kts` lists it for `io.getstream` only.
 - Apply `io.getstream.android.library` with `org.jetbrains.kotlin.android`, as the other Stream
   Android SDKs do.
@@ -195,7 +197,7 @@ frames with no network; most new event handling belongs there.
   every owed reply with no call running or waiting: on a call each `responded` is owed while it
   is spoken, and nothing carries it on once the call ends. A reported `failure` lasts until the person
   asks again or a `responding` begins. An incognito session has no
-  channel, so `chat()` throws: `AgentSession.turnMessages` (`TurnMessage.messages`) is the
+  channel, so `conversationChannel()` throws: `AgentSession.turnMessages` (`TurnMessage.messages`) is the
   conversation in the channel's shape, one reply per question, steps as `type to fields` for
   `AIMessagePart.parts`, rounds numbered across the reply, a call in `approvals` as
   `awaiting_approval` for the user `setUser` named. `AgentTransport` shows one from it.
@@ -261,19 +263,44 @@ for the router, Stream Chat and Stream Video. There is no call token and no cred
 
 - `Backend.shared(kind, open, disconnect)` builds one client per kind, key and user however many
   sessions ask, keyed before any token is asked for, and forgets one that failed to open.
-  `give(kind, client)` records the app's own, handed over with `agents.use(...)`. Both are
+  `give(kind, client)` records the app's own, handed over with `agents.use(video)`. Both are
   `internal`.
 - `agents.disconnect()` closes only what was built. Leaving a call or closing a session
   disconnects nothing; the next session reuses the client.
-- `ChatClient` and `StreamVideo` are one per process, and building another replaces the app's.
-  One the app built without handing it over is adopted if it is connected as the same user and
-  refused with `Configuration` otherwise. `Chat.kt` and `VoiceSession.kt` each remember the
-  last client they built, so they can tell their own instance from the app's.
+- `StreamVideo` is one per process, and building another replaces the app's. One the app built
+  without handing it over is adopted if it is connected as the same user and refused with
+  `Configuration` otherwise. `VoiceSession.kt` remembers the last client it built, so it can tell
+  its own instance from the app's.
 - A hand-written type that holds a token (`StreamCredentials`, `Guest`) overrides `toString()` to
   show it as `[redacted]` (`REDACTED`), since a data class prints every field. The generated
   models are internal and cannot be masked by the generator: never log one.
 - A token provider that asks `backend.streamCredentials(refresh = true)` again, never one fixed
   token: a token expires an hour in, and two clients refreshing at once fetch one.
+
+## Stream Chat
+
+The conversation's channel is read by a small client of this SDK's own (`core/.../chat`), not by
+Stream Chat's SDK: the router writes the conversation, so a device only reads it.
+
+- `ChatConnection` is one per key and user (`Backend.shared("chat", ...)`), disconnected on
+  sign-out. Its socket is `stream-android-core`'s `StreamClient` (`StreamChat.kt`, the only file
+  that names a core type; `coreIdentity` is the one place an Agents type becomes a core one), and
+  its requests go through `Backend.http()`, so the app's `OkHttpClient` carries them too. No core
+  type reaches a public signature, KDoc or sample.
+- `WatchedChannel` subscribes before it asks (`POST .../channels/{type}/{id}/query` with
+  `watch`), so an event that comes during the query is applied after it; it is watched again, and
+  read again, each time the socket opens with a new connection id; the last one following a
+  channel sends `stop-watching` when its scope ends. `ChannelMessages` is the pure state: thread
+  replies left out, shadowed messages hidden, an update older than what the last watch read
+  skipped, `channel.truncated` honoured.
+- Core reopens its socket only when the network or the app comes back; `ChatConnection` reopens
+  one Stream closed or that stopped answering health checks, while the app is in the foreground
+  with a network, with jittered backoff.
+- A request refused with code 40 is asked again once with a renewed token; 41–43 and others stand.
+  Core's own logs reach logcat at warning and above only (`CoreLog`), since below that it writes
+  every frame, and a frame holds what was said.
+- Messages are `ChannelMessage`, whose `custom` is every field Stream Chat does not define, at the
+  top or under `custom`, with numbers as `Double`, as Stream Chat's Android client read them.
 - Camera direction and state are set before joining, so no front-facing frame is published.
   Speakerphone on after joining, since a hands-free agent wants the speaker.
 - The camera is sampled for the agent through `call.videoFilter`, the call's one filter slot.
@@ -331,7 +358,7 @@ Stream License headers) before pushing; `generated/` is left as `generate.py` wr
 
 Reject it if it:
 
-- exposes a generated type, or a Stream type anywhere in `:core` except `chat()` and `channelState()` (or in `:voice` except `VoiceSession` and `StreamVideo` helpers);
+- exposes a generated type, or any Stream type in `:core` (a `stream-android-core` type nowhere, ever), or in `:voice` except `VoiceSession` and `StreamVideo` helpers;
 - pulls `stream-video-android-core`, WebRTC, Compose, or `RECORD_AUDIO` into `:core`, or WebRTC / `RECORD_AUDIO` into `:ui`;
 - sends a schema default the caller did not set;
 - answers tools from a collector, starts a second read loop, or replays `respond`/`tool_result`;
