@@ -38,6 +38,9 @@ include(":stream-agents-android-voice")
 include(":stream-agents-android-openui")
 include(":stream-agents-android-a2ui")
 include(":stream-agents-android-sample")
+include(":stream-agents-android-demo-sample")
+include(":stream-agents-android-default-sample")
+include(":stream-agents-android-lix-sample")
 
 buildCache {
     local {
