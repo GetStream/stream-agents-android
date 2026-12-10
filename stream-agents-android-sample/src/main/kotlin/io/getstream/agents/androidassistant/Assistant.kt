@@ -45,8 +45,8 @@ object Assistant {
     val routerUrl: String = BuildConfig.ROUTER_URL
 
     /**
-     * This app's backend, which is `go run ./backend` in `assistant`. A phone holds no secret
-     * to sign a Stream token with, so it asks this for one.
+     * This app's backend, which is `go run ./backend` in `assistant`. A phone holds no secret to
+     * sign a Stream token with, so it asks this for one.
      */
     val backendUrl: String = BuildConfig.BACKEND_URL
 
