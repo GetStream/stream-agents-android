@@ -18,5 +18,8 @@ package io.getstream.agents.android.metrics
 
 import androidx.activity.ComponentActivity
 
-/** The baseline uses no SDK module. */
-@Suppress("UNUSED_PARAMETER") internal fun useSdk(activity: ComponentActivity) = Unit
+/** Uses core and the UI module, which the OpenUI module builds on. */
+internal fun useSdk(activity: ComponentActivity) {
+    val agents = useCore(activity)
+    useUi(activity, agents)
+}

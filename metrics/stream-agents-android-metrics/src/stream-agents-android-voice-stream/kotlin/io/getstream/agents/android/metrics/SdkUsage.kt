@@ -17,26 +17,9 @@
 package io.getstream.agents.android.metrics
 
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.platform.ComposeView
-import io.getstream.agents.android.core.SessionOptions
-import io.getstream.agents.android.core.StreamAgents
-import io.getstream.agents.android.core.User
-import io.getstream.agents.android.voice.VoiceScreen
-import io.getstream.agents.android.voice.VoiceSession
-import io.getstream.agents.android.voice.rememberVoiceState
 
-/** Starts a voice call with an agent and shows the voice screen. */
+/** Uses core and the voice module. */
 internal fun useSdk(activity: ComponentActivity) {
-    val agents = StreamAgents(apiKey = "key", context = activity)
-    agents.setUser(User(id = "metrics"), token = "token")
-    activity.setContentView(
-        ComposeView(activity).apply {
-            setContent {
-                val voice = rememberVoiceState {
-                    VoiceSession.start(activity, agents, SessionOptions(agent = "metrics"))
-                }
-                VoiceScreen(state = voice, autoStart = true)
-            }
-        }
-    )
+    val agents = useCore(activity)
+    useVoice(activity, agents)
 }

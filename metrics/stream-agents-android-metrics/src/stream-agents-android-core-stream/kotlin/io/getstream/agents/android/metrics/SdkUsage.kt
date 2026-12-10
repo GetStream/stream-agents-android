@@ -17,20 +17,8 @@
 package io.getstream.agents.android.metrics
 
 import androidx.activity.ComponentActivity
-import io.getstream.agents.android.core.SessionOptions
-import io.getstream.agents.android.core.StreamAgents
-import io.getstream.agents.android.core.User
-import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.launch
 
-/** Signs in, opens a session and sends a message, as an app without the UI module would. */
+/** Uses core. */
 internal fun useSdk(activity: ComponentActivity) {
-    val agents = StreamAgents(apiKey = "key", context = activity)
-    agents.setUser(User(id = "metrics"), token = "token")
-    MainScope().launch {
-        val session = agents.agent("metrics").sessions.create(SessionOptions())
-        session.start()
-        session.responses.create("Hello")
-        session.conversation.collect { conversation -> println(conversation) }
-    }
+    useCore(activity)
 }

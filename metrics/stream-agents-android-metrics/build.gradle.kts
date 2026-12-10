@@ -4,17 +4,19 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// Measures what each SDK module adds to an app's release APK: for every module, a "stream" flavor
-// that calls the module's main entry points and a "baseline" flavor that doesn't, both shrunk by
-// R8. The size workflows report the difference between the two APKs.
-val sdkModules =
-    listOf(
-        "stream-agents-android-core",
-        "stream-agents-android-ui",
-        "stream-agents-android-voice",
-        "stream-agents-android-openui",
-        "stream-agents-android-a2ui",
+// Measures what each SDK module adds on top of the module it builds on, in an app's release APK:
+// for every module, a "stream" flavor that calls the module's main entry points and a "baseline"
+// flavor that calls only those of its base, both shrunk by R8. Core's base is an empty app. The
+// size workflows report the difference between the two APKs.
+val bases =
+    mapOf(
+        "core" to emptyList<String>(),
+        "ui" to listOf("core"),
+        "voice" to listOf("core"),
+        "openui" to listOf("core", "ui"),
+        "a2ui" to listOf("core", "ui"),
     )
+val sdkModules = bases.keys.map { "stream-agents-android-$it" }
 
 android {
     namespace = "io.getstream.agents.android.metrics"
@@ -45,6 +47,18 @@ android {
             create("$module-stream") { dimension = "sdk" }
         }
     }
+
+    // The code that uses each module, shared by the flavors that use it.
+    sourceSets {
+        bases.forEach { (module, base) ->
+            getByName("stream-agents-android-$module-baseline") {
+                base.forEach { java.srcDir("src/usage/$it/kotlin") }
+            }
+            getByName("stream-agents-android-$module-stream") {
+                (base + module).forEach { java.srcDir("src/usage/$it/kotlin") }
+            }
+        }
+    }
 }
 
 dependencies {
@@ -54,5 +68,10 @@ dependencies {
     compileOnly(platform(libs.compose.bom))
     compileOnly(libs.compose.runtime)
 
-    sdkModules.forEach { module -> "$module-streamImplementation"(project(":$module")) }
+    bases.forEach { (module, base) ->
+        "stream-agents-android-$module-streamImplementation"(project(":stream-agents-android-$module"))
+        base.lastOrNull()?.let {
+            "stream-agents-android-$module-baselineImplementation"(project(":stream-agents-android-$it"))
+        }
+    }
 }
