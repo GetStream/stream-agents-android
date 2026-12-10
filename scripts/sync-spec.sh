@@ -12,7 +12,7 @@ copy() { git -C "$agents" show "$sha:$1" > "$root/$2"; }
 copy acceleration/api/openapi.yaml spec/openapi.yaml
 copy acceleration/internal/api/sessionws.go spec/router/sessionws.go
 copy acceleration/internal/session/tool_call_state.go spec/router/tool_call_state.go
-copy examples/voice_agents/swift_assistant/app/SwiftAssistant/UIComponents.json \
+copy examples/voice_agents/assistant/UIComponents.json \
   stream-agents-android-sample/src/main/assets/UIComponents.json
 
 previous="$(sed -n 's/^agents_commit=//p' "$root/spec/SOURCE")"
@@ -21,7 +21,7 @@ previous="$(sed -n 's/^agents_commit=//p' "$root/spec/SOURCE")"
   echo "agents_commit=$sha"
   for p in acceleration/api/openapi.yaml acceleration/internal/api/sessionws.go \
     acceleration/internal/session/tool_call_state.go \
-    examples/voice_agents/swift_assistant/app/SwiftAssistant/UIComponents.json; do
+    examples/voice_agents/assistant/UIComponents.json; do
     echo "$(git -C "$agents" rev-parse "$sha:$p") $p"
   done
 } > "$root/spec/SOURCE"
@@ -31,4 +31,4 @@ previous="$(sed -n 's/^agents_commit=//p' "$root/spec/SOURCE")"
 echo "Agents commits since $previous that touched these files:"
 git -C "$agents" log --oneline "$previous..$sha" -- acceleration/api/openapi.yaml \
   acceleration/internal/api/sessionws.go acceleration/internal/session/tool_call_state.go \
-  examples/voice_agents/swift_assistant/app/SwiftAssistant/UIComponents.json
+  examples/voice_agents/assistant/UIComponents.json
