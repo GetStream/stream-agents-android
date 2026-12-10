@@ -42,8 +42,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
-      - name: Android platform 37
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" >/dev/null
+      # compileSdk 35 for the libraries, 36 for the sample, which Gradle configures too.
+      - name: Android platforms 35 and 36
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "platforms;android-36" >/dev/null
 
       - name: Posture and wire tests against Agents' files
         if: ${{ !cancelled() }}

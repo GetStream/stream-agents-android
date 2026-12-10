@@ -47,7 +47,7 @@ artifact IDs, reverse-DNS lower-case Kotlin packages.
   `settings.gradle.kts` lists it for `io.getstream` only.
 - Apply `io.getstream.android.library` with `org.jetbrains.kotlin.android`, as the other Stream
   Android SDKs do.
-- compileSdk 36 and the dependency versions match the other Stream Android SDKs, so an app on
+- compileSdk 35 and the dependency versions match the other Stream Android SDKs, so an app on
   their toolchain can take this one; minSdk 24 is Stream's.
 
 ## HTTP and the socket
@@ -303,7 +303,7 @@ JUnit 5 through `kotlin-test`. Never mock; assert on state and outputs, never on
 5. **An Activity and a composition.** What only a real Activity shows (where a `remember*`
    holder is kept, a configuration change) runs under Robolectric with the Compose test rule
    (`junit4.v2.createAndroidComposeRule<ComponentActivity>()`): JUnit 4 on the vintage engine,
-   `@Config(sdk = [36])`, as `RememberAgentSessionStateTest` and `RememberVoiceStateTest` do.
+   `@Config(sdk = [34])` (newer SDKs need JDK 21, and CI runs JDK 17), as `RememberAgentSessionStateTest` and `RememberVoiceStateTest` do.
    Wait with `waitForIdle()` in a loop with a deadline, since `waitUntil` does not run the main
    looper the holders' coroutines resume on.
 
