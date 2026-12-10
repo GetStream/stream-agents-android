@@ -28,7 +28,7 @@ what a client may call) live in the `sdk` skill of GetStream/Agents.
 
 - The toolchain of the other Stream Android SDKs: AGP 8 with the `kotlin-android` plugin, Kotlin 2.2,
   JVM 11 bytecode, JDK 17 (versions in `gradle/libs.versions.toml` and the Gradle wrapper).
-- `compileSdk`/`minSdk` come from `gradle/libs.versions.toml` (36 / 24).
+- `compileSdk`/`minSdk` come from `gradle/libs.versions.toml` (35 / 24; the sample alone compiles against 36).
 - Build logic comes from the Stream build conventions plugins (`io.getstream.project`,
   `io.getstream.android.library`, `io.getstream.android.application`), configured in the root
   `build.gradle.kts` (`streamProject {}`). The binary compatibility validator is applied at the root
