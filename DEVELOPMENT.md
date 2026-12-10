@@ -36,7 +36,7 @@ Agents commit and the blob of each file:
 | `spec/openapi.yaml` | `acceleration/api/openapi.yaml` | `generate.py`, `PostureTest` |
 | `spec/router/sessionws.go` | `acceleration/internal/api/sessionws.go` | `WireTest` |
 | `spec/router/tool_call_state.go` | `acceleration/internal/session/tool_call_state.go` | `WireTest` |
-| `stream-agents-android-sample/src/main/assets/UIComponents.json` | `examples/voice_agents/swift_assistant/app/SwiftAssistant/UIComponents.json` | the sample |
+| `stream-agents-android-sample/src/main/assets/UIComponents.json` | `examples/voice_agents/assistant/UIComponents.json` | the sample |
 
 `scripts/sync-spec.sh <agents clone> [ref]` copies them again, rewrites `spec/SOURCE` and
 regenerates the models. The `Agents drift` workflow reads the same files from Agents' `main` every

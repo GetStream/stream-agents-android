@@ -1,17 +1,17 @@
 # Android demo
 
-The Android half of [swift_demo](https://github.com/GetStream/Agents/tree/main/examples/voice_agents/swift_demo) in GetStream/Agents: the same agent, talked to by an Android app.
+The Android half of [demo](https://github.com/GetStream/Agents/tree/main/examples/voice_agents/demo) in GetStream/Agents: the same agent, talked to by an Android app.
 The agent, its skill and its knowledge, and the two Go programs that store it and sign the
-phone's Stream token, are all swift_demo's. Only the app is here.
+phone's Stream token, are all `demo`'s. Only the app is here.
 
 The app (chat, voice, and tools that run on the device) builds against the SDK modules of this repository.
 
 ## Run it
 
-Start the router and store the agent as [swift_demo's README](https://github.com/GetStream/Agents/blob/main/examples/voice_agents/swift_demo/README.md) says, from a checkout of
+Start the router and store the agent as [demo's README](https://github.com/GetStream/Agents/blob/main/examples/voice_agents/demo/README.md) says, from a checkout of
 [GetStream/Agents](https://github.com/GetStream/Agents): `docker compose up --build` from its root with `ROUTER_AUTH_MODE=noauth` and
 `DEVELOPMENT=true` in the repo `.env` (that README says when it also needs `ROUTER_DEV_KEK`), then
-`go run ./configure` and `go run ./backend` in `examples/voice_agents/swift_demo`.
+`go run ./configure` and `go run ./backend` in `examples/voice_agents/demo`.
 
 Then tell the app the Stream key, in `local.properties` at the root of this repository, which git ignores:
 
