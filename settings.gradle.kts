@@ -32,6 +32,13 @@ dependencyResolutionManagement {
 
 rootProject.name = "stream-agents-android"
 
+include(":stream-agents-android-core")
+include(":stream-agents-android-ui")
+include(":stream-agents-android-voice")
+include(":stream-agents-android-openui")
+include(":stream-agents-android-a2ui")
+include(":stream-agents-android-sample")
+
 buildCache {
     local {
         isEnabled = !System.getenv().containsKey("CI") ||

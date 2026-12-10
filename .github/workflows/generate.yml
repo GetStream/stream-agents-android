@@ -1,0 +1,36 @@
+name: Generated models
+
+# The models in stream-agents-android-core's `generated` package are written by generate.py from
+# spec/openapi.yaml, and committed. This fails a pull request whose models don't match the spec.
+on:
+  pull_request:
+    paths:
+      - 'generate.py'
+      - 'spec/**'
+      - 'stream-agents-android-core/src/main/kotlin/io/getstream/agents/android/core/generated/**'
+      - '.github/workflows/generate.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    # generate.py runs OpenAPI Generator in Docker.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: "0.13.6"
+
+      - name: Generated models match the spec
+        run: |
+          uv run generate.py
+          changed=$(git status --porcelain -- stream-agents-android-core/src/main/kotlin/io/getstream/agents/android/core/generated)
+          if [ -n "$changed" ]; then echo "$changed"; git diff; exit 1; fi
