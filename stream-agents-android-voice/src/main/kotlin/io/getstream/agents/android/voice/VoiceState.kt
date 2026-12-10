@@ -415,12 +415,13 @@ private class LiveVoiceController(
     }
 
     private fun setPhase(phase: CallConnectionState) {
-        phaseFlow.value = phase
+        // isActive first: a start reading the phase never finds an ended call still active.
         isActiveFlow.value = phase.isActive
+        phaseFlow.value = phase
     }
 
     fun start() {
-        if (isActiveFlow.value) return
+        if (phaseFlow.value.isActive) return
         // A call that failed is left before it is joined again, and a hang-up still under way is
         // waited for, so the agent is put on the call after it was taken off, not before.
         val failed =
@@ -451,9 +452,9 @@ private class LiveVoiceController(
                                 !e.message.isNullOrBlank() -> VoiceTrouble.Custom(e.message!!)
                                 else -> VoiceTrouble.StartFailed
                             }
-                        setPhase(CallConnectionState.Failed)
                         isCallJoinedFlow.value = false
                         errorFlow.value = trouble
+                        setPhase(CallConnectionState.Failed)
                         return@launch
                     }
                 made.complete(voice)
@@ -495,7 +496,6 @@ private class LiveVoiceController(
                                 )
                             }
                             if (failure != null) {
-                                setPhase(CallConnectionState.Failed)
                                 errorFlow.value =
                                     when {
                                         isVoiceOfflineError(failure) -> VoiceTrouble.Offline
@@ -503,6 +503,7 @@ private class LiveVoiceController(
                                             VoiceTrouble.Custom(failure.message!!)
                                         else -> VoiceTrouble.Agent
                                     }
+                                setPhase(CallConnectionState.Failed)
                             }
                         }
                 }
