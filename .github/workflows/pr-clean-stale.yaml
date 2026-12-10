@@ -1,0 +1,15 @@
+name: PR cleanup
+
+on:
+  schedule:
+    - cron: "0 7 * * 1"  # every Monday 07:00 UTC (08:00 CET / 09:00 CEST)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  pr-clean-stale:
+    uses: GetStream/stream-build-conventions-android/.github/workflows/pr-clean-stale.yaml@8a04423d70cb03e6f6133bc050971fa2fc4a79a3 # v1.7.0
+    secrets: inherit

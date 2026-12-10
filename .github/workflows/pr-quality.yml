@@ -1,0 +1,18 @@
+name: PR checklist
+
+on:
+  pull_request:
+    types: [ opened, edited, synchronize, labeled, unlabeled, reopened ]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-checklist:
+    uses: GetStream/stream-build-conventions-android/.github/workflows/pr-quality.yml@8a04423d70cb03e6f6133bc050971fa2fc4a79a3 # v1.7.0
+    secrets: inherit
