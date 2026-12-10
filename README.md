@@ -8,6 +8,16 @@
   <a href="https://developer.android.com/compose"><img src="https://img.shields.io/badge/Jetpack-Compose-4285f4" alt="Jetpack Compose" /></a>
 </p>
 
+<div align="center">
+
+![stream-agents-android-core](https://img.shields.io/badge/stream--agents--android--core-2.00%20MB-lightgreen)
+![stream-agents-android-ui](https://img.shields.io/badge/stream--agents--android--ui-3.82%20MB-lightgreen)
+![stream-agents-android-voice](https://img.shields.io/badge/stream--agents--android--voice-17.23%20MB-lightgreen)
+![stream-agents-android-openui](https://img.shields.io/badge/stream--agents--android--openui-4.60%20MB-lightgreen)
+![stream-agents-android-a2ui](https://img.shields.io/badge/stream--agents--android--a2ui-4.29%20MB-lightgreen)
+
+</div>
+
 The official Android SDK for [Stream Agents](https://getstream.io/agents/docs/). Build AI chat, voice and vision into a Jetpack Compose app: use the drop-in composables, or build your own on the same state.
 
 ## Quick Links

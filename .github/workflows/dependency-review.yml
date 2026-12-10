@@ -23,4 +23,4 @@ jobs:
       # The submission job needs it; the other two jobs of the workflow keep read access.
       contents: write
     with:
-      exclude-projects: ':stream-agents-android-sample|:stream-agents-android-demo-sample|:stream-agents-android-default-sample|:stream-agents-android-lix-sample'
+      exclude-projects: ':stream-agents-android-sample|:stream-agents-android-demo-sample|:stream-agents-android-default-sample|:stream-agents-android-lix-sample|:metrics:.*'

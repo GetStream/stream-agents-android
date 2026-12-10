@@ -51,6 +51,7 @@ apiValidation {
             "stream-agents-android-demo-sample",
             "stream-agents-android-default-sample",
             "stream-agents-android-lix-sample",
+            "stream-agents-android-metrics",
         )
     ignoredPackages += listOf("io.getstream.agents.android.ui.internal")
 }
