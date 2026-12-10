@@ -16,7 +16,6 @@
 
 package io.getstream.agents.android.core
 
-import io.getstream.chat.android.models.Message
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -33,37 +32,41 @@ import kotlinx.serialization.json.JsonPrimitive
  * name and arguments an allowed call runs with are read from the agent's own reply, never from
  * whichever card was tapped.
  *
- * [messages] are the channel's, in the order Stream Chat keeps them, oldest first. The step's
- * numbers are written back as the router sent them, `5` rather than the `5.0` Stream Chat reads.
+ * [messages] are the channel's, oldest first. The step's numbers are written back as the router
+ * sent them, `5` rather than the `5.0` a [ChannelMessage] holds.
  */
-public fun AgentSession.shownToolCall(messages: List<Message>, toolCallId: String): ShownToolCall? {
+@InternalAgentsApi
+public fun AgentSession.shownToolCall(
+    messages: List<ChannelMessage>,
+    toolCallId: String,
+): ShownToolCall? {
     val agentId = session.agentId
     val userId = backend.user?.id.orEmpty()
     if (agentId.isEmpty() || userId.isEmpty()) return null
     for (message in messages.asReversed()) {
-        if (message.user.id != agentId) continue
+        if (message.userId != agentId) continue
         val step =
             message.attachments.firstOrNull { attachment ->
-                val fields = attachment.extraData
+                val fields = attachment.extra
                 val target = fields["target_user_id"] as? String
                 attachment.type == "ai_tool_call" &&
                     fields["id"] == toolCallId &&
                     fields["status"] == "awaiting_approval" &&
                     (target.isNullOrEmpty() || target == userId)
             } ?: continue
-        val runtime = message.extraData["support_runtime"] as? Map<*, *>
+        val runtime = message.custom["support_runtime"] as? Map<*, *>
         return ShownToolCall(
             id = toolCallId,
-            // Stream Chat lifts `name` out of an attachment's custom data.
-            name = step.name ?: step.extraData["name"] as? String ?: "",
+            // `name` is an attachment field of Stream Chat's own, not custom data.
+            name = step.name ?: step.extra["name"] as? String ?: "",
             arguments =
-                when (val arguments = step.extraData["arguments"]) {
+                when (val arguments = step.extra["arguments"]) {
                     is Map<*, *>,
                     is List<*> -> arguments.asJson().toString()
                     else -> null
                 },
-            writtenBy = message.user.id,
-            targetUserId = step.extraData["target_user_id"] as? String ?: "",
+            writtenBy = message.userId,
+            targetUserId = step.extra["target_user_id"] as? String ?: "",
             requestId = runtime?.get("command_id") as? String ?: "",
             turnId = runtime?.get("turn_id") as? String ?: "",
         )

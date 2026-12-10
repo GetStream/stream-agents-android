@@ -14,16 +14,19 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.ui
 
 import io.getstream.agents.android.core.AgentEvent
+import io.getstream.agents.android.core.ChannelAttachment
+import io.getstream.agents.android.core.ChannelMessage
 import io.getstream.agents.android.core.Conversation
+import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.LiveReasoning
 import io.getstream.agents.android.core.LiveUI
 import io.getstream.agents.android.core.StreamAgents
 import io.getstream.agents.android.core.overlay
-import io.getstream.chat.android.models.Attachment
-import io.getstream.chat.android.models.Message
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.install
@@ -342,14 +345,14 @@ class MessagePartsEndToEndTest {
                 ),
             )
         val generatingChatMsg =
-            Message(
+            ChannelMessage(
                 id = "m-search-1",
                 text = "Amsterdam is 18°C and sunny with no rain expected.",
                 attachments =
                     mutableListOf(
-                        Attachment(
+                        ChannelAttachment(
                             type = "ai_reasoning",
-                            extraData =
+                            extra =
                                 mutableMapOf(
                                     "id" to "r1",
                                     "text" to "Checking current Amsterdam weather sources.",
@@ -357,9 +360,9 @@ class MessagePartsEndToEndTest {
                                     "duration_ms" to 510L,
                                 ),
                         ),
-                        Attachment(
+                        ChannelAttachment(
                             type = "ai_tool_call",
-                            extraData =
+                            extra =
                                 mutableMapOf(
                                     "id" to "tc-web-1",
                                     "name" to "web_search",
@@ -370,7 +373,7 @@ class MessagePartsEndToEndTest {
                                 ),
                         ),
                     ),
-                extraData =
+                custom =
                     mutableMapOf(
                         "ai_generated" to true,
                         "generating" to true,
@@ -430,8 +433,8 @@ class MessagePartsEndToEndTest {
         // 3. Once Stream Chat persists the settled A2UI or OpenUI payload, LiveUI yields to it.
         val settledChatMsg =
             generatingChatMsg.copy(
-                extraData =
-                    (generatingChatMsg.extraData +
+                custom =
+                    (generatingChatMsg.custom +
                             mapOf(
                                 "generating" to false,
                                 "ai_ui" to
@@ -485,14 +488,14 @@ class MessagePartsEndToEndTest {
         assertTrue(liveUi.observe(a2uiStreamingConv))
 
         val generatingChatMsg =
-            Message(
+            ChannelMessage(
                 id = "m-a2ui-1",
                 text = "Found two boutique hotels near the lake.",
                 attachments =
                     mutableListOf(
-                        Attachment(
+                        ChannelAttachment(
                             type = "ai_tool_call",
-                            extraData =
+                            extra =
                                 mutableMapOf(
                                     "id" to "tc-web-2",
                                     "name" to "web_search",
@@ -502,7 +505,7 @@ class MessagePartsEndToEndTest {
                                 ),
                         )
                     ),
-                extraData =
+                custom =
                     mutableMapOf(
                         "ai_generated" to true,
                         "generating" to true,
@@ -551,8 +554,8 @@ class MessagePartsEndToEndTest {
         // Once settled in Stream Chat, LiveUI clears and the persisted OpenUI payload takes over.
         val settledChatMsg =
             generatingChatMsg.copy(
-                extraData =
-                    (generatingChatMsg.extraData +
+                custom =
+                    (generatingChatMsg.custom +
                             mapOf(
                                 "generating" to false,
                                 "ai_ui" to

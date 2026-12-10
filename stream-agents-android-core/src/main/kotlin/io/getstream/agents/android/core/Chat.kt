@@ -27,7 +27,6 @@ import io.getstream.chat.android.client.api.state.watchChannelAsState
 import io.getstream.chat.android.client.channel.ChannelClient
 import io.getstream.chat.android.client.channel.state.ChannelState
 import io.getstream.chat.android.client.token.TokenProvider
-import io.getstream.chat.android.models.Message
 import io.getstream.chat.android.models.User
 import io.getstream.result.Result
 import java.util.concurrent.atomic.AtomicReference
@@ -153,22 +152,6 @@ private suspend fun connect(
     return client
 }
 
-/** Reads the window of thinking a live update of a reply carries, if it carries one. */
-public fun LiveReasoning.read(message: Message) {
-    val window = message.extraData["reasoning"] as? Map<*, *> ?: return
-    val id = window["id"] as? String ?: return
-    val offset = window["offset"] as? Number ?: return
-    val text = window["text"] as? String ?: return
-    add(text, offset.toInt(), message.id, id)
-}
-
-/**
- * The custom data of each agent reply in [messages], oldest first, that shows the socket's UI, by
- * message id: its own `extraData`, with `ai_ui` replaced. A message missing from it shows its own.
- */
-public fun LiveUI.overlay(messages: List<Message>): Map<String, Map<String, Any?>> =
-    overlayCustom(messages.map { it.id to it.extraData })
-
 /** What [Backend.shared] keeps the conversation's Stream Chat connection under. */
 private const val CHANNEL_KIND = "chat-channel"
 
@@ -277,3 +260,21 @@ public suspend fun AgentSession.conversationChannel(
         )
     return WatchedChannel(cid, connection, scope, messageLimit).also { it.start() }
 }
+
+/** Reads the window of thinking a live update of a reply carries, if it carries one. */
+@InternalAgentsApi
+public fun LiveReasoning.read(message: ChannelMessage) {
+    val window = message.custom["reasoning"] as? Map<*, *> ?: return
+    val id = window["id"] as? String ?: return
+    val offset = window["offset"] as? Number ?: return
+    val text = window["text"] as? String ?: return
+    add(text, offset.toInt(), message.id, id)
+}
+
+/**
+ * The custom data of each agent reply in [messages], oldest first, that shows the socket's UI, by
+ * message id: its own custom data, with `ai_ui` replaced. A message missing from it shows its own.
+ */
+@InternalAgentsApi
+public fun LiveUI.overlay(messages: List<ChannelMessage>): Map<String, Map<String, Any?>> =
+    overlayCustom(messages.map { it.id to it.custom })

@@ -14,12 +14,11 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.core
 
 import io.getstream.agents.android.core.generated.Session as SessionSchema
-import io.getstream.chat.android.models.Attachment
-import io.getstream.chat.android.models.Message
-import io.getstream.chat.android.models.User as ChatUser
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,11 +26,11 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /**
- * A reply carrying one tool call step waiting for approval, shaped as Stream Chat hands it over.
+ * A reply carrying one tool call step waiting for approval, shaped as the channel reads it.
  *
- * The router writes the step's fields as the attachment's custom data. Stream Chat's mapping takes
- * `name` out of them into [Attachment.name], and reads every number in them untyped, as a `Double`,
- * so `5` arrives as `5.0`. The router writes `arguments` as a JSON object, which arrives as a map.
+ * The router writes the step's fields as the attachment's custom data. `name` is a field of Stream
+ * Chat's own, [ChannelAttachment.name], and every number in them is a `Double`, so `5` arrives as
+ * `5.0`. The router writes `arguments` as a JSON object, which arrives as a map.
  */
 private fun reply(
     author: String,
@@ -40,15 +39,15 @@ private fun reply(
     id: String = "m1",
     status: String = "awaiting_approval",
 ) =
-    Message(
+    ChannelMessage(
         id = id,
-        user = ChatUser(id = author),
+        userId = author,
         attachments =
             listOf(
-                Attachment(
+                ChannelAttachment(
                     type = "ai_tool_call",
                     name = "send_money",
-                    extraData =
+                    extra =
                         buildMap {
                             put("id", "c1")
                             put("status", status)
@@ -58,7 +57,7 @@ private fun reply(
                         },
                 )
             ),
-        extraData = mapOf("support_runtime" to mapOf("command_id" to "r1", "turn_id" to "t1")),
+        custom = mapOf("support_runtime" to mapOf("command_id" to "r1", "turn_id" to "t1")),
     )
 
 class ShownToolCallTest {

@@ -14,14 +14,16 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.ui
 
 import io.getstream.agents.android.core.AgentEvent
+import io.getstream.agents.android.core.ChannelAttachment
+import io.getstream.agents.android.core.ChannelMessage
 import io.getstream.agents.android.core.Conversation
+import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.LiveReasoning
-import io.getstream.chat.android.models.Attachment
-import io.getstream.chat.android.models.Message
-import io.getstream.chat.android.models.User as ChatUser
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -40,25 +42,25 @@ private fun waitingReply(
     target: String? = null,
     page: String = "https://auth.example/linear",
 ) =
-    Message(
+    ChannelMessage(
         id = "m-$author",
-        user = ChatUser(id = author),
+        userId = author,
         attachments =
             listOf(
-                Attachment(
+                ChannelAttachment(
                     type = "ai_tool_call",
                     name = "send_money",
-                    extraData =
+                    extra =
                         buildMap {
                             put("id", "c1")
                             put("status", "awaiting_approval")
                             target?.let { put("target_user_id", it) }
                         },
                 ),
-                Attachment(
+                ChannelAttachment(
                     type = "ai_tool_call",
                     name = "linear__list_issues",
-                    extraData =
+                    extra =
                         buildMap {
                             put("id", "c2")
                             put("status", "awaiting_authorization")
@@ -67,11 +69,11 @@ private fun waitingReply(
                         },
                 ),
             ),
-        extraData = mutableMapOf("ai_generated" to true),
+        custom = mutableMapOf("ai_generated" to true),
     )
 
 /** [message] as the conversation of agent [agentId] shows it to the user `ana`. */
-private fun shownToAna(message: Message, agentId: String = "a1") =
+private fun shownToAna(message: ChannelMessage, agentId: String = "a1") =
     buildChannelMessage(
         message,
         LiveReasoning(),
