@@ -15,6 +15,7 @@ The Stream Agents SDK for Android, talking to the Stream Agents router in
 | `stream-agents-android-voice` | Voice and camera over Stream Video, and the Compose voice UI. The only module with WebRTC and `RECORD_AUDIO`. |
 | `stream-agents-android-openui`, `stream-agents-android-a2ui` | Renderers for the UI an agent writes. |
 | `stream-agents-android-sample` | Juno, the sample assistant app (not published). |
+| `stream-agents-android-{demo,default,lix}-sample` | More sample apps (not published): the demo with device tools, the default composables, and LIX's custom design. |
 
 `spec/` holds copies of the GetStream/Agents files the SDK is generated and tested against
 (`spec/SOURCE` names the commit). Refresh them with `scripts/sync-spec.sh`; never edit them by hand.

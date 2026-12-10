@@ -16,7 +16,7 @@ The official Android SDK for [Stream Agents](https://getstream.io/agents/docs/).
 - [Documentation](https://getstream.io/agents/docs/): agents, sessions, tools, connectors and auth
 - [State](https://getstream.io/agents/docs/state/?client=kotlin): a custom UI on `AgentSessionState` and `VoiceState`
 - [UI and theming](https://getstream.io/agents/docs/ui/?client=kotlin): `StreamAITheme` and the component factories
-- Sample apps: [`stream-agents-android-sample`](stream-agents-android-sample) (Juno), a complete assistant, and [`android_default`](https://github.com/GetStream/Agents/tree/main/examples/voice_agents/android_default), the default composables with an offline preview
+- Sample apps: [`stream-agents-android-sample`](stream-agents-android-sample) (Juno), a complete assistant; [`stream-agents-android-default-sample`](stream-agents-android-default-sample), the default composables with an offline preview; [`stream-agents-android-demo-sample`](stream-agents-android-demo-sample), chat, voice and device tools with Stream Chat's AI components; and [`stream-agents-android-lix-sample`](stream-agents-android-lix-sample), a custom-designed assistant built on the component factories
 - [`stream-android` agent skill](https://getstream.io/agent-skills/docs/skills/stream-android/): teaches Claude Code, Cursor or Codex to build with this SDK. Add it with `getstream skills stream-android`, or start from [getstream.io/SKILL.md](https://getstream.io/SKILL.md)
 - [MCP server](https://getstream.io/cli/docs/mcp/): gives your coding agent access to your Stream apps
 

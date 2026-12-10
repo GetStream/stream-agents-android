@@ -45,6 +45,12 @@ detekt {
 }
 
 apiValidation {
-    ignoredProjects += listOf("stream-agents-android-sample")
+    ignoredProjects +=
+        listOf(
+            "stream-agents-android-sample",
+            "stream-agents-android-demo-sample",
+            "stream-agents-android-default-sample",
+            "stream-agents-android-lix-sample",
+        )
     ignoredPackages += listOf("io.getstream.agents.android.ui.internal")
 }
