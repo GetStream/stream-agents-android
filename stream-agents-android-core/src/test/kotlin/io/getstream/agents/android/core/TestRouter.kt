@@ -44,6 +44,7 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
@@ -133,6 +134,15 @@ class TestRouter : AutoCloseable {
     val socketsClosed = CopyOnWriteArrayList<CloseReason?>()
 
     /**
+     * How many sockets' connections have ended, which the SDK's ends do once it has read the
+     * router's close frame.
+     */
+    val socketsGone = AtomicInteger()
+
+    /** The connections, by the port the server sees, that are sockets and not requests. */
+    private val sockets = ConcurrentHashMap.newKeySet<Int>()
+
+    /**
      * Where the SDK connects. Each connection is passed on to the server as it is, so the server
      * can hang up on one before writing anything to it, which it cannot do itself.
      */
@@ -182,6 +192,7 @@ class TestRouter : AutoCloseable {
                 // with, as the router does: a handshake without it falls through and is answered
                 // 404.
                 webSocket("/v1/agents/sessions/{id}/events", protocol = Backend.WS_PROTOCOL) {
+                    sockets += call.request.local.remotePort
                     val reading = launch {
                         try {
                             for (frame in incoming) {
@@ -335,11 +346,13 @@ class TestRouter : AutoCloseable {
     /** Copies one way of a connection until either end goes, and then closes both. */
     private fun pipe(from: Socket, to: Socket) =
         thread(isDaemon = true) {
+            val port = to.localPort
             try {
                 from.getInputStream().copyTo(to.getOutputStream())
             } catch (_: IOException) {
                 // One end went, which ends the connection.
             } finally {
+                if (port in sockets) socketsGone.incrementAndGet()
                 from.close()
                 to.close()
             }

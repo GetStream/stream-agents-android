@@ -21,6 +21,9 @@ import io.getstream.agents.android.core.AgentsException
 import io.getstream.agents.android.core.Conversation
 import io.getstream.agents.android.core.StreamAgents
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
@@ -33,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +44,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -293,7 +298,7 @@ class AgentSessionStateTest {
             state.retry()
             val first = Json.parseToJsonElement(server.awaitResponseRequest().body).jsonObject
             assertEquals(JsonPrimitive("Track order 1042"), first["text"])
-            server.socketReady.await()
+            withTimeout(5_000) { server.socketReady.await() }
             server.send(
                 """{"type":"responding","turn_id":"t1"}""",
                 """{"type":"responded","turn_id":"t1","text":"It ships today."}""",
@@ -305,6 +310,118 @@ class AgentSessionStateTest {
             state.close()
         } finally {
             scope.cancel()
+            agents.close()
+            server.close()
+        }
+    }
+
+    @Test
+    fun aQuestionShownAgainDoesNotEndTheWaitForItsReply() = runBlocking {
+        val server = LocalAgentServer()
+        val agents = StreamAgents(url = server.url, customerId = "acme")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val attempts = AtomicInteger(0)
+        val reachable = AtomicBoolean(false)
+        try {
+            val state =
+                AgentSessionState.create(scope = scope) {
+                    attempts.incrementAndGet()
+                    if (!reachable.get()) throw IllegalStateException("router unreachable")
+                    agents.agent("orders").chat()
+                }
+            withTimeout(5_000) { state.connection.first { it is SessionConnectionState.Failed } }
+            state.createResponse("Track order 1042")
+            state.createResponse("And order 1043?")
+            withTimeout(5_000) {
+                state.connection.first {
+                    it is SessionConnectionState.Failed && attempts.get() >= 2
+                }
+            }
+
+            reachable.set(true)
+            state.retry()
+            server.awaitResponseRequest()
+            withTimeout(5_000) { server.socketReady.await() }
+            withTimeout(5_000) {
+                state.messages.first { messages ->
+                    messages.any {
+                        it.role == MessageRole.User && !it.id.startsWith(PENDING_MESSAGE_ID)
+                    }
+                }
+            }
+            // A frame that adds no turn, so the messages are read again with the first question
+            // still last.
+            server.send("""{"type":"joined","at":"2026-09-02T17:00:00Z","on_call":true}""")
+            val session = checkNotNull(state.session.value)
+            withTimeout(5_000) { session.conversation.first { it.isOnCall } }
+            assertNull(
+                withTimeoutOrNull(1_500) { server.awaitResponseRequest() },
+                "the second question went out before any reply began",
+            )
+
+            server.send(
+                """{"type":"responding","turn_id":"t1"}""",
+                """{"type":"responded","turn_id":"t1","text":"It ships today."}""",
+            )
+            val second = Json.parseToJsonElement(server.awaitResponseRequest().body).jsonObject
+            assertEquals(JsonPrimitive("And order 1043?"), second["text"])
+            state.close()
+        } finally {
+            scope.cancel()
+            agents.close()
+            server.close()
+        }
+    }
+
+    @Test
+    fun theFirstReplyOfAConversationEndsTheWaitEvenWhenItStartsAndEndsUnseen() = runBlocking {
+        val server = LocalAgentServer()
+        val agents = StreamAgents(url = server.url, customerId = "acme")
+        // The state runs on one thread. The test blocks that thread, so the state reads nothing
+        // until the whole reply has come.
+        val thread = Executors.newSingleThreadExecutor()
+        val scope = CoroutineScope(SupervisorJob() + thread.asCoroutineDispatcher())
+        val held = CountDownLatch(1)
+        try {
+            val state = AgentSessionState.create(scope = scope) { agents.agent("orders").chat() }
+            withTimeout(5_000) { state.connection.first { it is SessionConnectionState.Ready } }
+
+            state.createResponse("Track order 1042")
+            server.awaitResponseRequest()
+            withTimeout(5_000) {
+                state.messages.first { messages ->
+                    messages.singleOrNull()?.let {
+                        it.role == MessageRole.User && it.id != PENDING_MESSAGE_ID
+                    } == true
+                }
+            }
+            withTimeout(5_000) { state.status.first { it is ThinkingStatus.Thinking } }
+
+            thread.execute { held.await(5, TimeUnit.SECONDS) }
+            withTimeout(5_000) { server.socketReady.await() }
+            server.send(
+                """{"type":"responding","turn_id":"t1"}""",
+                """{"type":"responded","turn_id":"t1","text":"It ships today."}""",
+            )
+            val session = checkNotNull(state.session.value)
+            withTimeout(5_000) {
+                session.conversation.first { conv ->
+                    conv.state == Conversation.State.Idle &&
+                        conv.turns.lastOrNull()?.let { it.isAgent && it.isDone } == true
+                }
+            }
+            held.countDown()
+
+            withTimeout(5_000) { state.status.first { it == ThinkingStatus.Idle } }
+            assertEquals(
+                listOf("Track order 1042", "It ships today."),
+                state.messages.value.map { it.text },
+            )
+            state.close()
+        } finally {
+            held.countDown()
+            scope.cancel()
+            thread.shutdown()
             agents.close()
             server.close()
         }

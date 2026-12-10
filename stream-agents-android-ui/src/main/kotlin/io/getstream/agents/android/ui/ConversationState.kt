@@ -209,7 +209,12 @@ internal suspend fun connectChatEngine(
                     inFlightFlow.value = false
                 }
             }
-        } else if (inFlightFlow.value && anchor != null) {
+        } else if (inFlightFlow.value) {
+            // The first question in an empty conversation has no earlier message to compare with,
+            // so any
+            // assistant message after it counts as its reply. The reply can start and end between
+            // two reads of
+            // the conversation state, so the message is the only sign that it came.
             val last = updated.lastOrNull()
             if (last != null && last.id != anchor && last.role == MessageRole.Assistant) {
                 inFlightFlow.value = false
