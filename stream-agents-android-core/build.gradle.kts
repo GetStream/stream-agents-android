@@ -71,8 +71,7 @@ dependencies {
     api(libs.coroutines.core)
     api(libs.serialization.json)
     api(libs.okhttp)
-    api(libs.stream.chat.client)
-    // ProcessLifecycleOwner, which Stream Chat brings only at runtime.
+    // ProcessLifecycleOwner, which Stream's Android core brings only at runtime.
     implementation(libs.lifecycle.process)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)

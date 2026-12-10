@@ -22,7 +22,6 @@ import android.content.Context
 import io.getstream.agents.android.core.chat.ChannelId
 import io.getstream.agents.android.core.chat.WatchedChannel
 import io.getstream.agents.android.core.chat.openChat
-import io.getstream.chat.android.client.ChatClient
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -150,11 +149,3 @@ public fun LiveReasoning.read(message: ChannelMessage) {
 @InternalAgentsApi
 public fun LiveUI.overlay(messages: List<ChannelMessage>): Map<String, Map<String, Any?>> =
     overlayCustom(messages.map { it.id to it.custom })
-
-/**
- * Hands over the app's own Stream Chat client. The conversation's channel no longer opens on it: it
- * is read over a connection of this SDK's own, so the client is left as the app has it.
- */
-@Deprecated("The conversation's channel no longer opens on Stream Chat's client; this does nothing")
-@Suppress("UNUSED_PARAMETER")
-public fun StreamAgents.use(client: ChatClient) {}
