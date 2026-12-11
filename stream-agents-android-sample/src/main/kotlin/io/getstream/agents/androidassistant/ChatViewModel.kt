@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.androidassistant
 
 import android.Manifest
@@ -24,8 +26,9 @@ import androidx.lifecycle.viewModelScope
 import io.getstream.agents.android.a2ui.generativeui.A2UIRenderer
 import io.getstream.agents.android.core.AgentSession
 import io.getstream.agents.android.core.AgentsException
-import io.getstream.agents.android.core.Conversation
+import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.SessionOptions
+import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.openui.generativeui.OpenUIRenderer
 import io.getstream.agents.android.ui.AIUIHost
 import io.getstream.agents.android.ui.AgentSessionState
@@ -269,10 +272,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     // call started since. Only Juno leaving counts, not the call's session
                     // arriving.
                     var wasOnCall = false
-                    voice.session.conversation.first { conversation ->
-                        val left = wasOnCall && !conversation.isOnCall
-                        wasOnCall = conversation.isOnCall
-                        conversation.state == Conversation.State.Ended || left
+                    voice.session.socketState.first { socketState ->
+                        val left = wasOnCall && !socketState.isOnCall
+                        wasOnCall = socketState.isOnCall
+                        socketState.state == SessionSocketState.State.Ended || left
                     }
                     closeVoice()
                 } catch (e: AgentsException) {

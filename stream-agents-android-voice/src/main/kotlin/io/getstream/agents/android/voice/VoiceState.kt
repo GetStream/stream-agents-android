@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice
 
 import android.content.Context
@@ -25,7 +27,8 @@ import androidx.compose.ui.res.stringResource
 import io.getstream.agents.android.core.AgentEvent
 import io.getstream.agents.android.core.AgentSession
 import io.getstream.agents.android.core.AgentsException
-import io.getstream.agents.android.core.Conversation
+import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.ToolApprovalRequest
 import io.getstream.agents.android.core.Turn
 import io.getstream.video.android.core.Call
@@ -243,7 +246,7 @@ internal constructor(
                 scope = scope,
                 onLeave = {
                     val activeSession = session.value ?: return@createInternal
-                    if (activeSession.conversation.value.isOnCall) {
+                    if (activeSession.socketState.value.isOnCall) {
                         runCatching { activeSession.stopVoice() }
                     }
                 },
@@ -261,7 +264,7 @@ internal constructor(
                         )
                 if (
                     activeSession.session.callId.isEmpty() ||
-                        !activeSession.conversation.value.isOnCall
+                        !activeSession.socketState.value.isOnCall
                 ) {
                     activeSession.startVoice()
                 }
@@ -355,17 +358,17 @@ internal constructor(
 internal fun resolveVoiceTargetPhase(
     agentIsAudible: Boolean,
     personSpeaking: Boolean,
-    conversationState: Conversation.State,
+    conversationState: SessionSocketState.State,
     latestTurnIsUser: Boolean,
     awaitingVoiceForReply: Boolean,
 ): CallConnectionState =
     when {
         agentIsAudible -> CallConnectionState.Speaking
-        personSpeaking || conversationState is Conversation.State.Listening ->
+        personSpeaking || conversationState is SessionSocketState.State.Listening ->
             CallConnectionState.Listening
-        conversationState is Conversation.State.Working ->
+        conversationState is SessionSocketState.State.Working ->
             CallConnectionState.Working(conversationState.skills)
-        conversationState is Conversation.State.Responding -> CallConnectionState.Thinking
+        conversationState is SessionSocketState.State.Responding -> CallConnectionState.Thinking
         latestTurnIsUser -> CallConnectionState.Thinking
         awaitingVoiceForReply -> CallConnectionState.Thinking
         else -> CallConnectionState.Ready
@@ -469,10 +472,10 @@ private class LiveVoiceController(
                 // The tools the agent calls on the call. Those of what was said before it, in
                 // writing,
                 // are the chat's.
-                val earlier = voice.session.conversation.value.turns.mapTo(HashSet()) { it.id }
+                val earlier = voice.session.socketState.value.turns.mapTo(HashSet()) { it.id }
                 launch {
                     val startedAt = HashMap<String, Long>()
-                    voice.session.conversation.collect { conversation ->
+                    voice.session.socketState.collect { conversation ->
                         toolCallsFlow.value =
                             VoiceToolCall.latestAnswer(conversation, startedAt, earlier)
                     }
@@ -552,7 +555,7 @@ private class LiveVoiceController(
         val captions = VoiceCaptionTracker()
         // Exclude turns written in text chat before this voice call started so old messages
         // neither show as live captions nor lock the phase into Thinking for AWAIT_VOICE_MILLIS.
-        val preExistingTurnIds = voice.session.conversation.value.turns.mapTo(HashSet()) { it.id }
+        val preExistingTurnIds = voice.session.socketState.value.turns.mapTo(HashSet()) { it.id }
 
         val meterJob = scope.launch { meterAudio(call, agentMeter, personMeter) }
         try {
@@ -569,7 +572,7 @@ private class LiveVoiceController(
                 val now = SystemClock.elapsedRealtime()
                 val agent = agentMeter.read()
                 val person = personMeter.read()
-                val conversation = voice.session.conversation.value
+                val conversation = voice.session.socketState.value
                 val turn = filterLiveVoiceTurn(conversation.turns, preExistingTurnIds)
                 if (turn?.isAgent == true && turn.id != writtenTurn) {
                     writtenTurn = turn.id
@@ -617,8 +620,8 @@ private class LiveVoiceController(
                         turn = turn,
                         agentIsAudible = agent != null,
                         agentIsAnswering =
-                            conversation.state is Conversation.State.Responding ||
-                                conversation.state is Conversation.State.Working,
+                            conversation.state is SessionSocketState.State.Responding ||
+                                conversation.state is SessionSocketState.State.Working,
                         now = now,
                         elapsed = now - last,
                     )

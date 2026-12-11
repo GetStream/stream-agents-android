@@ -136,7 +136,7 @@ public class StreamAgents(
      * [Sessions.create] without [SessionOptions.startVoice].
      *
      * The replies still come through the model with the same instructions, skills and knowledge a
-     * call would have had, and stream into [AgentSession.conversation].
+     * call would have had, and stream into [AgentSession.socketState].
      */
     public suspend fun chat(options: SessionOptions = SessionOptions()): AgentSession =
         sessions.create(options.copy(startVoice = false))

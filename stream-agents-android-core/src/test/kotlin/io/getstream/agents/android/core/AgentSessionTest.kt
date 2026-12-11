@@ -195,11 +195,11 @@ class AgentSessionTest {
     fun `a question asked through the session puts the last failure behind it`() = runBlocking {
         val chat = agents.agent("docs").chat()
         router.script.send(Script.Send("""{"type":"error","context":"llm","error":"overloaded"}"""))
-        until { chat.conversation.value.failure != null }
+        until { chat.socketState.value.failure != null }
 
         chat.responses.create("Again?")
 
-        assertNull(chat.conversation.value.failure)
+        assertNull(chat.socketState.value.failure)
         chat.close()
     }
 
@@ -211,7 +211,7 @@ class AgentSessionTest {
 
         chat.startVoice()
         assertTrue(chat.isOnCall)
-        assertTrue(chat.conversation.value.isOnCall)
+        assertTrue(chat.socketState.value.isOnCall)
 
         chat.stopVoice()
         assertEquals(false, chat.isOnCall)
@@ -265,7 +265,7 @@ class AgentSessionTest {
         router.script.send(
             Script.Send("""{"type":"joined","at":"2026-10-02T17:00:00Z","on_call":true}""")
         )
-        until { voice.conversation.value.onCallReports == 1 }
+        until { voice.socketState.value.onCallReports == 1 }
         val recovery = Recovery()
         recovery.on(Recovery.Signal.Background)
 
@@ -293,7 +293,7 @@ class AgentSessionTest {
         router.script.send(
             Script.Send("""{"type":"joined","at":"2026-10-02T17:00:00Z","on_call":false}""")
         )
-        until { chat.conversation.value.onCallReports == 1 }
+        until { chat.socketState.value.onCallReports == 1 }
         answering.countDown()
         renaming.await()
 
@@ -344,7 +344,7 @@ class AgentSessionTest {
         router.script.send(
             Script.Send("""{"type":"joined","at":"2026-10-02T17:00:00Z","on_call":true}""")
         )
-        until { chat.conversation.value.onCallReports == 1 }
+        until { chat.socketState.value.onCallReports == 1 }
         answering.countDown()
         delay(200)
 
@@ -369,7 +369,7 @@ class AgentSessionTest {
             assertEquals("r1", asked.id)
             assertEquals(
                 listOf("What are your hours?"),
-                chat.conversation.value.turns.map { it.text },
+                chat.socketState.value.turns.map { it.text },
             )
             router.script.send(
                 Script.Send(
@@ -389,8 +389,8 @@ class AgentSessionTest {
             )
 
             val done =
-                chat.conversation.first {
-                    it.state == Conversation.State.Idle && it.turns.size == 2
+                chat.socketState.first {
+                    it.state == SessionSocketState.State.Idle && it.turns.size == 2
                 }
             assertEquals(
                 listOf("What are your hours?", "Nine to five."),
@@ -418,7 +418,7 @@ class AgentSessionTest {
                 assertEquals("/v1/agents/sessions/s1/responses", router.requests.last().path)
                 assertEquals(
                     if (kept) listOf("Where is order 1042?") else emptyList(),
-                    chat.conversation.value.turns.map { it.text },
+                    chat.socketState.value.turns.map { it.text },
                     "${reply.status}",
                 )
                 chat.close()
@@ -435,7 +435,7 @@ class AgentSessionTest {
 
             assertFailsWith<AgentsException> { chat.responses.create("Where is order 1042?") }
 
-            assertEquals(emptyList(), chat.conversation.value.turns)
+            assertEquals(emptyList(), chat.socketState.value.turns)
             chat.close()
             backend.close()
         }
@@ -462,7 +462,7 @@ class AgentSessionTest {
                     chat.responses.create("Where is order 1042?")
                 }
 
-                assertEquals(emptyList(), chat.conversation.value.turns, "$failure")
+                assertEquals(emptyList(), chat.socketState.value.turns, "$failure")
                 chat.close()
                 backend.close()
             }
@@ -493,7 +493,7 @@ class AgentSessionTest {
 
         assertFailsWith<AgentsException.Transport> { chat.responses.create("Where is order 1042?") }
 
-        assertEquals(listOf("Where is order 1042?"), chat.conversation.value.turns.map { it.text })
+        assertEquals(listOf("Where is order 1042?"), chat.socketState.value.turns.map { it.text })
         chat.close()
         backend.close()
     }
@@ -518,7 +518,7 @@ class AgentSessionTest {
             )
             assertEquals(
                 listOf("Where is order 1042?"),
-                chat.conversation.value.turns.map { it.text },
+                chat.socketState.value.turns.map { it.text },
             )
             chat.close()
         }
@@ -544,7 +544,7 @@ class AgentSessionTest {
 
             assertFailsWith<IllegalStateException> { chat.responses.create("Where is order 1042?") }
 
-            assertEquals(emptyList(), chat.conversation.value.turns, "failing on ask $failsOn")
+            assertEquals(emptyList(), chat.socketState.value.turns, "failing on ask $failsOn")
             chat.close()
             backend.close()
         }
@@ -565,11 +565,11 @@ class AgentSessionTest {
         val chat = AgentSession(backend, session, emptyList())
         val asking = launch { chat.responses.create("Where is order 1042?") }
         waiting.await()
-        assertEquals(1, chat.conversation.value.turns.size)
+        assertEquals(1, chat.socketState.value.turns.size)
 
         asking.cancelAndJoin()
 
-        assertEquals(emptyList(), chat.conversation.value.turns)
+        assertEquals(emptyList(), chat.socketState.value.turns)
         chat.close()
         backend.close()
     }
@@ -2389,7 +2389,7 @@ class AgentSessionTest {
 
         until { !chat.isConnected.value }
         assertNull(chat.failure.value)
-        assertEquals(Conversation.State.Ended, chat.conversation.value.state)
+        assertEquals(SessionSocketState.State.Ended, chat.socketState.value.state)
         delay(300)
         assertEquals(1, router.handshakes.size, "a session that ended had its socket opened again")
     }
@@ -2434,7 +2434,7 @@ class AgentSessionTest {
             )
             router.script.send(Script.Send("""{"type":"responding","turn_id":"t1"}"""))
 
-            until { chat.conversation.value.state == Conversation.State.Responding }
+            until { chat.socketState.value.state == SessionSocketState.State.Responding }
             assertTrue(chat.isConnected.value)
             assertNull(chat.failure.value)
             val call = chat.calls("t1").single()
@@ -2451,7 +2451,7 @@ class AgentSessionTest {
 
         until { !chat.isConnected.value }
         assertNull(chat.failure.value)
-        assertEquals(Conversation.State.Ended, chat.conversation.value.state)
+        assertEquals(SessionSocketState.State.Ended, chat.socketState.value.state)
         delay(300)
         assertEquals(1, router.handshakes.size, "a session that ended had its socket opened again")
     }
@@ -2762,7 +2762,7 @@ class AgentSessionTest {
             chat.close()
 
             assertTrue(listening.isCancelled, "the session's handlers outlived closing it")
-            assertEquals(Conversation.State.Ended, chat.conversation.value.state)
+            assertEquals(SessionSocketState.State.Ended, chat.socketState.value.state)
             val asked = router.requests.size
             chat.close()
             assertEquals(asked, router.requests.size, "a second close went to the router again")
@@ -2778,7 +2778,7 @@ class AgentSessionTest {
             chat.close()
 
             assertTrue(listening.isCancelled)
-            assertEquals(Conversation.State.Ended, chat.conversation.value.state)
+            assertEquals(SessionSocketState.State.Ended, chat.socketState.value.state)
             nobodyThere.close()
         }
 
@@ -2789,7 +2789,7 @@ class AgentSessionTest {
             val stopping = async { chat.awaitStop() }
 
             router.script.send(Script.Send("""{"type":"left","at":"2026-11-30T10:00:00Z"}"""))
-            until { chat.conversation.value.state == Conversation.State.Ended }
+            until { chat.socketState.value.state == SessionSocketState.State.Ended }
             delay(200)
             assertFalse(
                 stopping.isCompleted,
@@ -2808,7 +2808,7 @@ class AgentSessionTest {
             router.script.send(
                 Script.Send("""{"type":"responding","turn_id":"t1","cursor":"c1"}""")
             )
-            until { chat.conversation.value.state == Conversation.State.Responding }
+            until { chat.socketState.value.state == SessionSocketState.State.Responding }
 
             router.script.send(Script.HangUp)
             until { router.handshakes.size == 2 && chat.isConnected.value }
@@ -2842,7 +2842,7 @@ class AgentSessionTest {
         )
         delay(300)
         assertEquals(1, router.handshakes.size, "an ended call's socket was opened again")
-        assertEquals(Conversation.State.Ended, chat.conversation.value.state)
+        assertEquals(SessionSocketState.State.Ended, chat.socketState.value.state)
     }
 
     @Test
@@ -2890,7 +2890,7 @@ class AgentSessionTest {
                 seen,
                 "the first socket's resumed is no news",
             )
-            assertEquals("Hi.", chat.conversation.value.turns.last().text)
+            assertEquals("Hi.", chat.socketState.value.turns.last().text)
             assertTrue(chat.isConnected.value)
             assertNull(chat.failure.value)
             reading.cancel()
@@ -3021,7 +3021,7 @@ class AgentSessionTest {
         val chat = agents.chat()
         val stopping = async { chat.awaitStop() }
         router.script.send(Script.Send("""{"type":"responding","turn_id":"t1","cursor":"c1"}"""))
-        until { chat.conversation.value.state == Conversation.State.Responding }
+        until { chat.socketState.value.state == SessionSocketState.State.Responding }
 
         router.script.send(Script.HangUp)
 
@@ -3150,7 +3150,7 @@ class AgentSessionTest {
             until { chat.failure.value != null }
             assertEquals(403, assertIs<AgentsException.Http>(chat.failure.value).status)
             assertFalse(chat.isConnected.value)
-            assertEquals(Conversation.State.Ended, chat.conversation.value.state)
+            assertEquals(SessionSocketState.State.Ended, chat.socketState.value.state)
             delay(1_500)
             assertEquals(2, router.handshakes.size, "a refusal for good was tried again")
         }
@@ -3416,7 +3416,7 @@ class AgentSessionTest {
             delay(200)
 
             assertEquals(1, asked(), "the session the person closed was carried on")
-            assertEquals(Conversation.State.Ended, chat.conversation.value.state)
+            assertEquals(SessionSocketState.State.Ended, chat.socketState.value.state)
         }
 
     @Test
@@ -3526,7 +3526,7 @@ class AgentSessionTest {
             assertEquals(2, router.handshakes.size)
             assertFalse(chat.isConnected.value)
             assertNull(chat.failure.value)
-            assertEquals(Conversation.State.Ended, chat.conversation.value.state)
+            assertEquals(SessionSocketState.State.Ended, chat.socketState.value.state)
         }
 
     @Test
@@ -3562,7 +3562,7 @@ class AgentSessionTest {
         assertEquals("""{"type":"close"}""", router.nextSent())
         assertFalse(chat.isConnected.value)
         assertNull(chat.failure.value)
-        assertEquals(Conversation.State.Ended, chat.conversation.value.state)
+        assertEquals(SessionSocketState.State.Ended, chat.socketState.value.state)
     }
 
     @Test
@@ -3583,7 +3583,7 @@ class AgentSessionTest {
                 router.requests.map { "${it.method} ${it.path}" },
                 "a close sent on a socket that may be dead was taken for the session stopping",
             )
-            assertEquals(Conversation.State.Ended, chat.conversation.value.state)
+            assertEquals(SessionSocketState.State.Ended, chat.socketState.value.state)
         }
 
     @Test
@@ -3593,7 +3593,7 @@ class AgentSessionTest {
             router.script.send(healthcheck(1_000))
             // Read once the frame after it is: the interval is known from here on.
             router.script.send(Script.Send("""{"type":"responding","turn_id":"t1"}"""))
-            until { chat.conversation.value.state == Conversation.State.Responding }
+            until { chat.socketState.value.state == SessionSocketState.State.Responding }
             // The next healthcheck is due, and a little late: not a missed one.
             delay(1_100)
 
@@ -3622,7 +3622,7 @@ class AgentSessionTest {
         )
         assertFalse(chat.isConnected.value)
         assertNull(chat.failure.value)
-        assertNotEquals(Conversation.State.Ended, chat.conversation.value.state)
+        assertNotEquals(SessionSocketState.State.Ended, chat.socketState.value.state)
         chat.start()
         assertEquals(1, router.handshakes.size)
     }
@@ -3632,14 +3632,14 @@ class AgentSessionTest {
         runBlocking {
             repeat(50) {
                 val chat = agents.chat()
-                val before = chat.conversation.value.state
+                val before = chat.socketState.value.state
 
                 chat.detach()
                 delay(50)
 
                 assertEquals(
                     before,
-                    chat.conversation.value.state,
+                    chat.socketState.value.state,
                     "detach $it ended the conversation",
                 )
             }
@@ -3675,7 +3675,7 @@ class AgentSessionTest {
             // a frame.
             val watcher =
                 launch(Dispatchers.Unconfined) {
-                    chat.conversation.first { it.state == Conversation.State.Responding }
+                    chat.socketState.first { it.state == SessionSocketState.State.Responding }
                     inside.countDown()
                     hold.await(5, TimeUnit.SECONDS)
                 }
@@ -3694,7 +3694,7 @@ class AgentSessionTest {
 
             val ended =
                 withTimeoutOrNull(1_000) {
-                    chat.conversation.first { it.state == Conversation.State.Ended }
+                    chat.socketState.first { it.state == SessionSocketState.State.Ended }
                 }
             assertNull(ended, "the reader held mid-frame ended a detached conversation")
             assertNull(chat.failure.value)
@@ -3704,7 +3704,7 @@ class AgentSessionTest {
     fun `a drop the reader was handling when the session is detached leaves no failure and keeps the state`() =
         runBlocking {
             val chat = call()
-            val before = chat.conversation.value.state
+            val before = chat.socketState.value.state
             val handling = CountDownLatch(1)
             val detached = CountDownLatch(1)
             // The reader logs the drop before it stops the session, so holding it there holds it
@@ -3726,10 +3726,10 @@ class AgentSessionTest {
 
                 val ended =
                     withTimeoutOrNull(1_000) {
-                        chat.conversation.first { it.state == Conversation.State.Ended }
+                        chat.socketState.first { it.state == SessionSocketState.State.Ended }
                     }
                 assertNull(ended, "the reader holding a drop ended a detached conversation")
-                assertEquals(before, chat.conversation.value.state)
+                assertEquals(before, chat.socketState.value.state)
                 assertNull(chat.failure.value)
             } finally {
                 Log.beforeLogged = null
@@ -3753,7 +3753,7 @@ class AgentSessionTest {
             listOf("POST /v1/agents/sessions", "POST /v1/agents/sessions/s1/stop"),
             router.requests.map { "${it.method} ${it.path}" },
         )
-        assertEquals(Conversation.State.Ended, chat.conversation.value.state)
+        assertEquals(SessionSocketState.State.Ended, chat.socketState.value.state)
     }
 
     @Test
@@ -3798,7 +3798,7 @@ class AgentSessionTest {
                 )
             )
             started.await()
-            val before = chat.conversation.value
+            val before = chat.socketState.value
 
             agents.clearUser()
 
@@ -3814,10 +3814,10 @@ class AgentSessionTest {
             )
             assertEquals(
                 before.state,
-                chat.conversation.value.state,
+                chat.socketState.value.state,
                 "detached, the conversation is not ended",
             )
-            assertEquals(before.turns, chat.conversation.value.turns)
+            assertEquals(before.turns, chat.socketState.value.turns)
             assertTrue(
                 router.requests.none { it.path.endsWith("/stop") },
                 "the conversation stays on the router",
@@ -3865,7 +3865,7 @@ class AgentSessionTest {
                 router.requests.last().let { "${it.method} ${it.path}" },
             )
             assertFalse(chat.isConnected.value)
-            assertEquals(Conversation.State.Ended, chat.conversation.value.state)
+            assertEquals(SessionSocketState.State.Ended, chat.socketState.value.state)
         }
 
     @Test
@@ -3988,7 +3988,7 @@ class AgentSessionTest {
 
 /** The calls an agent turn shows as its steps, in the order they began. */
 private fun AgentSession.calls(turn: String): List<AgentEvent.ToolCallState> =
-    conversation.value.turns
+    socketState.value.turns
         .firstOrNull { it.id == turn && it.isAgent }
         ?.steps
         .orEmpty()

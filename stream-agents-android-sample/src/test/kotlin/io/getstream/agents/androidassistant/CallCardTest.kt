@@ -14,10 +14,13 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.androidassistant
 
 import io.getstream.agents.android.core.AgentEvent
-import io.getstream.agents.android.core.Conversation
+import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.TurnUI
 import io.getstream.agents.android.ui.AIUIDocument
 import kotlin.test.Test
@@ -27,14 +30,14 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 /** Frames as the router's session socket writes them. */
-private fun Conversation.after(vararg frames: String): Conversation =
+private fun SessionSocketState.after(vararg frames: String): SessionSocketState =
     frames.fold(this) { conversation, frame ->
         conversation.reduce(requireNotNull(AgentEvent.decode(frame)))
     }
 
 /** The chat's session with a card on screen, as it is when voice mode opens. */
 private val chat =
-    Conversation()
+    SessionSocketState()
         .after(
             """{"type":"responding","turn_id":"t1"}""",
             """{"type":"ui_completed","turn_id":"t1","format":"openui","content":"${"$"}party = 2\nroot = Card([hdr])\nhdr = CardHeader(\"Kaneo\")"}""",
@@ -87,7 +90,7 @@ class CallCardTest {
         // As after a reload: the chat's card is only in Stream Chat, so the socket has nothing to
         // merge the change onto, and the router's merged copy on the reply is the one to show.
         val conversation =
-            Conversation()
+            SessionSocketState()
                 .after(
                     """{"type":"responding","turn_id":"t2"}""",
                     """{"type":"ui_completed","turn_id":"t2","format":"openui","mode":"patch","content":"${"$"}party = 4"}""",
@@ -116,7 +119,7 @@ class CallCardTest {
     fun `a change Stream Chat stored with no card under it is no card`() {
         // The router stores the patch as written when it had no card to merge it onto.
         val conversation =
-            Conversation()
+            SessionSocketState()
                 .after(
                     """{"type":"responding","turn_id":"t2"}""",
                     """{"type":"ui_completed","turn_id":"t2","format":"openui","mode":"patch","content":"${"$"}party = 4"}""",
@@ -135,7 +138,7 @@ class CallCardTest {
         // The router stores the patch as written when the card under it is not OpenUI, so a patch
         // that sets the root to null must not hide the older card Stream Chat has.
         val conversation =
-            Conversation()
+            SessionSocketState()
                 .after(
                     """{"type":"responding","turn_id":"t2"}""",
                     """{"type":"responded","turn_id":"t2","text":"Kaneo has a table."}""",
@@ -172,7 +175,7 @@ class CallCardTest {
         // Statements apply in order, so a root set to null after a card empties it, and a card
         // after a null root draws.
         val conversation =
-            Conversation()
+            SessionSocketState()
                 .after(
                     """{"type":"responding","turn_id":"t3"}""",
                     """{"type":"ui_completed","turn_id":"t3","format":"openui","mode":"patch","content":"root = null"}""",

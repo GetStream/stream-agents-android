@@ -14,11 +14,14 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.ui
 
 import io.getstream.agents.android.core.AgentSession
 import io.getstream.agents.android.core.AgentsException
-import io.getstream.agents.android.core.Conversation
+import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.StreamAgents
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -186,7 +189,7 @@ class AgentSessionStateTest {
                 computeThinkingStatus(
                     messages = emptyList(),
                     inFlight = false,
-                    conversationState = Conversation.State.Idle,
+                    conversationState = SessionSocketState.State.Idle,
                     sendError = null,
                     agentFailed = false,
                     stoppedMessageId = null,
@@ -353,7 +356,7 @@ class AgentSessionStateTest {
             // still last.
             server.send("""{"type":"joined","at":"2026-09-02T17:00:00Z","on_call":true}""")
             val session = checkNotNull(state.session.value)
-            withTimeout(5_000) { session.conversation.first { it.isOnCall } }
+            withTimeout(5_000) { session.socketState.first { it.isOnCall } }
             assertNull(
                 withTimeoutOrNull(1_500) { server.awaitResponseRequest() },
                 "the second question went out before any reply began",
@@ -405,8 +408,8 @@ class AgentSessionStateTest {
             )
             val session = checkNotNull(state.session.value)
             withTimeout(5_000) {
-                session.conversation.first { conv ->
-                    conv.state == Conversation.State.Idle &&
+                session.socketState.first { conv ->
+                    conv.state == SessionSocketState.State.Idle &&
                         conv.turns.lastOrNull()?.let { it.isAgent && it.isDone } == true
                 }
             }

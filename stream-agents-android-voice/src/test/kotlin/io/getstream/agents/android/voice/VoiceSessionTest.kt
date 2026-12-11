@@ -14,11 +14,14 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice
 
 import android.content.ContextWrapper
 import io.getstream.agents.android.core.AgentsException
-import io.getstream.agents.android.core.Conversation
+import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.StreamAgents
 import io.getstream.agents.android.core.TokenProvider
 import io.getstream.agents.android.core.User
@@ -133,7 +136,7 @@ class VoiceSessionTest {
 
     @Test
     fun `voice agent state maps speakers and conversation states`() {
-        val idle = Conversation.State.Idle
+        val idle = SessionSocketState.State.Idle
         assertEquals(VoiceAgentState.Connecting, voiceAgentState(false, false, emptyList(), idle))
         assertEquals(
             VoiceAgentState.Speaking,
@@ -142,20 +145,20 @@ class VoiceSessionTest {
         assertEquals(VoiceAgentState.Listening, voiceAgentState(false, true, listOf(true), idle))
         assertEquals(
             VoiceAgentState.Listening,
-            voiceAgentState(false, true, emptyList(), Conversation.State.Listening),
+            voiceAgentState(false, true, emptyList(), SessionSocketState.State.Listening),
         )
         assertEquals(
             VoiceAgentState.Thinking,
-            voiceAgentState(false, true, emptyList(), Conversation.State.Responding),
+            voiceAgentState(false, true, emptyList(), SessionSocketState.State.Responding),
         )
         assertEquals(
             VoiceAgentState.Thinking,
-            voiceAgentState(false, true, emptyList(), Conversation.State.Working(emptyList())),
+            voiceAgentState(false, true, emptyList(), SessionSocketState.State.Working(emptyList())),
         )
         assertEquals(VoiceAgentState.Idle, voiceAgentState(false, true, emptyList(), idle))
         assertEquals(
             VoiceAgentState.Idle,
-            voiceAgentState(true, true, listOf(false), Conversation.State.Responding),
+            voiceAgentState(true, true, listOf(false), SessionSocketState.State.Responding),
         )
         assertEquals(VoiceAgentState.Idle, voiceAgentState(true, false, emptyList(), idle))
     }
@@ -266,9 +269,7 @@ class VoiceSessionTest {
             router.script.send(
                 Script.Send("""{"type":"heard","turn_id":"p1","text":"Still here?"}""")
             )
-            assertTrue(
-                eventually { chat.conversation.value.turns.any { it.text == "Still here?" } }
-            )
+            assertTrue(eventually { chat.socketState.value.turns.any { it.text == "Still here?" } })
 
             VoiceSession.of(ContextWrapper(null), chat).end()
 
