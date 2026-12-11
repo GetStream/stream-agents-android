@@ -33,14 +33,14 @@ On the right a customized version where AI implemented a new UI on top of the st
   <tr>
   <td align="center" width="50%">
 
-![Standard UI components showing empty state, active chat, and voice AI](docs/ui-state-default-ui.webp)
+<img src="docs/ui-state-default-ui.webp" alt="Standard UI components showing empty state, active chat, and voice AI" width="225" />
 
 **Standard UI components**
 
   </td>
   <td align="center" width="50%">
 
-![LIX custom UI built with AI and a Dribbble design showing empty state, active chat, and voice AI](docs/ui-state-lix-ui.webp)
+<img src="docs/ui-state-lix-ui.webp" alt="LIX custom UI built with AI and a Dribbble design showing empty state, active chat, and voice AI" width="225" />
 
 **AI + [Dribbble design](https://dribbble.com/shots/27426306-AI-Assistant-Mobile-App) on top of State layer** (design copyright Bato)
 
@@ -138,9 +138,41 @@ suspend fun startSession(): AgentSession = agents.agent("my-agent").sessions.cre
 
 Name the class in `AndroidManifest.xml`: `<application android:name=".AgentsApp">`.
 
-### 2. Show a chat screen
+### 2. Send a message with `responses.create`
 
-`rememberAgentSessionState` holds the conversation across configuration changes: messages streaming in, reasoning, tool calls. `AgentSessionScreen` shows it:
+`session.responses.create` asks the agent something in writing and returns an `AgentResponse` as soon as the agent starts answering. Stream the reply from `session.events()` or collect `session.conversation` (`StateFlow<Conversation>`):
+
+```kotlin
+import io.getstream.agents.android.core.AgentEvent
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.launch
+
+suspend fun ask() = coroutineScope {
+    val session = startSession()
+    try {
+        // Subscribe before asking: events() does not replay past frames.
+        val reply = launch(start = CoroutineStart.UNDISPATCHED) {
+            session.events()
+                .takeWhile { it.kind != AgentEvent.Kind.Responded }
+                .collect { event ->
+                    if (event.kind == AgentEvent.Kind.ResponseDelta) print(event.text)
+                }
+        }
+        session.responses.create("Where is order 1042?")
+        reply.join()
+    } finally {
+        session.close()
+    }
+}
+```
+
+Pass `images`, `audio`, `maxOutputTokens`, `reasoningEffort`, or `uiAction` to `responses.create`, or read past turns back with `session.responses.list()` and `session.responses.items(responseId)`. See [Sending messages and reading history](https://getstream.io/agents/docs/responses-create/?client=kotlin).
+
+### 3. Show a chat screen
+
+`rememberAgentSessionState` holds the conversation across configuration changes: messages streaming in, reasoning, tool calls. `AgentSessionScreen` shows it and calls `responses.create` for you:
 
 ```kotlin
 import android.os.Bundle
@@ -166,7 +198,7 @@ class MainActivity : ComponentActivity() {
 }
 ```
 
-### 3. Add real-time voice
+### 4. Add real-time voice
 
 `rememberVoiceState(session = state.session)` is a call on the chat's own session, so chat and voice share one transcript. This adds a microphone button to the chat's top bar that switches to the call:
 
@@ -206,7 +238,7 @@ private class MicButton(private val onTap: () -> Unit) : AgentSessionComponentFa
 
 For a call without a chat, use `rememberVoiceState { VoiceSession.start(context, agents, options = SessionOptions(agent = "my-agent")) }`. To let an agent with the `vision` skill see through the back camera, call `setCameraEnabled(true)` on the call's `VoiceSession`, or join with `join(camera = true)`.
 
-### 4. Run tools on the phone
+### 5. Run tools on the phone
 
 A tool you register in the app runs on the device, so it can use what only the phone knows. The agent only sees what the tool returns:
 
