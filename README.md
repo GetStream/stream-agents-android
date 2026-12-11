@@ -204,28 +204,22 @@ Name the class in `AndroidManifest.xml`: `<application android:name=".AgentsApp"
 
 ### 2. Send a message with `responses.create`
 
-`session.responses.create` asks the agent something in writing and returns an `AgentResponse` as soon as the agent starts answering. Stream the reply from `session.events()`:
+`session.responses.create` asks the agent something in writing and returns an `AgentResponse` that you can stream with `events()` or wait on with `await()`:
 
 ```kotlin
 import io.getstream.agents.android.core.AgentEvent
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.takeWhile
-import kotlinx.coroutines.launch
 
-suspend fun ask() = coroutineScope {
+suspend fun ask() {
     val session = startSession()
     try {
-        // Subscribe before asking: events() does not replay past frames.
-        val reply = launch(start = CoroutineStart.UNDISPATCHED) {
-            session.events()
-                .takeWhile { it.kind != AgentEvent.Kind.Responded }
-                .collect { event ->
-                    if (event.kind == AgentEvent.Kind.ResponseDelta) print(event.text)
-                }
+        // Stream tokens as they arrive:
+        val response = session.responses.create("Where is order 1042?")
+        response.events().collect { event ->
+            if (event.kind == AgentEvent.Kind.ResponseDelta) print(event.text)
         }
-        session.responses.create("Where is order 1042?")
-        reply.join()
+
+        // Or wait for the complete answer directly:
+        val answer = session.responses.create("When will it arrive?").await()
     } finally {
         session.close()
     }
