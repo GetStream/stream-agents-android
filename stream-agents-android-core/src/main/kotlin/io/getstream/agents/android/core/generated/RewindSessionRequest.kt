@@ -36,13 +36,13 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * 
  *
- * @param responseId The response to carry on from. It is kept; everything after it is not.
+ * @param responseId The ID of the response to go back to. The router does not change this response. The later responses are marked rewound.
  */
 @Serializable
 
 internal data class RewindSessionRequest (
 
-    /* The response to carry on from. It is kept; everything after it is not. */
+    /* The ID of the response to go back to. The router does not change this response. The later responses are marked rewound. */
     @SerialName(value = "response_id")
     val responseId: kotlin.String
 

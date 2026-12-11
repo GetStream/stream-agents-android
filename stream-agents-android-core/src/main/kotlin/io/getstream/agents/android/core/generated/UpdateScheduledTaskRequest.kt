@@ -39,22 +39,22 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * 
  *
- * @param deliverTo Replaces where an occurrence is delivered, in order. An empty list is the conversation alone.
- * @param instructions What the agent is told when the task comes due. Server-side only: a device sending it is refused.
+ * @param deliverTo The new channels for each occurrence, in order. With an empty list, the router delivers only to the conversation. You cannot set it on a task that was made in a message thread.
+ * @param instructions The instructions that the agent gets when the task is due. They must not be empty or contain only spaces. Only a server-side caller can set it.
  * @param next 
  * @param quietHours 
  * @param schedule 
- * @param title A short name the user will recognise.
+ * @param title A short name of the task for the user. It must not be empty or contain only spaces.
  */
 @Serializable
 
 internal data class UpdateScheduledTaskRequest (
 
-    /* Replaces where an occurrence is delivered, in order. An empty list is the conversation alone. */
+    /* The new channels for each occurrence, in order. With an empty list, the router delivers only to the conversation. You cannot set it on a task that was made in a message thread. */
     @SerialName(value = "deliver_to")
     val deliverTo: kotlin.collections.List<kotlin.String>? = null,
 
-    /* What the agent is told when the task comes due. Server-side only: a device sending it is refused. */
+    /* The instructions that the agent gets when the task is due. They must not be empty or contain only spaces. Only a server-side caller can set it. */
     @SerialName(value = "instructions")
     val instructions: kotlin.String? = null,
 
@@ -67,7 +67,7 @@ internal data class UpdateScheduledTaskRequest (
     @SerialName(value = "schedule")
     val schedule: ScheduledTaskSchedule? = null,
 
-    /* A short name the user will recognise. */
+    /* A short name of the task for the user. It must not be empty or contain only spaces. */
     @SerialName(value = "title")
     val title: kotlin.String? = null
 

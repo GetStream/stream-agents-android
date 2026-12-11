@@ -35,26 +35,26 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * The number the session acts from, which is what turns transferring on.
+ * The phone number of a session. With it, the agent can transfer the call.
  *
- * @param number One of the customer's own numbers, written as +15551234567.
- * @param vendor Who carries an outbound leg.
- * @param vendorCallId The outbound leg, set for a call the agent placed. Without one the agent has no keypad to press at.
+ * @param number One of your own phone numbers, in E.164 format, for example +15551234567.
+ * @param vendor The vendor that carries the outbound call.
+ * @param vendorCallId The ID of the outbound call at the vendor, for a call that the agent placed. Without it, the agent cannot press keys.
  * @param voicemail 
  */
 @Serializable
 
 internal data class SessionPhone (
 
-    /* One of the customer's own numbers, written as +15551234567. */
+    /* One of your own phone numbers, in E.164 format, for example +15551234567. */
     @SerialName(value = "number")
     val number: kotlin.String,
 
-    /* Who carries an outbound leg. */
+    /* The vendor that carries the outbound call. */
     @SerialName(value = "vendor")
     val vendor: kotlin.String? = null,
 
-    /* The outbound leg, set for a call the agent placed. Without one the agent has no keypad to press at. */
+    /* The ID of the outbound call at the vendor, for a call that the agent placed. Without it, the agent cannot press keys. */
     @SerialName(value = "vendor_call_id")
     val vendorCallId: kotlin.String? = null,
 

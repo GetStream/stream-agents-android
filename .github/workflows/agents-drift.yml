@@ -25,16 +25,8 @@ jobs:
           curl -fsSL "$base/acceleration/internal/session/tool_call_state.go" -o spec/router/tool_call_state.go
           git diff --stat
 
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-        with:
-          version: "0.13.6"
-
-      - name: Generated models match Agents' spec
-        run: |
-          uv run generate.py
-          changed=$(git status --porcelain -- stream-agents-android-core/src/main/kotlin/io/getstream/agents/android/core/generated)
-          if [ -n "$changed" ]; then echo "$changed"; exit 1; fi
-
+      # Before the model check: the posture and wire tests run even when it fails, and need JDK 17
+      # (the runner's default JDK is one this Gradle cannot read).
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -45,6 +37,16 @@ jobs:
       # compileSdk 35 for the libraries, 36 for the sample, which Gradle configures too.
       - name: Android platforms 35 and 36
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "platforms;android-36" >/dev/null
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: "0.13.6"
+
+      - name: Generated models match Agents' spec
+        run: |
+          uv run generate.py
+          changed=$(git status --porcelain -- stream-agents-android-core/src/main/kotlin/io/getstream/agents/android/core/generated)
+          if [ -n "$changed" ]; then echo "$changed"; exit 1; fi
 
       - name: Posture and wire tests against Agents' files
         if: ${{ !cancelled() }}

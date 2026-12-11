@@ -36,30 +36,30 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * 
  *
- * @param count How many there are.
- * @param index Its place, from 1, oldest first.
- * @param of reply counts the answers to one question, a regenerate's; question the questions asked at one point, an edit's.
+ * @param count The number of alternatives.
+ * @param index The position of the response among the alternatives, from 1, oldest first.
+ * @param of The kind of alternatives. With reply, they are the answers to one question, from regenerates. With question, they are the questions at one point of the conversation, from edits.
  */
 @Serializable
 
 internal data class ResponseBranch (
 
-    /* How many there are. */
+    /* The number of alternatives. */
     @SerialName(value = "count")
     val count: kotlin.Int,
 
-    /* Its place, from 1, oldest first. */
+    /* The position of the response among the alternatives, from 1, oldest first. */
     @SerialName(value = "index")
     val index: kotlin.Int,
 
-    /* reply counts the answers to one question, a regenerate's; question the questions asked at one point, an edit's. */
+    /* The kind of alternatives. With reply, they are the answers to one question, from regenerates. With question, they are the questions at one point of the conversation, from edits. */
     @SerialName(value = "of")
     val of: ResponseBranch.Of
 
 ) {
 
     /**
-     * reply counts the answers to one question, a regenerate's; question the questions asked at one point, an edit's.
+     * The kind of alternatives. With reply, they are the answers to one question, from regenerates. With question, they are the questions at one point of the conversation, from edits.
      *
      * Values: reply,question,unknown_default_open_api
      */

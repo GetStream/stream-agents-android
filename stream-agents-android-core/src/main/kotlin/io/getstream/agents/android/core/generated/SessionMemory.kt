@@ -34,30 +34,30 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * The memory of a session: whether it is on, and whose memories the session keeps. If you do not send it, the session has no memory.
+ * The memory settings of a session.
  *
- * @param enabled If true, the session recalls and stores memories for one user: the user in a device's token, or the user_id a backend sends. If false, the session has no memory.
- * @param appId Tells apart two deployments that share one memory account. A device may set it or leave it out. It only narrows what is recalled: it does not keep the user's other memories out of reach.
- * @param filter Your own labels, which narrow recall further. A filter never widens recall, because it is applied together with the user id. A device may set it or leave it out, so it does not keep a user's memories apart. To keep memories apart by group, such as workspaces, name a different user id for each group from your backend.
- * @param userId The ID of the user whose memories the session recalls and stores. A backend must send it when enabled is true. Server-side only: a device that sends it gets a 403.
+ * @param enabled If true, the session recalls and stores the memories of one user: the user in the token of a device, or the user_id from a server-side caller.
+ * @param appId The ID of one deployment of your app. The router stores each memory with this ID. Recall gives only the memories that have the same ID. Use a different ID for each deployment that uses the same memory account. This ID is not a security control, because a device can set it.
+ * @param filter Your own labels that limit recall. The router applies the filter together with the user ID. A device can set it, so a filter does not separate the memories of users. To separate memories by group, use a different user_id for each group from your backend. The filter must not have a label that the router writes.
+ * @param userId The ID of the user whose memories the session recalls and stores. If enabled is true, a server-side caller must set it. Only a server-side caller can set it.
  */
 @Serializable
 
 internal data class SessionMemory (
 
-    /* If true, the session recalls and stores memories for one user: the user in a device's token, or the user_id a backend sends. If false, the session has no memory. */
+    /* If true, the session recalls and stores the memories of one user: the user in the token of a device, or the user_id from a server-side caller. */
     @SerialName(value = "enabled")
     val enabled: kotlin.Boolean,
 
-    /* Tells apart two deployments that share one memory account. A device may set it or leave it out. It only narrows what is recalled: it does not keep the user's other memories out of reach. */
+    /* The ID of one deployment of your app. The router stores each memory with this ID. Recall gives only the memories that have the same ID. Use a different ID for each deployment that uses the same memory account. This ID is not a security control, because a device can set it. */
     @SerialName(value = "app_id")
     val appId: kotlin.String? = null,
 
-    /* Your own labels, which narrow recall further. A filter never widens recall, because it is applied together with the user id. A device may set it or leave it out, so it does not keep a user's memories apart. To keep memories apart by group, such as workspaces, name a different user id for each group from your backend. */
+    /* Your own labels that limit recall. The router applies the filter together with the user ID. A device can set it, so a filter does not separate the memories of users. To separate memories by group, use a different user_id for each group from your backend. The filter must not have a label that the router writes. */
     @SerialName(value = "filter")
     val filter: kotlin.collections.Map<kotlin.String, kotlin.String>? = null,
 
-    /* The ID of the user whose memories the session recalls and stores. A backend must send it when enabled is true. Server-side only: a device that sends it gets a 403. */
+    /* The ID of the user whose memories the session recalls and stores. If enabled is true, a server-side caller must set it. Only a server-side caller can set it. */
     @SerialName(value = "user_id")
     val userId: kotlin.String? = null
 

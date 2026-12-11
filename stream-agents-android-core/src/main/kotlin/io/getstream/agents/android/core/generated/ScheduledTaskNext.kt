@@ -36,18 +36,18 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * 
  *
- * @param at The next occurrence as the user's clock reads it, in the task's zone.
- * @param `in` How long from now instead, an ISO 8601 duration: PT15M.
+ * @param at The local date and time of the next occurrence, in the timezone of the task. Set exactly one of at and in.
+ * @param `in` The time from now to the next occurrence, as an ISO 8601 duration, such as \"PT15M\".
  */
 @Serializable
 
 internal data class ScheduledTaskNext (
 
-    /* The next occurrence as the user's clock reads it, in the task's zone. */
+    /* The local date and time of the next occurrence, in the timezone of the task. Set exactly one of at and in. */
     @SerialName(value = "at")
     val at: kotlin.String? = null,
 
-    /* How long from now instead, an ISO 8601 duration: PT15M. */
+    /* The time from now to the next occurrence, as an ISO 8601 duration, such as \"PT15M\". */
     @SerialName(value = "in")
     val `in`: kotlin.String? = null
 

@@ -34,20 +34,20 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * A file sent with a question. The router reads it as text once, and the agent answers from it on this turn and every turn of the conversation after it.
+ * A file that you send with a question. The router reads the text of the file one time. The agent can use the text in this turn and in all later turns of the conversation.
  *
- * @param url Public HTTP(S) URL or base64 data URI, such as data:application/pdf;base64,.... A PDF or a Word document (DOCX or DOC), told apart by its bytes. At most 20 MiB fetched, or 8 MiB as a data URI. The router fetches a URL itself, and refuses one that resolves to a private or loopback address.
- * @param name What the file is called, shown on the person's message and to the model. Left out, the last part of the URL's path, or document for a data URI.
+ * @param url The file, as a public HTTP(S) URL or a base64 data URI, for example data:application/pdf;base64,.... It must be a PDF or a Word document (DOCX or DOC). The router detects the format from the bytes. The limit is 20 MiB at a URL and 8 MiB in a data URI. The URL must not resolve to a private or loopback address.
+ * @param name The name of the file. The router shows it on the message of the person and gives it to the model. By default, the router uses the last part of the URL path, or \"document\" for a data URI.
  */
 @Serializable
 
 internal data class FileSource (
 
-    /* Public HTTP(S) URL or base64 data URI, such as data:application/pdf;base64,.... A PDF or a Word document (DOCX or DOC), told apart by its bytes. At most 20 MiB fetched, or 8 MiB as a data URI. The router fetches a URL itself, and refuses one that resolves to a private or loopback address. */
+    /* The file, as a public HTTP(S) URL or a base64 data URI, for example data:application/pdf;base64,.... It must be a PDF or a Word document (DOCX or DOC). The router detects the format from the bytes. The limit is 20 MiB at a URL and 8 MiB in a data URI. The URL must not resolve to a private or loopback address. */
     @SerialName(value = "url")
     val url: kotlin.String,
 
-    /* What the file is called, shown on the person's message and to the model. Left out, the last part of the URL's path, or document for a data URI. */
+    /* The name of the file. The router shows it on the message of the person and gives it to the model. By default, the router uses the last part of the URL path, or \"document\" for a data URI. */
     @SerialName(value = "name")
     val name: kotlin.String? = null
 

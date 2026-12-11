@@ -38,27 +38,27 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * 
  *
- * @param cursor The next_cursor of the previous page, sent with the same filter and sort. Omitted is the first page.
+ * @param cursor The next_cursor of the previous page. The filter and sort must be the same as in the previous request. By default, the response is the first page.
  * @param filter 
- * @param limit Up to 200. Omitted is 25.
- * @param sort Omitted is last_message_at descending, or relevance for a text search. One of: last_message_at; pinned, then last_message_at, which lists the pinned sessions first; review_score, for a server-side caller; relevance, for a text search and nothing else.
+ * @param limit The maximum number of sessions in a page. Defaults to 25.
+ * @param sort The order of the sessions. Available sorts: \"last_message_at\", \"pinned\", \"review_score\", \"relevance\". \"pinned\" puts the pinned sessions first, then sorts by last_message_at. Only a server-side caller can use \"review_score\". \"relevance\" is only for a text search. By default, the sort is last_message_at descending, or relevance for a text search.
  */
 @Serializable
 
 internal data class SessionQuery (
 
-    /* The next_cursor of the previous page, sent with the same filter and sort. Omitted is the first page. */
+    /* The next_cursor of the previous page. The filter and sort must be the same as in the previous request. By default, the response is the first page. */
     @SerialName(value = "cursor")
     val cursor: kotlin.String? = null,
 
     @SerialName(value = "filter")
     val filter: SessionFilter? = null,
 
-    /* Up to 200. Omitted is 25. */
+    /* The maximum number of sessions in a page. Defaults to 25. */
     @SerialName(value = "limit")
     val limit: kotlin.Long? = null,
 
-    /* Omitted is last_message_at descending, or relevance for a text search. One of: last_message_at; pinned, then last_message_at, which lists the pinned sessions first; review_score, for a server-side caller; relevance, for a text search and nothing else. */
+    /* The order of the sessions. Available sorts: \"last_message_at\", \"pinned\", \"review_score\", \"relevance\". \"pinned\" puts the pinned sessions first, then sorts by last_message_at. Only a server-side caller can use \"review_score\". \"relevance\" is only for a text search. By default, the sort is last_message_at descending, or relevance for a text search. */
     @SerialName(value = "sort")
     val sort: kotlin.collections.List<SessionSort>? = null
 

@@ -34,20 +34,20 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * An existing Stream call for the agent to join, by its type and id.
+ * An existing Stream call, by its type and ID.
  *
- * @param id The call id.
- * @param type The call type, such as default.
+ * @param id The ID of the call.
+ * @param type The call type, for example default.
  */
 @Serializable
 
 internal data class SessionCall (
 
-    /* The call id. */
+    /* The ID of the call. */
     @SerialName(value = "id")
     val id: kotlin.String,
 
-    /* The call type, such as default. */
+    /* The call type, for example default. */
     @SerialName(value = "type")
     val type: kotlin.String
 

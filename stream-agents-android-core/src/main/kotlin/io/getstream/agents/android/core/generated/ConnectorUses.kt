@@ -38,14 +38,14 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * 
  *
- * @param bindings The bindings of live agent configs that name the connector.
+ * @param bindings The bindings of live agent configs that use the connector.
  * @param connections The live connections to the connector.
  */
 @Serializable
 
 internal data class ConnectorUses (
 
-    /* The bindings of live agent configs that name the connector. */
+    /* The bindings of live agent configs that use the connector. */
     @SerialName(value = "bindings")
     val bindings: kotlin.collections.List<ConnectorUseBinding>,
 

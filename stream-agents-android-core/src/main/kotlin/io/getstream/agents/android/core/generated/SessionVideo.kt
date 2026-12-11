@@ -36,18 +36,18 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * 
  *
- * @param maxFrames Number of recent frames captured for a visual task. Default one.
- * @param source Track or processor source. Omitted requires one unambiguous available source.
+ * @param maxFrames The number of recent frames for a visual task. Defaults to 1.
+ * @param source The track or processor that gives the video. By default, the session uses the only available source. If there are several sources, you must set it.
  */
 @Serializable
 
 internal data class SessionVideo (
 
-    /* Number of recent frames captured for a visual task. Default one. */
+    /* The number of recent frames for a visual task. Defaults to 1. */
     @SerialName(value = "max_frames")
     val maxFrames: kotlin.Int? = null,
 
-    /* Track or processor source. Omitted requires one unambiguous available source. */
+    /* The track or processor that gives the video. By default, the session uses the only available source. If there are several sources, you must set it. */
     @SerialName(value = "source")
     val source: kotlin.String? = null
 

@@ -36,18 +36,18 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * 
  *
- * @param inclusive The message itself is hidden too.
- * @param messageId The message the channel was rewound to. Every message after it is hidden.
+ * @param inclusive If true, the message itself is hidden too.
+ * @param messageId The ID of the message that the channel was rewound to. All messages after it are hidden.
  */
 @Serializable
 
 internal data class RewoundTo (
 
-    /* The message itself is hidden too. */
+    /* If true, the message itself is hidden too. */
     @SerialName(value = "inclusive")
     val inclusive: kotlin.Boolean,
 
-    /* The message the channel was rewound to. Every message after it is hidden. */
+    /* The ID of the message that the channel was rewound to. All messages after it are hidden. */
     @SerialName(value = "message_id")
     val messageId: kotlin.String
 

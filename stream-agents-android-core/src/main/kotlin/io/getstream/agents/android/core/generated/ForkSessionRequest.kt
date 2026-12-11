@@ -35,19 +35,19 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * Continue a conversation as a new one. Everything the parent was opened with is inherited; anything named here is written over it, which is what makes a fork useful rather than a copy -- the usual reason to fork is to ask the same question of a different model.
+ * The settings of a fork. They replace the settings of the parent.
  *
  * @param agent 
  * @param configId 
  * @param custom 
  * @param description 
- * @param incognito Hold the fork off the record. The parent still exists; this conversation onwards is simply not kept.
- * @param messages Carry the parent's history into the fork, so the new conversation continues from what was already said. False starts the same configuration over from nothing, which is what comparing two answers to the same opening question wants.
+ * @param incognito If true, the router records nothing about the fork. The parent does not change.
+ * @param messages If true, the fork gets the history of the parent. If you set response_id, messages must be true.
  * @param modelOverwrites 
- * @param projectId What the fork belongs to. Omitted, the parent's is kept. Sent server-side it is also the \"project\" cost tag, as on createSession; a device's groups the fork, whose cost tag stays the project a backend named for its parent. A tag spelled out in a running parent's tags, or the agent config's, wins.
- * @param responseId Carry the parent's history only up to the end of this response, so the fork continues from that point rather than from where the parent is now. The history is read from what the parent recorded, which also lets a parent that kept no Chat transcript be forked with its history. Cannot be combined with messages false.
+ * @param projectId The project of the fork. If a server-side caller sets it, the router also uses it as the cost tag \"project\", unless the tags of the parent or the agent config set that tag. By default, the fork uses the project of the parent.
+ * @param responseId The ID of the response where the history of the fork stops. If you set it, messages must be true.
  * @param title 
- * @param toolTimeoutMs How long the fork's model waits for the result of a tool the caller or a worker runs, in milliseconds, as on createSession. Omitted keeps a running parent's; a fork of a conversation that ended has 30 seconds. Zero is 30 seconds, as on createSession.
+ * @param toolTimeoutMs The maximum time that the model waits for the result of a tool that the caller or a worker runs, in milliseconds. The value 0 means 30000. By default, a fork of a running session uses the value of the parent. For a parent that ended, the default is 30000.
  */
 @Serializable
 
@@ -65,29 +65,29 @@ internal data class ForkSessionRequest (
     @SerialName(value = "description")
     val description: kotlin.String? = null,
 
-    /* Hold the fork off the record. The parent still exists; this conversation onwards is simply not kept. */
+    /* If true, the router records nothing about the fork. The parent does not change. */
     @SerialName(value = "incognito")
     val incognito: kotlin.Boolean? = null,
 
-    /* Carry the parent's history into the fork, so the new conversation continues from what was already said. False starts the same configuration over from nothing, which is what comparing two answers to the same opening question wants. */
+    /* If true, the fork gets the history of the parent. If you set response_id, messages must be true. */
     @SerialName(value = "messages")
     val messages: kotlin.Boolean? = null,
 
     @SerialName(value = "model_overwrites")
     val modelOverwrites: ModelOverwrites? = null,
 
-    /* What the fork belongs to. Omitted, the parent's is kept. Sent server-side it is also the \"project\" cost tag, as on createSession; a device's groups the fork, whose cost tag stays the project a backend named for its parent. A tag spelled out in a running parent's tags, or the agent config's, wins. */
+    /* The project of the fork. If a server-side caller sets it, the router also uses it as the cost tag \"project\", unless the tags of the parent or the agent config set that tag. By default, the fork uses the project of the parent. */
     @SerialName(value = "project_id")
     val projectId: kotlin.String? = null,
 
-    /* Carry the parent's history only up to the end of this response, so the fork continues from that point rather than from where the parent is now. The history is read from what the parent recorded, which also lets a parent that kept no Chat transcript be forked with its history. Cannot be combined with messages false. */
+    /* The ID of the response where the history of the fork stops. If you set it, messages must be true. */
     @SerialName(value = "response_id")
     val responseId: kotlin.String? = null,
 
     @SerialName(value = "title")
     val title: kotlin.String? = null,
 
-    /* How long the fork's model waits for the result of a tool the caller or a worker runs, in milliseconds, as on createSession. Omitted keeps a running parent's; a fork of a conversation that ended has 30 seconds. Zero is 30 seconds, as on createSession. */
+    /* The maximum time that the model waits for the result of a tool that the caller or a worker runs, in milliseconds. The value 0 means 30000. By default, a fork of a running session uses the value of the parent. For a parent that ended, the default is 30000. */
     @SerialName(value = "tool_timeout_ms")
     val toolTimeoutMs: kotlin.Int? = null
 

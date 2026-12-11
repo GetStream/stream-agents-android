@@ -35,22 +35,22 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * One of the caller's own functions. The model is offered it by name and description; running it is the caller's business, over the events socket.
+ * A function of the caller that the model can call. The caller runs it and answers over the events socket.
  *
- * @param description What the model is told the tool does, which is the whole of how it decides when to reach for one.
+ * @param description The function of the tool. The model uses it to decide when to call the tool.
  * @param name 
  * @param approval 
- * @param displayTitle What a call is doing, in words for the people in the conversation, such as \"Checking your location\". Shown on the reply's ai_tool_call attachment.
- * @param executor Who runs it. A client tool runs on a person's device: in a persistent conversation its call is shown as awaiting the device of the person whose command it answers (their user and the command's client_id), with its arguments, which every channel member can read. The caller still answers it over the events socket, once the device has reported. Defaults to server.
- * @param interruptible Whether the caller interrupting the agent cancels a call in flight: the events socket is sent tool_cancel for it, and the model answers the new turn without it. Off, the default, the call goes on and its result is told when it comes.
- * @param parameters A JSON Schema object describing the arguments.
- * @param timeoutMs How long one call may take before the model is told it failed and tool_cancel is sent, in place of the session's tool_timeout_ms. Zero or omitted takes the session's.
+ * @param displayTitle A short text about the call for the people in the conversation, for example \"Checking your location\". The ai_tool_call attachment of the reply shows it.
+ * @param executor The side that runs the tool. A client tool runs on the device of a person. In a persistent conversation, the router holds the call until the device of the person whose command it answers responds. Every channel member can read the arguments of the call. The caller answers the call over the events socket. Defaults to server.
+ * @param interruptible If true, the router cancels a running call when a person interrupts the agent. The events socket gets tool_cancel, and the model answers the new turn without the result.
+ * @param parameters The arguments, as a JSON Schema object.
+ * @param timeoutMs The maximum duration of one call, in milliseconds. After it, the model gets a failure and the events socket gets tool_cancel. By default, or with 0, the tool uses tool_timeout_ms of the session.
  */
 @Serializable
 
 internal data class SessionTool (
 
-    /* What the model is told the tool does, which is the whole of how it decides when to reach for one. */
+    /* The function of the tool. The model uses it to decide when to call the tool. */
     @SerialName(value = "description")
     val description: kotlin.String,
 
@@ -60,30 +60,30 @@ internal data class SessionTool (
     @SerialName(value = "approval")
     val approval: SessionToolApproval? = null,
 
-    /* What a call is doing, in words for the people in the conversation, such as \"Checking your location\". Shown on the reply's ai_tool_call attachment. */
+    /* A short text about the call for the people in the conversation, for example \"Checking your location\". The ai_tool_call attachment of the reply shows it. */
     @SerialName(value = "display_title")
     val displayTitle: kotlin.String? = null,
 
-    /* Who runs it. A client tool runs on a person's device: in a persistent conversation its call is shown as awaiting the device of the person whose command it answers (their user and the command's client_id), with its arguments, which every channel member can read. The caller still answers it over the events socket, once the device has reported. Defaults to server. */
+    /* The side that runs the tool. A client tool runs on the device of a person. In a persistent conversation, the router holds the call until the device of the person whose command it answers responds. Every channel member can read the arguments of the call. The caller answers the call over the events socket. Defaults to server. */
     @SerialName(value = "executor")
     val executor: SessionTool.Executor? = null,
 
-    /* Whether the caller interrupting the agent cancels a call in flight: the events socket is sent tool_cancel for it, and the model answers the new turn without it. Off, the default, the call goes on and its result is told when it comes. */
+    /* If true, the router cancels a running call when a person interrupts the agent. The events socket gets tool_cancel, and the model answers the new turn without the result. */
     @SerialName(value = "interruptible")
     val interruptible: kotlin.Boolean? = null,
 
-    /* A JSON Schema object describing the arguments. */
+    /* The arguments, as a JSON Schema object. */
     @Contextual @SerialName(value = "parameters")
     val parameters: kotlin.collections.Map<kotlin.String, kotlinx.serialization.json.JsonElement>? = null,
 
-    /* How long one call may take before the model is told it failed and tool_cancel is sent, in place of the session's tool_timeout_ms. Zero or omitted takes the session's. */
+    /* The maximum duration of one call, in milliseconds. After it, the model gets a failure and the events socket gets tool_cancel. By default, or with 0, the tool uses tool_timeout_ms of the session. */
     @SerialName(value = "timeout_ms")
     val timeoutMs: kotlin.Long? = null
 
 ) {
 
     /**
-     * Who runs it. A client tool runs on a person's device: in a persistent conversation its call is shown as awaiting the device of the person whose command it answers (their user and the command's client_id), with its arguments, which every channel member can read. The caller still answers it over the events socket, once the device has reported. Defaults to server.
+     * The side that runs the tool. A client tool runs on the device of a person. In a persistent conversation, the router holds the call until the device of the person whose command it answers responds. Every channel member can read the arguments of the call. The caller answers the call over the events socket. Defaults to server.
      *
      * Values: SessionToolExecutorServer,SessionToolExecutorClient,unknown_default_open_api
      */

@@ -34,45 +34,45 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * What to change about one session. A field left out is left as it is. Title, description, custom and pinned can change on a session that ended, and are all an end user's device may change; everything else needs the session running and a server-side caller.
+ * The fields to change in a session. If you do not set a field, its stored value does not change.
  *
- * @param custom Replaces the caller's labels whole. An empty object clears them.
+ * @param custom Your own data about the session. It replaces all stored data. With an empty object, the session has no custom data.
  * @param description 
- * @param llm The conversation model, a provider/model or a capability shortcut.
+ * @param llm The LLM, as provider/model or a capability shortcut.
  * @param maxOutputTokens 
- * @param pinned true pins the session and false unpins it. Pinning one that is already pinned keeps the time it was first pinned. A pin changes nothing else about the session, its place in a last_message_at sort included.
- * @param sts A speech-to-speech target, which makes the session native. Empty makes it a cascade again.
+ * @param pinned The pin state of the session: true pins it, and false unpins it. A second pin does not change the time of the first pin. A pin does not change the place of the session in a last_message_at sort. An incognito session cannot be pinned.
+ * @param sts The speech-to-speech model. If you set it, the session is native and uses no stt, llm or tts, even if the agent config sets them. With an empty string, the session uses stt, llm and tts again.
  * @param stt 
  * @param temperature 
  * @param thinking 
  * @param title 
  * @param tts 
  * @param verbosity 
- * @param voice The voice to speak in: a provider's own voice id, or one of your voices by id or by the name you gave it. Prefix it with custom: to mean only the latter: without the prefix a name that is not one of yours is passed through to the provider's library, and with it a name that is not one of yours is refused. A native session (sts) takes the vendor's own voice name instead, such as marin at OpenAI. Empty returns to the provider's default.
+ * @param voice The voice of the agent: the voice ID of a provider, or the ID or name of one of your own voices. Add the prefix \"custom:\" to use only your own voices. A speech-to-speech session uses the voice name of the vendor, for example marin at OpenAI. With an empty string, the session uses the default voice of the provider.
  */
 @Serializable
 
 internal data class UpdateSessionRequest (
 
-    /* Replaces the caller's labels whole. An empty object clears them. */
+    /* Your own data about the session. It replaces all stored data. With an empty object, the session has no custom data. */
     @Contextual @SerialName(value = "custom")
     val custom: kotlin.collections.Map<kotlin.String, kotlinx.serialization.json.JsonElement>? = null,
 
     @SerialName(value = "description")
     val description: kotlin.String? = null,
 
-    /* The conversation model, a provider/model or a capability shortcut. */
+    /* The LLM, as provider/model or a capability shortcut. */
     @SerialName(value = "llm")
     val llm: kotlin.String? = null,
 
     @SerialName(value = "max_output_tokens")
     val maxOutputTokens: kotlin.Int? = null,
 
-    /* true pins the session and false unpins it. Pinning one that is already pinned keeps the time it was first pinned. A pin changes nothing else about the session, its place in a last_message_at sort included. */
+    /* The pin state of the session: true pins it, and false unpins it. A second pin does not change the time of the first pin. A pin does not change the place of the session in a last_message_at sort. An incognito session cannot be pinned. */
     @SerialName(value = "pinned")
     val pinned: kotlin.Boolean? = null,
 
-    /* A speech-to-speech target, which makes the session native. Empty makes it a cascade again. */
+    /* The speech-to-speech model. If you set it, the session is native and uses no stt, llm or tts, even if the agent config sets them. With an empty string, the session uses stt, llm and tts again. */
     @SerialName(value = "sts")
     val sts: kotlin.String? = null,
 
@@ -94,7 +94,7 @@ internal data class UpdateSessionRequest (
     @SerialName(value = "verbosity")
     val verbosity: UpdateSessionRequest.Verbosity? = null,
 
-    /* The voice to speak in: a provider's own voice id, or one of your voices by id or by the name you gave it. Prefix it with custom: to mean only the latter: without the prefix a name that is not one of yours is passed through to the provider's library, and with it a name that is not one of yours is refused. A native session (sts) takes the vendor's own voice name instead, such as marin at OpenAI. Empty returns to the provider's default. */
+    /* The voice of the agent: the voice ID of a provider, or the ID or name of one of your own voices. Add the prefix \"custom:\" to use only your own voices. A speech-to-speech session uses the voice name of the vendor, for example marin at OpenAI. With an empty string, the session uses the default voice of the provider. */
     @SerialName(value = "voice")
     val voice: kotlin.String? = null
 

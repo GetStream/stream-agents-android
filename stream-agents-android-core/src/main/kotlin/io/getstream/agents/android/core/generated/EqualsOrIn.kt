@@ -35,7 +35,7 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * Matches one value exactly, written \"value\" or {\"$eq\": \"value\"}, or any of up to 50 values, written {\"$in\": [\"a\", \"b\"]}. An object holds one of $eq and $in.
+ * Matches one value exactly, as \"value\" or {\"$eq\": \"value\"}, or one of 50 values or fewer, as {\"$in\": [\"a\", \"b\"]}. You cannot set both $eq and $in.
  *
  * @param dollarEq 
  * @param dollarIn 
