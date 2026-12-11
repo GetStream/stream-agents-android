@@ -20,13 +20,11 @@
 
 Kotlin/Android SDK for the open source [Stream Agents Go framework](https://github.com/getstream/agents). You probably want to to star the main repo. 
 
-* Build quickly. You can build complicated AI agents, for support, legal, healthcare etc in a day
-* Sovereign AI. No lock in to specific model persistence or memory, Swap instantly when better models come out, or when you want a cheaper open model (or your own)
-* Performance and edge. Built for high performance, hosted version runs on an edge network around the world for optimal performance
+* **Build quickly**. You can build complicated text and voice agents, for support, legal, healthcare etc
+* **Sovereign AI**. No lock in to specific model persistence or memory, Swap instantly when better models come out, or when you want a cheaper open model (or your own)
+* **Performance and edge**. Built for high performance, hosted version runs on an edge network around the world for optimal performance
 
-Compose UI, Stateflow. Text and Voice Agents. 
-
-Features: Voice & Telephony, Connectors (slack,linear...), Sandboxes, Routing, Search, Cost controls, Progressive tool loading, Memory & knowlwedge, Video
+Features: Compose UI, Stateflow state, Voice & Telephony, Connectors (slack,linear...), Sandboxes, Routing, Search, Cost controls, Progressive tool loading, Memory & knowlwedge, Video
 
 On the left you see our standard UI components.
 On the right a customized version where AI implemented a new UI on top of the state layer.
