@@ -82,7 +82,19 @@ internal suspend fun <T> Backend.send(
     // Read once, before the token is: both attempts go as this user, so a refusal is tried again
     // only for whoever it was refused for, and never as somebody set in between.
     val who = acting
-    var response = attempt(method, path, query, body, anonymously, once, leaving, who)
+    val base = routerUrl
+    var response = attempt(method, path, query, body, anonymously, once, leaving, who, base)
+    // An app kept in one geography whose request came in through another is refused before the
+    // router does anything, naming the app's region: the request is sent there once, and the
+    // region kept for every request and socket after it once it takes one. Only from the nearest
+    // region, and only to a region's URL, since the request carries the user's token.
+    if (base == Backend.DEFAULT_URL && wrongRegion(response)) {
+        Backend.regionNamed(response.headers["Stream-Region-URL"])?.let { named ->
+            leaving(false)
+            response = attempt(method, path, query, body, anonymously, once, leaving, who, named)
+            if (!wrongRegion(response)) region = named
+        }
+    }
     if (anonymously && (response.status.value == 401 || response.status.value == 501)) {
         throw AgentsException.Configuration(ANONYMOUS_GUEST_REFUSED)
     }
@@ -150,6 +162,7 @@ private suspend fun Backend.attempt(
     once: Boolean,
     leaving: (Boolean) -> Unit,
     who: Backend.Identity?,
+    base: String = routerUrl,
 ): HttpResponse {
     val headers =
         if (anonymously) {
@@ -157,7 +170,7 @@ private suspend fun Backend.attempt(
         } else {
             headers(who)
         }
-    val url = url(*path.toTypedArray(), query = query)
+    val url = url(*path.toTypedArray(), query = query, base = base)
     leaving(true)
     return try {
         http().request(url) {
@@ -178,6 +191,18 @@ private suspend fun Backend.attempt(
     } catch (e: IOException) {
         throw AgentsException.Transport(e)
     }
+}
+
+/** Whether [response] is the router's 403 `wrong_region`. */
+private suspend fun wrongRegion(response: HttpResponse): Boolean {
+    if (response.status.value != 403) return false
+    val text =
+        try {
+            response.bodyAsText()
+        } catch (_: IOException) {
+            return false
+        }
+    return refusal(403, text) { response.headers[it] }.code == "wrong_region"
 }
 
 /**
