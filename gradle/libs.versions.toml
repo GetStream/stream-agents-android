@@ -4,7 +4,7 @@ minSdk = "24"
 targetSdk = "35"
 # The sample alone: its connector sign-in uses androidx.browser's Auth Tab, which needs 36.
 sampleCompileSdk = "36"
-streamConventions = "1.7.0"
+streamConventions = "1.8.0"
 detekt = "1.23.8"
 kotlin = "2.2.0"
 agp = "8.10.1"
