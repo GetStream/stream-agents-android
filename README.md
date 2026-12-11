@@ -20,7 +20,7 @@
 
 Kotlin/Android SDK for the open source [Stream Agents Go framework](https://github.com/getstream/agents). You probably want to to star the main repo. 
 
-* **Build quickly**. You can build complicated text and voice agents, for support, legal, healthcare etc
+* **Build quickly**. You can build complicated text and voice agents, for support, legal, healthcare etc. (be sure to get the skills getstream.io/SKILL.md)
 * **Sovereign AI**. No lock in to specific model persistence or memory, Swap instantly when better models come out, or when you want a cheaper open model (or your own)
 * **Performance and edge**. Fast Go backend, hosted version runs on an edge network around the world for optimal performance. WARP for fast audio.
 
