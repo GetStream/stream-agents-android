@@ -31,14 +31,14 @@ On the right a customized version where AI implemented a new UI on top of the st
 
 <table>
   <tr>
-  <td align="center" width="50%">
+  <td align="center" valign="top" width="50%">
 
 <img src="docs/ui-state-default-ui.webp" alt="Standard UI components showing empty state, active chat, and voice AI" width="225" />
 
 **Standard UI components**
 
   </td>
-  <td align="center" width="50%">
+  <td align="center" valign="top" width="50%">
 
 <img src="docs/ui-state-lix-ui.webp" alt="LIX custom UI built with AI and a Dribbble design showing empty state, active chat, and voice AI" width="225" />
 
