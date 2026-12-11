@@ -170,9 +170,31 @@ suspend fun ask() = coroutineScope {
 
 Pass `images`, `audio`, `maxOutputTokens`, `reasoningEffort`, or `uiAction` to `responses.create`, or read past turns back with `session.responses.list()` and `session.responses.items(responseId)`. See [Sending messages and reading history](https://getstream.io/agents/docs/responses-create/?client=kotlin).
 
-### 3. Show a chat screen
+### 3. Get an `AgentSessionState`
 
-`rememberAgentSessionState` holds the conversation across configuration changes: messages streaming in, reasoning, tool calls. `AgentSessionScreen` shows it and calls `responses.create` for you:
+`AgentSessionState` (from `stream-agents-android-ui`) is the state holder for a chat screen. It combines persisted history, streaming replies, reasoning, tool calls, and connection status into `StateFlow`s (`messages`, `status`, `activeToolCalls`, `connection`) and exposes actions like `createResponse(text)` and `interrupt()`.
+
+Create one directly in Compose with `rememberAgentSessionState` (retained across configuration changes), or tie it to your own `ViewModel` with `AgentSessionState.create`:
+
+```kotlin
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.getstream.agents.android.ui.AgentSessionState
+
+class ChatViewModel : ViewModel() {
+    val state: AgentSessionState = AgentSessionState.create(scope = viewModelScope) {
+        startSession()
+    }
+
+    fun send(text: String) = state.createResponse(text)
+}
+```
+
+If you already hold an open `AgentSession`, wrap it with `AgentSessionState.fromSession(session, viewModelScope)`. For building a custom UI on top of `AgentSessionState` and `VoiceState`, see the [State documentation](https://getstream.io/agents/docs/state/?client=kotlin).
+
+### 4. Show a chat screen
+
+Pass `AgentSessionState` to `AgentSessionScreen` for a drop-in chat UI (or build your own UI by collecting `state.messages` and `state.status`):
 
 ```kotlin
 import android.os.Bundle
@@ -198,7 +220,7 @@ class MainActivity : ComponentActivity() {
 }
 ```
 
-### 4. Add real-time voice
+### 5. Add real-time voice
 
 `rememberVoiceState(session = state.session)` is a call on the chat's own session, so chat and voice share one transcript. This adds a microphone button to the chat's top bar that switches to the call:
 
@@ -238,7 +260,7 @@ private class MicButton(private val onTap: () -> Unit) : AgentSessionComponentFa
 
 For a call without a chat, use `rememberVoiceState { VoiceSession.start(context, agents, options = SessionOptions(agent = "my-agent")) }`. To let an agent with the `vision` skill see through the back camera, call `setCameraEnabled(true)` on the call's `VoiceSession`, or join with `join(camera = true)`.
 
-### 5. Run tools on the phone
+### 6. Run tools on the phone
 
 A tool you register in the app runs on the device, so it can use what only the phone knows. The agent only sees what the tool returns:
 
