@@ -18,13 +18,13 @@
 
 </div>
 
-Kotlin/Android SDK for the open source [Stream Agents Go framework](https://github.com/getstream/agents). You probably want to to star the main repo. 
+Kotlin/Android SDK for the open source [Stream Agents Go framework](https://github.com/getstream/agents). You probably want to star the main repo. 
 
 * **Build quickly**. You can build complicated text and voice agents, for support, legal, healthcare etc. (be sure to get the skills getstream.io/SKILL.md)
 * **Sovereign AI**. No lock in to specific model persistence or memory, Swap instantly when better models come out, or when you want a cheaper open model (or your own)
 * **Performance and edge**. Fast Go backend, hosted version runs on an edge network around the world for optimal performance. WARP for fast audio.
 
-Features: Compose UI, Stateflow state, Voice & Telephony, Connectors (slack,linear...), Sandboxes, Routing, Search, Cost controls, Progressive tool loading, Memory & knowlwedge, Video
+Features: Compose UI, Stateflow state, Voice & Telephony, Connectors (slack, linear...), Sandboxes, Routing, Search, Cost controls, Progressive tool loading, Memory & knowledge, Video
 
 On the left you see our standard UI components.
 On the right a customized version where AI implemented a new UI on top of the state layer.
