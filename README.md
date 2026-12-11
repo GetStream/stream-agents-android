@@ -33,14 +33,14 @@ On the right a customized version where AI implemented a new UI on top of the st
   <tr>
   <td align="center" width="50%">
 
-![Standard UI components showing empty state, active chat, and voice AI](docs/ui-state-default-ui.webp)
+<img src="docs/ui-state-default-ui.webp" alt="Standard UI components showing empty state, active chat, and voice AI" width="225" />
 
 **Standard UI components**
 
   </td>
   <td align="center" width="50%">
 
-![LIX custom UI built with AI and a Dribbble design showing empty state, active chat, and voice AI](docs/ui-state-lix-ui.webp)
+<img src="docs/ui-state-lix-ui.webp" alt="LIX custom UI built with AI and a Dribbble design showing empty state, active chat, and voice AI" width="225" />
 
 **AI + [Dribbble design](https://dribbble.com/shots/27426306-AI-Assistant-Mobile-App) on top of State layer** (design copyright Bato)
 
