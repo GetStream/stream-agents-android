@@ -28,6 +28,28 @@ Compose UI, Stateflow. Text and Voice Agents.
 
 Features: Voice & Telephony, Connectors (slack,linear...), Sandboxes, Routing, Search, Cost controls, Progressive tool loading, Memory & knowlwedge, Video
 
+On the left you see our standard UI components.
+On the right a customized version where AI implemented a new UI on top of the state layer.
+
+<table>
+  <tr>
+  <td align="center" width="50%">
+
+![Standard UI components showing empty state, active chat, and voice AI](docs/ui-state-default-ui.webp)
+
+**Standard UI components**
+
+  </td>
+  <td align="center" width="50%">
+
+![LIX custom UI built with AI and a Dribbble design showing empty state, active chat, and voice AI](docs/ui-state-lix-ui.webp)
+
+**AI + [Dribbble design](https://dribbble.com/shots/27426306-AI-Assistant-Mobile-App) on top of State layer** (design copyright Bato)
+
+  </td>
+  </tr>
+</table>
+
 ## Quick Links
 
 - [Quickstart](https://getstream.io/agents/docs/quickstart/?client=kotlin&server=go-golang): build an agent and connect an Android app to it
