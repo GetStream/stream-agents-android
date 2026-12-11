@@ -35,7 +35,7 @@ On the right a customized version where AI implemented a new UI on top of the st
 
 <img src="docs/ui-state-default-ui.webp" alt="Standard UI components showing empty state, active chat, and voice AI" width="225" />
 
-**Standard UI components**
+**Standard UI components. Included in SDK**
 
   </td>
   <td align="center" width="50%">
