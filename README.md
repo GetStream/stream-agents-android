@@ -42,7 +42,7 @@ On the right a customized version where AI implemented a new UI on top of the st
 
 <img src="docs/ui-state-lix-ui.webp" alt="LIX custom UI built with AI and a Dribbble design showing empty state, active chat, and voice AI" width="225" />
 
-**AI + [Dribbble design](https://dribbble.com/shots/27426306-AI-Assistant-Mobile-App) on top of State layer** (design copyright Bato)
+**AI + [Dribbble design](https://dribbble.com/shots/27426306-AI-Assistant-Mobile-App) on top of State layer**
 
   </td>
   </tr>
