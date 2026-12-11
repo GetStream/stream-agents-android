@@ -24,7 +24,9 @@ Kotlin/Android SDK for the open source [Stream Agents Go framework](https://gith
 * Sovereign AI. No lock in to specific model persistence or memory, Swap instantly when better models come out, or when you want a cheaper open model (or your own)
 * Performance and edge. Built for high performance, hosted version runs on an edge network around the world for optimal performance
 
-Build AI chat, voice and vision into a Jetpack Compose app: use the drop-in composables, or build your own on the same state.
+Compose UI, Stateflow. Text and Voice Agents. 
+
+Features: Voice & Telephony, Connectors (slack,linear...), Sandboxes, Routing, Search, Cost controls, Progressive tool loading, Memory & knowlwedge, Video
 
 ## Quick Links
 
