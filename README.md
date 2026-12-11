@@ -10,11 +10,11 @@
 
 <div align="center">
 
-![stream-agents-android-core](https://img.shields.io/badge/stream--agents--android--core-.49%20MB-lightgreen)
+![stream-agents-android-core](https://img.shields.io/badge/stream--agents--android--core-0.49%20MB-lightgreen)
 ![stream-agents-android-ui](https://img.shields.io/badge/stream--agents--android--ui-1.40%20MB-lightgreen)
-![stream-agents-android-voice](https://img.shields.io/badge/stream--agents--android--voice-15.76%20MB-lightgreen)
-![stream-agents-android-openui](https://img.shields.io/badge/stream--agents--android--openui-.79%20MB-lightgreen)
-![stream-agents-android-a2ui](https://img.shields.io/badge/stream--agents--android--a2ui-.48%20MB-lightgreen)
+![stream-agents-android-voice](https://img.shields.io/badge/stream--agents--android--voice-15.77%20MB-lightgreen)
+![stream-agents-android-openui](https://img.shields.io/badge/stream--agents--android--openui-0.79%20MB-lightgreen)
+![stream-agents-android-a2ui](https://img.shields.io/badge/stream--agents--android--a2ui-0.48%20MB-lightgreen)
 
 </div>
 
