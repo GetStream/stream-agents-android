@@ -23,6 +23,7 @@ import io.getstream.agents.android.core.generated.GuestUser as GuestSchema
 import io.getstream.agents.android.core.generated.ImageSource as ImageSchema
 import io.getstream.agents.android.core.generated.Session as SessionSchema
 import kotlin.time.Instant
+import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
@@ -165,6 +166,55 @@ public data class AgentResponse(
     val createdAt: Instant,
     val finishedAt: Instant?,
 ) {
+    @Volatile private var stream: ResponseStream? = null
+    @Volatile private var owner: Responses? = null
+
+    /**
+     * Events belonging to this response, from when [Responses.create] was called until the agent
+     * finishes answering (including across tool-call turns), is interrupted, or stops.
+     *
+     * Throws [AgentsException.Reported] when the model fails while answering or the prompt is
+     * refused, [AgentsException.FellBehind] if the collector falls 256 events behind, and
+     * [AgentsException.Configuration] for a response with no live stream (for example, one from
+     * [Responses.list] or an unwatched session opened with `watch = false`).
+     *
+     * Can be collected once. Frames arriving before collection begins are buffered (up to 256), so
+     * calling `responses.create(...)` and then `response.events().collect { ... }` misses nothing.
+     */
+    public fun events(): Flow<AgentEvent> {
+        val live =
+            stream
+                ?: throw AgentsException.Configuration(
+                    "this response has no live event stream: open the session with watch = true " +
+                        "(the default) and call events() on the AgentResponse returned by responses.create()"
+                )
+        return live.events()
+    }
+
+    /**
+     * Waits for this response to finish and returns the agent's final answer text.
+     *
+     * On a watched session, follows the live socket until the reply completes (including across
+     * tool-call turns) and throws [AgentsException.Reported] if the model fails while answering. On
+     * an unwatched session (`watch = false`) or a response from [Responses.list], waits until the
+     * turn settles and reads the answer from [Responses.items].
+     */
+    public suspend fun await(): String {
+        stream?.let {
+            return it.await()
+        }
+        val responses =
+            owner
+                ?: throw AgentsException.Configuration("this response is not attached to a session")
+        return responses.awaitRecorded(this)
+    }
+
+    internal fun attach(responses: Responses, stream: ResponseStream? = null): AgentResponse {
+        this.owner = responses
+        this.stream = stream
+        return this
+    }
+
     /**
      * How answering the turn went. A status the router added after this SDK shipped keeps its name
      * in [wire] and is none of the constants here.

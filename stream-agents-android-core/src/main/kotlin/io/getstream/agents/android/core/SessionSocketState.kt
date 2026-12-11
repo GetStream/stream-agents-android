@@ -1354,7 +1354,7 @@ public data class TurnUI(
 }
 
 /** Whether a field is JSON `true`, which is all a flag the router may leave out can be. */
-private val JsonElement.isTrue: Boolean
+internal val JsonElement.isTrue: Boolean
     get() = (this as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true
 
 /**

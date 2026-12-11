@@ -263,6 +263,7 @@ public final class io/getstream/agents/android/core/AgentEvent$ToolCallState$Sta
 
 public final class io/getstream/agents/android/core/AgentResponse {
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/time/Instant;Lkotlin/time/Instant;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun await (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
@@ -273,6 +274,7 @@ public final class io/getstream/agents/android/core/AgentResponse {
 	public final fun copy-usfGd0c (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/time/Instant;Lkotlin/time/Instant;)Lio/getstream/agents/android/core/AgentResponse;
 	public static synthetic fun copy-usfGd0c$default (Lio/getstream/agents/android/core/AgentResponse;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/time/Instant;Lkotlin/time/Instant;ILjava/lang/Object;)Lio/getstream/agents/android/core/AgentResponse;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun events ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getCreatedAt ()Lkotlin/time/Instant;
 	public final fun getError ()Ljava/lang/String;
 	public final fun getFinishedAt ()Lkotlin/time/Instant;
