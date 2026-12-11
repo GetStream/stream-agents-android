@@ -18,7 +18,13 @@
 
 </div>
 
-The official Android SDK for [Stream Agents](https://getstream.io/agents/docs/). Build AI chat, voice and vision into a Jetpack Compose app: use the drop-in composables, or build your own on the same state.
+Kotlin/Android SDK for the open source [Stream Agents Go framework](https://github.com/getstream/agents). You probably want to to star the main repo. 
+
+* Build quickly. You can build complicated AI agents, for support, legal, healthcare etc in a day
+* Sovereign AI. No lock in to specific model persistence or memory, Swap instantly when better models come out, or when you want a cheaper open model (or your own)
+* Performance and edge. Built for high performance, hosted version runs on an edge network around the world for optimal performance
+
+Build AI chat, voice and vision into a Jetpack Compose app: use the drop-in composables, or build your own on the same state.
 
 ## Quick Links
 
