@@ -21,9 +21,9 @@ import android.net.Uri
 import io.getstream.agents.android.core.AgentEvent
 import io.getstream.agents.android.core.AgentSession
 import io.getstream.agents.android.core.ChannelMessage
-import io.getstream.agents.android.core.Conversation
 import io.getstream.agents.android.core.ConversationChannel
 import io.getstream.agents.android.core.LiveReasoning
+import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.conversationChannel
 import io.getstream.agents.android.core.read
 import io.getstream.chat.android.ai.compose.conversation.AIAgentActivity
@@ -96,7 +96,7 @@ private constructor(val session: AgentSession, private val channel: Conversation
                         else -> failed
                     }
                 }
-            combine(session.conversation, failed) { conversation, failed ->
+            combine(session.socketState, failed) { conversation, failed ->
                     if (failed) AIAgentActivity(AIAgentActivity.State.Error)
                     else conversation.activity
                 }
@@ -152,11 +152,11 @@ private constructor(val session: AgentSession, private val channel: Conversation
 }
 
 /** What the agent says it is doing while the session works on a reply. */
-private val Conversation.activity: AIAgentActivity?
+private val SessionSocketState.activity: AIAgentActivity?
     get() =
         when (val state = state) {
-            Conversation.State.Responding -> AIAgentActivity(AIAgentActivity.State.Thinking)
-            is Conversation.State.Working ->
+            SessionSocketState.State.Responding -> AIAgentActivity(AIAgentActivity.State.Thinking)
+            is SessionSocketState.State.Working ->
                 AIAgentActivity(
                     AIAgentActivity.State.CheckingExternalSources,
                     "Working on " + state.skills.joinToString(" and ") { it.replace('_', ' ') },

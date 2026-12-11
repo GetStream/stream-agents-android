@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.core
 
 import java.util.concurrent.CopyOnWriteArrayList
@@ -75,8 +77,8 @@ class LiveTest {
 
         val done =
             withTimeout(30.seconds) {
-                chat.conversation.first {
-                    it.state == Conversation.State.Idle && it.turns.size >= 2
+                chat.socketState.first {
+                    it.state == SessionSocketState.State.Idle && it.turns.size >= 2
                 }
             }
         assertTrue(done.turns.last().isAgent)
@@ -118,11 +120,15 @@ class LiveTest {
 
         chat.responses.create("My name is Ada. Reply with one word.")
         withTimeout(30.seconds) {
-            chat.conversation.first { it.state == Conversation.State.Idle && it.turns.size >= 2 }
+            chat.socketState.first {
+                it.state == SessionSocketState.State.Idle && it.turns.size >= 2
+            }
         }
         chat.responses.create("What is my name? Reply with one word.")
         withTimeout(30.seconds) {
-            chat.conversation.first { it.state == Conversation.State.Idle && it.turns.size >= 4 }
+            chat.socketState.first {
+                it.state == SessionSocketState.State.Idle && it.turns.size >= 4
+            }
         }
         until(10) { chat.responses.list().items.size == 2 }
 
@@ -147,7 +153,7 @@ class LiveTest {
 
             assertEquals(chat.id, response.sessionId)
             withTimeout(30.seconds) {
-                chat.conversation.first {
+                chat.socketState.first {
                     it.turns.any { turn -> turn.isAgent && turn.text.isNotEmpty() }
                 }
             }

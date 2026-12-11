@@ -39,14 +39,15 @@ public class LiveUI {
     public operator fun get(turnId: String): TurnUI? = synchronized(byTurn) { byTurn[turnId] }
 
     /**
-     * Takes in the UI of [conversation]'s agent turns, and says whether what it shows changed. The
+     * Takes in the UI of [state]'s agent turns, and says whether what it shows changed. The
      * person's question and the agent's new turn clear [latest], so a new reply never shows the
      * card of the one before it.
      */
-    public fun observe(conversation: Conversation): Boolean =
+    @InternalAgentsApi
+    public fun observe(state: SessionSocketState): Boolean =
         synchronized(byTurn) {
             var changed = false
-            for (turn in conversation.turns) {
+            for (turn in state.turns) {
                 if (!turn.isAgent) continue
                 val ui = turn.ui
                 // A turn whose UI was taken back, such as a patch the router merged nothing onto,
@@ -59,7 +60,7 @@ public class LiveUI {
                 byTurn[turn.id] = ui
                 changed = true
             }
-            val newest = conversation.turns.lastOrNull()?.takeIf { it.isAgent }?.ui
+            val newest = state.turns.lastOrNull()?.takeIf { it.isAgent }?.ui
             if (newest != latest) {
                 latest = newest
                 changed = true

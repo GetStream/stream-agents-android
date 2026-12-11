@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.core
 
 import kotlin.test.Test
@@ -31,15 +33,15 @@ private val start = Instant.fromEpochSeconds(1_000)
 
 private fun at(seconds: Double): Instant = start + (seconds * 1000).toLong().milliseconds
 
-private fun Conversation.at(seconds: Double, frame: String): Conversation =
+private fun SessionSocketState.at(seconds: Double, frame: String): SessionSocketState =
     reduce(event(frame), at(seconds))
 
 /**
  * A question that needs a search, asked in an incognito session: the model thinks, calls the
  * search, and takes its result up in a turn of its own.
  */
-private fun searched(): Conversation =
-    Conversation()
+private fun searched(): SessionSocketState =
+    SessionSocketState()
         .said("Is the Belem Tower open on Sunday?", at(0.0))
         .at(
             0.0,
@@ -146,7 +148,7 @@ class TurnMessageTest {
     @Test
     fun `the agent's text across a reply's turns is joined by a blank line`() {
         val conversation =
-            Conversation()
+            SessionSocketState()
                 .at(0.0, """{"type":"responding","turn_id":"t1"}""")
                 .at(1.0, """{"type":"response_delta","turn_id":"t1","text":"Let me look."}""")
                 .at(
@@ -189,7 +191,7 @@ class TurnMessageTest {
     @Test
     fun `a call waiting for the person asks the session's user on its step`() {
         val conversation =
-            Conversation()
+            SessionSocketState()
                 .said("Remind me to call Bob at 5.")
                 .at(
                     0.0,
@@ -245,7 +247,9 @@ class TurnMessageTest {
     fun `a call's step carries what a kept one would`() {
         fun step(frame: String): Map<String, Any?> {
             val conversation =
-                Conversation().at(0.0, """{"type":"responding","turn_id":"t1"}""").at(1.0, frame)
+                SessionSocketState()
+                    .at(0.0, """{"type":"responding","turn_id":"t1"}""")
+                    .at(1.0, frame)
             return TurnMessage.messages(conversation, userId = "jlahey", isConnected = true)
                 .last()
                 .steps
@@ -283,7 +287,7 @@ class TurnMessageTest {
     @Test
     fun `a reply's UI is its latest turn's, as a kept reply holds it`() {
         val conversation =
-            Conversation()
+            SessionSocketState()
                 .at(0.0, """{"type":"responding","turn_id":"t1","prompt":"Plan Ohrid"}""")
                 .at(
                     1.0,

@@ -21,10 +21,10 @@ package io.getstream.agents.android.ui
 import io.getstream.agents.android.core.AgentEvent
 import io.getstream.agents.android.core.ChannelAttachment
 import io.getstream.agents.android.core.ChannelMessage
-import io.getstream.agents.android.core.Conversation
 import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.LiveReasoning
 import io.getstream.agents.android.core.LiveUI
+import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.StreamAgents
 import io.getstream.agents.android.core.overlay
 import io.ktor.http.ContentType
@@ -322,7 +322,7 @@ class MessagePartsEndToEndTest {
                     """{"type":"responding","turn_id":"t-search"}""",
                     """{"type":"ui_delta","turn_id":"t-search","format":"openui","delta":"root = Card([hdr])\nhdr = CardHeader(\"Weather\")\n"}""",
                 )
-                .fold(Conversation()) { conv, frame ->
+                .fold(SessionSocketState()) { conv, frame ->
                     conv.reduce(requireNotNull(AgentEvent.decode(frame)))
                 }
         assertTrue(liveUi.observe(streamingConv))
@@ -482,7 +482,7 @@ class MessagePartsEndToEndTest {
                     """{"type":"responding","turn_id":"t-a2ui"}""",
                     """{"type":"ui_delta","turn_id":"t-a2ui","format":"a2ui","version":"1.0","delta":"[{\"version\":\"v1.0\",\"createSurface\":{\"surfaceId\":\"hotels-1\"}}]"}""",
                 )
-                .fold(Conversation()) { conv, frame ->
+                .fold(SessionSocketState()) { conv, frame ->
                     conv.reduce(requireNotNull(AgentEvent.decode(frame)))
                 }
         assertTrue(liveUi.observe(a2uiStreamingConv))

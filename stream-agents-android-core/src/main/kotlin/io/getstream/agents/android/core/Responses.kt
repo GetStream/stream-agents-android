@@ -44,7 +44,7 @@ private const val ITEM_PAGE = 200
  *
  * Read rather than watched: this is the same whether the conversation is still going or ended last
  * week. Deltas are not here — a hundred fragments of one sentence are the sentence — so a caller
- * who wants to watch words arrive reads [AgentSession.conversation].
+ * who wants to watch words arrive reads [AgentSession.socketState].
  */
 public class Responses
 internal constructor(
@@ -76,7 +76,7 @@ internal constructor(
      * second turn; calling this again asks again. In a conversation kept in Stream Chat, [images]
      * are data URIs, which the router shows on the person's message.
      *
-     * From [AgentSession.responses] the question shows in [AgentSession.conversation] at once. If
+     * From [AgentSession.responses] the question shows in [AgentSession.socketState] at once. If
      * this throws because the router refused it (a 4xx), or before it left the device (the app's
      * token provider failing, no connection to be had, or the caller cancelled while its token was
      * fetched), it is taken back out; a gateway's 5xx, a connection lost midway or a cancellation

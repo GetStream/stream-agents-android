@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.androidassistant
 
 import android.os.SystemClock
@@ -78,7 +80,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.getstream.agents.android.core.AgentEvent
 import io.getstream.agents.android.core.AgentSession
 import io.getstream.agents.android.core.AgentsException
-import io.getstream.agents.android.core.Conversation
+import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.ToolApprovalRequest
 import io.getstream.agents.android.core.Turn
 import io.getstream.agents.android.openui.rendering.ProvideOpenUITheme
@@ -146,7 +149,7 @@ fun VoiceMode(viewModel: ChatViewModel, session: AgentSession, modifier: Modifie
     // The chat's turns when voice mode opened, before the call could add any: their UI is the
     // chat's, not the call's. Saved, so turning the phone does not count the call's as the chat's.
     val opened =
-        rememberSaveable(session) { ArrayList(session.conversation.value.turns.map { it.id }) }
+        rememberSaveable(session) { ArrayList(session.socketState.value.turns.map { it.id }) }
     val before = remember(opened) { opened.toSet() }
 
     LaunchedEffect(session) { viewModel.startVoice() }
@@ -195,7 +198,7 @@ fun VoiceMode(viewModel: ChatViewModel, session: AgentSession, modifier: Modifie
                                 // patch the
                                 // socket had no card to merge onto, as after a reload, shows
                                 // nothing.
-                                session.conversation
+                                session.socketState
                                     .map { conversation -> callCard(conversation, before) { null } }
                                     .distinctUntilChanged()
                             }
@@ -213,7 +216,7 @@ fun VoiceMode(viewModel: ChatViewModel, session: AgentSession, modifier: Modifie
                             flowOf(emptyList())
                         } else {
                             val startedAt = HashMap<String, Long>()
-                            session.conversation
+                            session.socketState
                                 .map { conversation ->
                                     VoiceToolCall.latestAnswer(conversation, startedAt, before)
                                 }
@@ -321,7 +324,7 @@ internal data class CallCard(val turn: Turn, val stored: AIUIDocument? = null) {
  * the turn in Stream Chat.
  */
 internal fun callCard(
-    conversation: Conversation,
+    conversation: SessionSocketState,
     before: Set<String>,
     stored: (String) -> AIUIDocument?,
 ): CallCard? {
@@ -502,12 +505,12 @@ private fun AgentPresence(
         var last = since
         // The call carries on the chat's conversation, so what was written before it is already
         // here. Only what is said on the call moves the glow and the captions.
-        val before = voice.session.conversation.value.turns.mapTo(HashSet()) { it.id }
+        val before = voice.session.socketState.value.turns.mapTo(HashSet()) { it.id }
         while (isActive) {
             val now = SystemClock.elapsedRealtime()
             val agent = agentMeter.read()
             val person = personMeter.read()
-            val current = voice.session.conversation.value
+            val current = voice.session.socketState.value
             val turn = current.turns.lastOrNull()?.takeUnless { it.id in before }
             if (turn?.isAgent == true && turn.id != writtenTurn) {
                 writtenTurn = turn.id
@@ -520,9 +523,10 @@ private fun AgentPresence(
             val target =
                 when {
                     agent != null -> Phase.Speaking
-                    personSpeaking || session is Conversation.State.Listening -> Phase.Listening
-                    session is Conversation.State.Working -> Phase.Working(session.skills)
-                    session is Conversation.State.Responding -> Phase.Thinking
+                    personSpeaking || session is SessionSocketState.State.Listening ->
+                        Phase.Listening
+                    session is SessionSocketState.State.Working -> Phase.Working(session.skills)
+                    session is SessionSocketState.State.Responding -> Phase.Thinking
                     // Heard, and nothing written back yet.
                     turn != null && !turn.isAgent -> Phase.Thinking
                     // Written, and not spoken yet: the voice is still on its way.
@@ -550,8 +554,8 @@ private fun AgentPresence(
                 turn = turn,
                 agentIsAudible = agent != null,
                 agentIsAnswering =
-                    current.state is Conversation.State.Responding ||
-                        current.state is Conversation.State.Working,
+                    current.state is SessionSocketState.State.Responding ||
+                        current.state is SessionSocketState.State.Working,
                 now = now,
                 elapsed = now - last,
             )

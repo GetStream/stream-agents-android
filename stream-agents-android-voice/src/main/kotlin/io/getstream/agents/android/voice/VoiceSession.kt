@@ -26,9 +26,9 @@ import io.getstream.agents.android.core.AgentTool
 import io.getstream.agents.android.core.AgentsException
 import io.getstream.agents.android.core.Backend
 import io.getstream.agents.android.core.CameraFrames
-import io.getstream.agents.android.core.Conversation
 import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.SessionOptions
+import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.StreamAgents
 import io.getstream.agents.android.core.StreamCredentials
 import io.getstream.result.Result
@@ -206,9 +206,9 @@ private constructor(
                 combine(failure, left) { failure, left -> failure != null || left },
                 call,
                 call.flatMapLatest { it?.state?.activeSpeakers ?: flowOf(emptyList()) },
-                session.conversation,
-            ) { over, call, speakers, conversation ->
-                voiceAgentState(over, call != null, speakers.map { it.isLocal }, conversation.state)
+                session.socketState,
+            ) { over, call, speakers, socketState ->
+                voiceAgentState(over, call != null, speakers.map { it.isLocal }, socketState.state)
             }
             .stateIn(watch, SharingStarted.WhileSubscribed(), VoiceAgentState.Connecting)
 
@@ -405,8 +405,8 @@ private constructor(
      * the call: it is left, and [failure] says why. A socket that drops is opened again, and one
      * that stopped for good, such as when the router went down or refused it back, is not proof of
      * that, since the call may go on, so the call is kept and only the failure is shown. The agent
-     * moving between the call and writing sends a `left` that ends [Conversation.state] but not the
-     * session, and is not this.
+     * moving between the call and writing sends a `left` that ends [SessionSocketState.state] but
+     * not the session, and is not this.
      */
     private suspend fun hangUpWhenEnded() {
         val dropped = session.awaitStop()
@@ -615,7 +615,7 @@ internal fun voiceAgentState(
     over: Boolean,
     joined: Boolean,
     speakers: List<Boolean>,
-    state: Conversation.State,
+    state: SessionSocketState.State,
 ): VoiceAgentState =
     when {
         over -> VoiceAgentState.Idle
@@ -624,9 +624,9 @@ internal fun voiceAgentState(
         speakers.any { it } -> VoiceAgentState.Listening
         else ->
             when (state) {
-                Conversation.State.Listening -> VoiceAgentState.Listening
-                Conversation.State.Responding,
-                is Conversation.State.Working -> VoiceAgentState.Thinking
+                SessionSocketState.State.Listening -> VoiceAgentState.Listening
+                SessionSocketState.State.Responding,
+                is SessionSocketState.State.Working -> VoiceAgentState.Thinking
                 else -> VoiceAgentState.Idle
             }
     }

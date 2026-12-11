@@ -19,10 +19,10 @@
 package io.getstream.agents.android.core.chat
 
 import io.getstream.agents.android.core.AgentEvent
-import io.getstream.agents.android.core.Conversation
 import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.LiveReasoning
 import io.getstream.agents.android.core.LiveUI
+import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.overlay
 import io.getstream.agents.android.core.read
 import kotlin.test.Test
@@ -174,7 +174,7 @@ class ChatWireTest {
                     """{"type":"responding","turn_id":"t1"}""",
                     """{"type":"ui_delta","turn_id":"t1","format":"openui","delta":"root = Card([hdr])\nhdr = CardHeader(\"Parcel\")\n"}""",
                 )
-                .fold(Conversation()) { conversation, frame ->
+                .fold(SessionSocketState()) { conversation, frame ->
                     conversation.reduce(requireNotNull(AgentEvent.decode(frame)))
                 }
         )

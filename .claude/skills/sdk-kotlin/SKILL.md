@@ -27,7 +27,7 @@ so text-only apps never pull in Stream Video / WebRTC (`libjingle_peerconnection
 artifact IDs, reverse-DNS lower-case Kotlin packages.
 
 - `core` is a headless `com.android.library`. It holds sessions, responses, the event socket,
-  `Conversation` state, tools, guests, scheduled tasks, router search, the conversation's Stream
+  `SessionSocketState` (`@InternalAgentsApi`), tools, guests, scheduled tasks, router search, the conversation's Stream
   Chat channel (see **Stream Chat**), `LiveReasoning`, `LiveUI`, and `TurnMessage`. It depends on
   `stream-android-core` as an `implementation` detail, **never** on `stream-chat-android-client`,
   `stream-video-android-core`, Jetpack Compose, or `stream-chat-android-ai-compose`. Internal
@@ -102,7 +102,7 @@ session and its request builders are coroutine-native; bare OkHttp is callbacks.
   with the grace over is let go at once (`letGoIfAway`). A session moved onto a call
   (`session.callId` not empty) keeps its socket and may reopen it in the background; the network
   going still lets it go. That reads only what this device last heard from a request: whether the
-  agent is on the call is `Conversation.isOnCall` (`AgentSession.isOnCall`), seeded from
+  agent is on the call is `SessionSocketState.isOnCall` (`AgentSession.isOnCall`), seeded from
   `session.callId` and then following `joined`'s `on_call`, sent each time voice starts or stops
   on any device. An answer to `startVoice`, `stopVoice` or `update` sent before a `joined` the
   socket read since does not undo it (`onCallReports`, counted per `joined` that says). A process already in the background when the watch starts (the
@@ -122,11 +122,11 @@ session and its request builders are coroutine-native; bare OkHttp is callbacks.
   `resumed` with `complete` false and when the session is closed, detached or stops. A
   reconnected socket's `resumed` reaches `events()`; when `complete` is false,
   `approvals` is emptied (a restarted router asks again about the calls it still waits on),
-  `Conversation` finishes the reply in flight when the receipt is settled or absent, and one
+  `SessionSocketState` finishes the reply in flight when the receipt is settled or absent, and one
   `interrupted` question is asked once more under a new request id (`Responses.ask`) if it was
   asked within five minutes; it is launched holding `lifecycle`, and not at all once `close()`
   has set `closing`, so `close()` waits for any that started, and for the read loop, before it
-  stops the session. Missed turns are not read back into `conversation`.
+  stops the session. Missed turns are not read back into `socketState`.
 - **A silent socket is a dropped one.** OkHttp answers the router's pings but a connection that
   went away without a close reads as open until TCP gives up. `SessionSocket`'s read loop
   `select`s on the next frame with a timeout of three of the last healthcheck's `interval_ms`
@@ -134,7 +134,7 @@ session and its request builders are coroutine-native; bare OkHttp is callbacks.
   as above. Nothing is timed before a socket's first `healthcheck` (a router without them sends
   none), and the timeout is kept per opening, so a socket reopened onto such a router is not
   timed by the last one's. Healthchecks are consumed there: they never reach `events()` or
-  `Conversation`, and carry no cursor.
+  `SessionSocketState`, and carry no cursor.
 - Credentials travel as `Authorization: Bearer <jwt>` (with `?api_key=` in `api_key` mode) on HTTP
   and `Sec-WebSocket-Protocol: stream-agents.v1, stream-auth.<jwt>` (plus `Authorization`) on the
   session socket, never in the query string, where they end up in logs. Local `noauth` mode
@@ -152,8 +152,8 @@ session and its request builders are coroutine-native; bare OkHttp is callbacks.
 
 ## State
 
-`AgentSession` exposes `StateFlow`s: `conversation`, `isConnected`, `failure`. One immutable
-`Conversation` holds the turns and what the agent is doing, so a screen never sees a transcript
+`AgentSession` exposes `StateFlow`s: `socketState` (`@InternalAgentsApi`), `isConnected`, `failure`. One immutable
+`SessionSocketState` holds the turns and what the agent is doing, so a screen never sees a transcript
 and a state that disagree. It is a value with `reduce(event)`, tested on verbatim router
 frames with no network; most new event handling belongs there.
 
@@ -167,7 +167,7 @@ frames with no network; most new event handling belongs there.
   to a screen; a `ViewModel` holding it is the usual home.
 - `CancellationException` is never caught and mapped. A screen going away is not a failure.
 - A reply's interactive UI (`ai_ui`) reaches the session's socket first, as `ui_delta` and
-  `ui_completed`, which `Conversation` folds onto the turn as `Turn.ui` (`TurnUI`), merging an
+  `ui_completed`, which `SessionSocketState` folds onto the turn as `Turn.ui` (`TurnUI`), merging an
   `openui` patch onto the turn before's card. While OpenUI streams, `TurnUI.content` holds only
   its finished statements, so a card grows a part at a time, and a turn has no `Turn.ui` until
   one is finished. A turn that ends with no `ui_completed` (an interrupted reply) settles on
@@ -179,7 +179,7 @@ frames with no network; most new event handling belongs there.
   its `customData`, with an `AIUIHost` of its own.
 - A written reply's thinking and tool calls reach the socket as `reasoning_delta` and each
   call's `tool_call.*` state (an `AgentEvent.ToolCallState`, the one type a call's progress is
-  kept in), which `Conversation` folds into `Turn.steps` in order, leaving the `tool_started`,
+  kept in), which `SessionSocketState` folds into `Turn.steps` in order, leaving the `tool_started`,
   `tool_updated` and `tool_ran` the router sends beside them alone so no call shows twice: a round of thinking `r1`, `r2`... opens on a delta after anything else
   and completes when the turn writes text or UI, calls a tool, answers or is cut off, and is timed
   from when the turn was asked or went on (a private `resumedAt`, counted in equality as
@@ -229,7 +229,7 @@ One sealed `AgentsException`: `Http` (status, the router's reason, `Retry-After`
 transport failure, an HTTP status, a decoded body and a close code distinct; never classify by
 parsing a message. Every `failure` the SDK publishes is one: `AgentSession.failure`,
 `VoiceSession.failure` (Stream Video's and the device's errors as `Transport`, with them as the
-cause) and `Conversation.failure`, the router's `error` frame as `Reported`.
+cause) and `SessionSocketState.failure`, the router's `error` frame as `Reported`.
 `AgentsException.reporting` is how an error becomes one, and a cancellation becomes none. A 401
 with a `TokenProvider` refreshes once and retries once, single-flighted behind a `Mutex`, and
 only while the user set is the one it was sent for (`expireToken(refused, sentFor)`): a body
@@ -314,7 +314,7 @@ Stream Chat's SDK: the router writes the conversation, so a device only reads it
 
 JUnit 5 through `kotlin-test`. Never mock; assert on state and outputs, never on a call.
 
-1. **The state machine and the wire.** `ConversationTest` and `WireTest` run real frames through
+1. **The state machine and the wire.** `SessionSocketStateTest` and `WireTest` run real frames through
    `reduce` and the codecs, in milliseconds.
 2. **A real loopback router.** `TestRouter` is a Ktor CIO server on `127.0.0.1:0` that records
    what arrived and answers what the test scripted, sockets included. That is how headers,

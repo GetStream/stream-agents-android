@@ -31,7 +31,7 @@ internal fun useCore(activity: ComponentActivity): StreamAgents {
         val session = agents.agent("metrics").sessions.create(SessionOptions())
         session.start()
         session.responses.create("Hello")
-        session.conversation.collect { conversation -> println(conversation) }
+        session.events().collect { event -> println(event) }
     }
     return agents
 }

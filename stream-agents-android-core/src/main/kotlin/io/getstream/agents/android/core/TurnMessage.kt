@@ -58,7 +58,7 @@ public data class TurnMessage(
 
     public companion object {
         /**
-         * The messages of [conversation], oldest first.
+         * The messages of [state], oldest first.
          *
          * @param approvals The calls waiting for the person, each of which asks on its step.
          * @param userId The person the session is with, whom a waiting call asks: the user
@@ -66,14 +66,15 @@ public data class TurnMessage(
          * @param isConnected Whether the session's socket still carries the conversation. The
          *   latest reply is written only while it does.
          */
+        @InternalAgentsApi
         public fun messages(
-            conversation: Conversation,
+            state: SessionSocketState,
             approvals: List<ToolApprovalRequest> = emptyList(),
             userId: String,
             isConnected: Boolean,
         ): List<TurnMessage> {
             val groups = mutableListOf<MutableList<Turn>>()
-            for (turn in conversation.turns) {
+            for (turn in state.turns) {
                 val last = groups.lastOrNull()
                 if (turn.isAgent && last?.first()?.isAgent == true) last += turn
                 else groups += mutableListOf(turn)
@@ -203,8 +204,9 @@ public data class TurnMessage(
  * time the conversation, the calls waiting in [AgentSession.approvals] or the socket changes. A
  * waiting call asks the user `setUser` named.
  */
+@OptIn(InternalAgentsApi::class)
 public val AgentSession.turnMessages: Flow<List<TurnMessage>>
     get() =
-        combine(conversation, approvals, isConnected) { conversation, approvals, isConnected ->
-            TurnMessage.messages(conversation, approvals, backend.user?.id.orEmpty(), isConnected)
+        combine(socketState, approvals, isConnected) { state, approvals, isConnected ->
+            TurnMessage.messages(state, approvals, backend.user?.id.orEmpty(), isConnected)
         }

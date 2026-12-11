@@ -104,8 +104,8 @@ private val RESUMABLE = listOf("resumable" to "true", "healthcheck" to "true")
 /**
  * A live conversation, as `StateFlow`s a screen can collect.
  *
- * The state is one immutable [Conversation], folded from the socket's events by a single read loop,
- * so a view never sees a transcript and a state that disagree. Collect [conversation] with
+ * The state is one immutable [SessionSocketState], folded from the socket's events by a single read
+ * loop, so a view never sees a transcript and a state that disagree. Collect [socketState] with
  * `collectAsStateWithLifecycle()` in Compose, or build your own view of it: everything a screen
  * needs is in it.
  *
@@ -239,7 +239,7 @@ internal constructor(
     private val lifecycle = Any()
 
     /** Seeded with whether the session was opened on its call, which `joined` then follows. */
-    private val state = MutableStateFlow(Conversation().onCall(session.callId.isNotEmpty()))
+    private val state = MutableStateFlow(SessionSocketState().onCall(session.callId.isNotEmpty()))
     private val connected = MutableStateFlow(false)
     private val stoppedBy = MutableStateFlow<AgentsException?>(null)
     /** Whether this has stopped following the conversation, which one never started has not. */
@@ -277,13 +277,13 @@ internal constructor(
     public val id: String
         get() = session.id
 
-    /** The transcript and what the agent is doing. */
-    public val conversation: StateFlow<Conversation> = state.asStateFlow()
+    /** The live socket projection of the transcript and what the agent is doing. */
+    @InternalAgentsApi public val socketState: StateFlow<SessionSocketState> = state.asStateFlow()
 
     /**
      * Whether the agent is on the session's call: voice started here or on another device, and not
      * stopped since. [session]'s `callId` says only what this device last heard from a request.
-     * Observe it as [conversation]'s [Conversation.isOnCall].
+     * Observe it as [socketState]'s [SessionSocketState.isOnCall].
      */
     public val isOnCall: Boolean
         get() = state.value.isOnCall
@@ -341,7 +341,7 @@ internal constructor(
 
     /**
      * The session's turns: asking, reading back and rewinding. What is asked here shows in
-     * [conversation] at once, and the reply streams into it; a question the router refused, or one
+     * [socketState] at once, and the reply streams into it; a question the router refused, or one
      * that never left the device, is taken back out.
      */
     public val responses: Responses =
@@ -360,7 +360,7 @@ internal constructor(
         )
 
     /**
-     * Every event as it arrives, for a caller building on more than [conversation] holds.
+     * Every event as it arrives, for a caller building on more than [socketState] holds.
      *
      * Each collector gets its own copy from the moment it starts collecting; nothing is replayed. A
      * collector that falls 256 events behind reads the ones it holds, in order, and then throws
@@ -800,9 +800,9 @@ internal constructor(
      * of this session's tools still running here are stopped, as nothing could answer them. Safe to
      * call more than once, and after [close].
      *
-     * Nothing here follows it again: [Sessions.attach] it to. [conversation] keeps the state it
-     * last had rather than [Conversation.State.Ended], because the conversation goes on; the router
-     * ends it once nobody has watched it for a while.
+     * Nothing here follows it again: [Sessions.attach] it to. [socketState] keeps the state it last
+     * had rather than [SessionSocketState.State.Ended], because the conversation goes on; the
+     * router ends it once nobody has watched it for a while.
      */
     public suspend fun detach() {
         // Before anything is awaited, so that a start under way does not go on to connect.
@@ -872,7 +872,7 @@ internal constructor(
 
     private suspend fun end() {
         release()
-        state.update { it.copy(state = Conversation.State.Ended) }
+        state.update { it.copy(state = SessionSocketState.State.Ended) }
     }
 
     /** Lets go of the socket and of everything running here, leaving the conversation as it was. */
@@ -1171,7 +1171,7 @@ internal constructor(
      * Asks the question waited on once more when the router says it stopped answering it on its way
      * down, which it never answers again, under a request id of its own. Asked once: one
      * interrupted again is left as the router left it, and so is one asked too long ago to be
-     * waited on still. [conversation] does not show it again; a conversation kept in Stream Chat
+     * waited on still. [socketState] does not show it again; a conversation kept in Stream Chat
      * shows the person's message once more, as the router writes one for each request.
      */
     private suspend fun askAgain(resumed: AgentEvent) {
@@ -1293,7 +1293,7 @@ internal constructor(
         hasStopped.value = true
         held.value = emptyList()
         synchronized(lifecycle) { kept.clear() }
-        state.update { it.copy(state = Conversation.State.Ended) }
+        state.update { it.copy(state = SessionSocketState.State.Ended) }
         running.values.forEach { it.cancel() }
         finishReaders()
     }

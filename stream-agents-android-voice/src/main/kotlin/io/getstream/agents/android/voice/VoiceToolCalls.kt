@@ -60,7 +60,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.getstream.agents.android.core.AgentEvent
-import io.getstream.agents.android.core.Conversation
+import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.Turn
 import io.getstream.agents.android.core.TurnStep
 import java.util.Locale
@@ -97,24 +98,25 @@ public data class VoiceToolCall(
 
     public companion object {
         /**
-         * The calls of the agent's latest answer in [conversation], every turn of it since the
-         * person last spoke, as the chat shows them: all of them until the agent starts to talk;
-         * then only those running, waiting on the person, or failed; none once the answer is done.
-         * The turns in [earlier] are left out, such as those said before a call. A call first seen
-         * here is taken to have begun as long ago as it has run, on this device's clock, which is
-         * kept in [startedAt]: pass the same one each time.
+         * The calls of the agent's latest answer in [state], every turn of it since the person last
+         * spoke, as the chat shows them: all of them until the agent starts to talk; then only
+         * those running, waiting on the person, or failed; none once the answer is done. The turns
+         * in [earlier] are left out, such as those said before a call. A call first seen here is
+         * taken to have begun as long ago as it has run, on this device's clock, which is kept in
+         * [startedAt]: pass the same one each time.
          */
+        @InternalAgentsApi
         public fun latestAnswer(
-            conversation: Conversation,
+            state: SessionSocketState,
             startedAt: MutableMap<String, Long>,
             earlier: Set<String> = emptySet(),
             nowMillis: Long = System.currentTimeMillis(),
         ): List<VoiceToolCall> =
             voiceToolCalls(
-                turns = conversation.turns,
+                turns = state.turns,
                 isAnswering =
-                    conversation.state is Conversation.State.Responding ||
-                        conversation.state is Conversation.State.Working,
+                    state.state is SessionSocketState.State.Responding ||
+                        state.state is SessionSocketState.State.Working,
                 earlier = earlier,
                 startedAt = startedAt,
                 nowMillis = nowMillis,

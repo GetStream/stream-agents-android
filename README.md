@@ -68,7 +68,7 @@ Add only the modules your app needs. An app that only chats never pulls in WebRT
 
 | Module | Artifact | What it provides |
 | --- | --- | --- |
-| Core | `stream-agents-android-core` | The client (`StreamAgents`), sessions (`AgentSession`), tools (`AgentTool`), the conversation as a `StateFlow`, guests and scheduled tasks. No Compose, no WebRTC. |
+| Core | `stream-agents-android-core` | The client (`StreamAgents`), sessions (`AgentSession`), responses, tools (`AgentTool`), guests and scheduled tasks. No Compose, no WebRTC. |
 | UI | `stream-agents-android-ui` | Drop-in Compose chat: `AgentSessionScreen`, `MessageList`, `MessageComposer`, reasoning, tool call and approval cards, and `StreamAITheme`. Depends on core. |
 | Voice | `stream-agents-android-voice` | Real-time voice and camera over Stream Video: `VoiceSession`, `VoiceState`, `VoiceScreen`, `VoiceControls`, `VoiceGlow`, `VoiceWave`. Declares `RECORD_AUDIO`. |
 | OpenUI, A2UI | `stream-agents-android-openui`, `-a2ui` | Render the interactive UI an agent writes, in OpenUI or A2UI. |
@@ -140,7 +140,7 @@ Name the class in `AndroidManifest.xml`: `<application android:name=".AgentsApp"
 
 ### 2. Send a message with `responses.create`
 
-`session.responses.create` asks the agent something in writing and returns an `AgentResponse` as soon as the agent starts answering. Stream the reply from `session.events()` or collect `session.conversation` (`StateFlow<Conversation>`):
+`session.responses.create` asks the agent something in writing and returns an `AgentResponse` as soon as the agent starts answering. Stream the reply from `session.events()`:
 
 ```kotlin
 import io.getstream.agents.android.core.AgentEvent

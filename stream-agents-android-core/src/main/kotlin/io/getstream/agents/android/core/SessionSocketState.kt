@@ -169,7 +169,8 @@ public sealed interface TurnStep {
  * A value, compared by what it holds, though not a data class: it also keeps what each turn's UI
  * wrote, and which turns were cut off, which nobody outside sets or reads.
  */
-public class Conversation
+@InternalAgentsApi
+public class SessionSocketState
 private constructor(
     /**
      * The conversation so far, oldest first. The agent's turn in flight is the last entry and grows
@@ -269,8 +270,8 @@ private constructor(
         turns: List<Turn> = this.turns,
         state: State = this.state,
         failure: AgentsException? = this.failure,
-    ): Conversation =
-        Conversation(
+    ): SessionSocketState =
+        SessionSocketState(
             turns,
             state,
             failure,
@@ -294,7 +295,7 @@ private constructor(
 
     override fun equals(other: Any?): Boolean =
         this === other ||
-            other is Conversation &&
+            other is SessionSocketState &&
                 turns == other.turns &&
                 state == other.state &&
                 failure == other.failure &&
@@ -327,10 +328,11 @@ private constructor(
             )
             .hashCode()
 
-    override fun toString(): String = "Conversation(turns=$turns, state=$state, failure=$failure)"
+    override fun toString(): String =
+        "SessionSocketState(turns=$turns, state=$state, failure=$failure)"
 
-    private fun writing(uiWritten: Map<String, UiWritten>): Conversation =
-        Conversation(
+    private fun writing(uiWritten: Map<String, UiWritten>): SessionSocketState =
+        SessionSocketState(
             turns,
             state,
             failure,
@@ -347,8 +349,8 @@ private constructor(
         )
 
     /** This conversation with [unspoken] as the lines said as written that nobody has heard yet. */
-    private fun unspoken(unspoken: Set<String>): Conversation =
-        Conversation(
+    private fun unspoken(unspoken: Set<String>): SessionSocketState =
+        SessionSocketState(
             turns,
             state,
             failure,
@@ -365,8 +367,8 @@ private constructor(
         )
 
     /** This conversation with agent turn [turnId] taken up again [at], or done with for null. */
-    private fun resumed(turnId: String, at: Instant?): Conversation =
-        Conversation(
+    private fun resumed(turnId: String, at: Instant?): SessionSocketState =
+        SessionSocketState(
             turns,
             state,
             failure,
@@ -383,8 +385,8 @@ private constructor(
         )
 
     /** This conversation with [delegated] as the tasks handed to skills still running. */
-    private fun delegating(delegated: List<Delegation>): Conversation =
-        Conversation(
+    private fun delegating(delegated: List<Delegation>): SessionSocketState =
+        SessionSocketState(
             turns,
             state,
             failure,
@@ -401,8 +403,8 @@ private constructor(
         )
 
     /** This conversation with [owed] as the replies whose tools or work are still to come. */
-    private fun owing(owed: Set<String>): Conversation =
-        Conversation(
+    private fun owing(owed: Set<String>): SessionSocketState =
+        SessionSocketState(
             turns,
             state,
             failure,
@@ -419,8 +421,8 @@ private constructor(
         )
 
     /** This conversation with the agent on the session's call, or off it, as [isOnCall] says. */
-    internal fun onCall(isOnCall: Boolean): Conversation =
-        Conversation(
+    internal fun onCall(isOnCall: Boolean): SessionSocketState =
+        SessionSocketState(
             turns,
             state,
             failure,
@@ -487,15 +489,19 @@ private constructor(
      * Whatever the caller typed, shown before the router has confirmed hearing it. A new question
      * puts the last [failure] behind it.
      */
-    public fun said(text: String, at: Instant = Clock.System.now()): Conversation =
+    public fun said(text: String, at: Instant = Clock.System.now()): SessionSocketState =
         asked(UUID.randomUUID().toString(), text, at).copy(failure = null)
 
     /**
      * Shows what the caller asked as turn [id], so it can be taken back if the router never took
      * it.
      */
-    internal fun asked(id: String, text: String, at: Instant = Clock.System.now()): Conversation =
-        Conversation(
+    internal fun asked(
+        id: String,
+        text: String,
+        at: Instant = Clock.System.now(),
+    ): SessionSocketState =
+        SessionSocketState(
             turns + Turn(id, Turn.Speaker.Person(null), text, at),
             state,
             failure,
@@ -512,8 +518,8 @@ private constructor(
         )
 
     /** Takes back the question shown as turn [id], which started no turn. */
-    internal fun takenBack(id: String): Conversation =
-        Conversation(
+    internal fun takenBack(id: String): SessionSocketState =
+        SessionSocketState(
             turns.filterNot { !it.isAgent && it.id == id },
             state,
             failure,
@@ -535,13 +541,13 @@ private constructor(
      * An event with no bearing on the transcript, and one this SDK has never heard of, both leave
      * it as it was.
      */
-    public fun reduce(event: AgentEvent, at: Instant = Clock.System.now()): Conversation =
+    public fun reduce(event: AgentEvent, at: Instant = Clock.System.now()): SessionSocketState =
         (if (failure != null && event.kind in recovered) copy(failure = null) else this).fold(
             event,
             at,
         )
 
-    private fun fold(event: AgentEvent, at: Instant): Conversation =
+    private fun fold(event: AgentEvent, at: Instant): SessionSocketState =
         when (event.kind) {
             // What the caller typed is already here, so its echo is only marked heard. A call
             // transcribes what was spoken, which is the first anyone hears of it, and the same
@@ -549,7 +555,7 @@ private constructor(
             AgentEvent.Kind.Heard -> {
                 val typed = typedAndUnheard(event.text)
                 if (typed != null) {
-                    Conversation(
+                    SessionSocketState(
                         turns,
                         resting,
                         failure,
@@ -775,7 +781,7 @@ private constructor(
             // was told, and the transcript does the same.
             AgentEvent.Kind.Interrupted ->
                 if (event.turnId in unspoken && event.string("synthesis_id").isEmpty()) {
-                    Conversation(
+                    SessionSocketState(
                         turns.filterNot { it.id == event.turnId && it.isAgent },
                         state,
                         failure,
@@ -829,7 +835,7 @@ private constructor(
                     this
                 } else {
                     val reported =
-                        Conversation(
+                        SessionSocketState(
                             turns,
                             state,
                             failure,
@@ -895,7 +901,7 @@ private constructor(
      * Agent turn [turnId] with nothing more of it to come: its round of thinking and its UI
      * settled, the turn done, and no longer owed its work.
      */
-    private fun ended(turnId: String, at: Instant): Conversation =
+    private fun ended(turnId: String, at: Instant): SessionSocketState =
         (if (turnId in owed) owing(owed - turnId) else this)
             .settleUi(turnId, at)
             .resumed(turnId, null)
@@ -939,7 +945,7 @@ private constructor(
      * Every agent turn still open ended, with what it wrote so far, as a turn cut off: none of them
      * is carried on. The agent rests, unless somebody is talking or the conversation is over.
      */
-    private fun endedOpenReplies(at: Instant): Conversation =
+    private fun endedOpenReplies(at: Instant): SessionSocketState =
         turns
             .filter { it.isAgent && !it.isDone }
             .fold(owing(emptySet())) { conversation, turn ->
@@ -982,7 +988,7 @@ private constructor(
         text: String,
         at: Instant,
         change: (String) -> String,
-    ): Conversation {
+    ): SessionSocketState {
         val index = turns.indexOfLast { it.id == turnId && it.isAgent }
         if (index < 0) return copy(turns = turns + Turn(turnId, Turn.Speaker.Agent, text, at))
         val updated = turns.toMutableList()
@@ -1009,12 +1015,12 @@ private constructor(
      * This conversation with the question [prompt] being answered: an echo of it heard back is used
      * up, or else the oldest typed question of those words is answered without one.
      */
-    private fun answering(prompt: String): Conversation {
+    private fun answering(prompt: String): SessionSocketState {
         // A reply carrying on after its tools names no question.
         if (prompt.isEmpty()) return this
         val index = echoed.indexOf(prompt)
         if (index >= 0) {
-            return Conversation(
+            return SessionSocketState(
                 turns,
                 state,
                 failure,
@@ -1031,7 +1037,7 @@ private constructor(
             )
         }
         val typed = typedAndUnheard(prompt) ?: return this
-        return Conversation(
+        return SessionSocketState(
             turns,
             state,
             failure,
@@ -1053,7 +1059,7 @@ private constructor(
      * policy that fails closed. What it streamed before the verdict is not the answer, so its text
      * and UI go, as they do from the kept conversation; its thinking and tool calls stay.
      */
-    private fun refused(): Conversation {
+    private fun refused(): SessionSocketState {
         val index = turns.indexOfLast { it.isAgent }
         val turn = turns.getOrNull(index)?.takeUnless { it.isDone } ?: return this
         val cleared = writing(uiWritten - turn.id)
@@ -1071,7 +1077,7 @@ private constructor(
         turnId: String,
         startingAt: Instant? = null,
         change: (Turn) -> Turn,
-    ): Conversation {
+    ): SessionSocketState {
         val index = turns.indexOfLast { it.id == turnId && it.isAgent }
         if (index < 0) {
             if (startingAt == null) return this
@@ -1090,7 +1096,7 @@ private constructor(
      * router dropped its UI block with the turn. What was written shows, but for a statement it
      * ended in the middle of, and the UI is complete, since nothing more of it will come.
      */
-    private fun settleUi(turnId: String, at: Instant): Conversation {
+    private fun settleUi(turnId: String, at: Instant): SessionSocketState {
         val written = uiWritten[turnId] ?: return this
         return writing(uiWritten - turnId).writeUi(turnId, written, TurnUI.Keep.Closed, at)
     }
@@ -1098,11 +1104,11 @@ private constructor(
     /**
      * Marks agent turn [turnId] as cut off, when it has UI that a later patch could be merged onto.
      */
-    private fun cutOff(turnId: String): Conversation =
+    private fun cutOff(turnId: String): SessionSocketState =
         if (turns.none { it.id == turnId && it.isAgent && it.ui != null }) {
             this
         } else {
-            Conversation(
+            SessionSocketState(
                 turns,
                 state,
                 failure,
@@ -1134,7 +1140,7 @@ private constructor(
         written: UiWritten,
         keep: TurnUI.Keep,
         at: Instant,
-    ): Conversation {
+    ): SessionSocketState {
         val openUi = written.format == TurnUI.OPEN_UI
         var content = if (openUi) TurnUI.kept(written.text, keep) else written.text
         if (openUi && keep != TurnUI.Keep.All && content.isEmpty()) return this
@@ -1162,7 +1168,7 @@ private constructor(
         get() = !isStreaming && content.isNotEmpty()
 
     /** This conversation with [ui] as the UI of the turn at [index]. */
-    private fun showing(index: Int, ui: TurnUI?): Conversation {
+    private fun showing(index: Int, ui: TurnUI?): SessionSocketState {
         val updated = turns.toMutableList()
         updated[index] = updated[index].copy(ui = ui)
         return copy(turns = updated)

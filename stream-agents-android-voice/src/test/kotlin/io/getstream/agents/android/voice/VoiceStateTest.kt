@@ -14,12 +14,15 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice
 
 import android.content.ContextWrapper
 import io.getstream.agents.android.core.AgentEvent
 import io.getstream.agents.android.core.AgentSession
-import io.getstream.agents.android.core.Conversation
+import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.StreamAgents
 import io.getstream.agents.android.core.Turn
 import io.getstream.agents.android.core.TurnStep
@@ -59,7 +62,7 @@ class VoiceStateTest {
             resolveVoiceTargetPhase(
                 agentIsAudible = true,
                 personSpeaking = false,
-                conversationState = Conversation.State.Responding,
+                conversationState = SessionSocketState.State.Responding,
                 latestTurnIsUser = false,
                 awaitingVoiceForReply = false,
             )
@@ -70,7 +73,8 @@ class VoiceStateTest {
             resolveVoiceTargetPhase(
                 agentIsAudible = false,
                 personSpeaking = false,
-                conversationState = Conversation.State.Working(listOf("web_search", "calendar")),
+                conversationState =
+                    SessionSocketState.State.Working(listOf("web_search", "calendar")),
                 latestTurnIsUser = false,
                 awaitingVoiceForReply = false,
             )
@@ -81,7 +85,7 @@ class VoiceStateTest {
             resolveVoiceTargetPhase(
                 agentIsAudible = false,
                 personSpeaking = true,
-                conversationState = Conversation.State.Idle,
+                conversationState = SessionSocketState.State.Idle,
                 latestTurnIsUser = false,
                 awaitingVoiceForReply = false,
             )

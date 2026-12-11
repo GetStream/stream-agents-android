@@ -324,11 +324,11 @@ public final class io/getstream/agents/android/core/AgentSession {
 	public final fun getApprovals ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getBackend ()Lio/getstream/agents/android/core/Backend;
 	public final fun getCameraFrames ()Lio/getstream/agents/android/core/CameraFrames;
-	public final fun getConversation ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getFailure ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getId ()Ljava/lang/String;
 	public final fun getResponses ()Lio/getstream/agents/android/core/Responses;
 	public final fun getSession ()Lio/getstream/agents/android/core/Session;
+	public final fun getSocketState ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun interrupt (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun interrupt$default (Lio/getstream/agents/android/core/AgentSession;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun isConnected ()Lkotlinx/coroutines/flow/StateFlow;
@@ -623,69 +623,6 @@ public final class io/getstream/agents/android/core/ChatKt {
 	public static final fun read (Lio/getstream/agents/android/core/LiveReasoning;Lio/getstream/agents/android/core/ChannelMessage;)V
 }
 
-public final class io/getstream/agents/android/core/Conversation {
-	public fun <init> (Ljava/util/List;Lio/getstream/agents/android/core/Conversation$State;Lio/getstream/agents/android/core/AgentsException;)V
-	public synthetic fun <init> (Ljava/util/List;Lio/getstream/agents/android/core/Conversation$State;Lio/getstream/agents/android/core/AgentsException;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/util/List;
-	public final fun component2 ()Lio/getstream/agents/android/core/Conversation$State;
-	public final fun component3 ()Lio/getstream/agents/android/core/AgentsException;
-	public final fun copy (Ljava/util/List;Lio/getstream/agents/android/core/Conversation$State;Lio/getstream/agents/android/core/AgentsException;)Lio/getstream/agents/android/core/Conversation;
-	public static synthetic fun copy$default (Lio/getstream/agents/android/core/Conversation;Ljava/util/List;Lio/getstream/agents/android/core/Conversation$State;Lio/getstream/agents/android/core/AgentsException;ILjava/lang/Object;)Lio/getstream/agents/android/core/Conversation;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getFailure ()Lio/getstream/agents/android/core/AgentsException;
-	public final fun getState ()Lio/getstream/agents/android/core/Conversation$State;
-	public final fun getTurns ()Ljava/util/List;
-	public fun hashCode ()I
-	public final fun isOnCall ()Z
-	public final fun reduce (Lio/getstream/agents/android/core/AgentEvent;Lkotlin/time/Instant;)Lio/getstream/agents/android/core/Conversation;
-	public static synthetic fun reduce$default (Lio/getstream/agents/android/core/Conversation;Lio/getstream/agents/android/core/AgentEvent;Lkotlin/time/Instant;ILjava/lang/Object;)Lio/getstream/agents/android/core/Conversation;
-	public final fun said (Ljava/lang/String;Lkotlin/time/Instant;)Lio/getstream/agents/android/core/Conversation;
-	public static synthetic fun said$default (Lio/getstream/agents/android/core/Conversation;Ljava/lang/String;Lkotlin/time/Instant;ILjava/lang/Object;)Lio/getstream/agents/android/core/Conversation;
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class io/getstream/agents/android/core/Conversation$State {
-}
-
-public final class io/getstream/agents/android/core/Conversation$State$Ended : io/getstream/agents/android/core/Conversation$State {
-	public static final field INSTANCE Lio/getstream/agents/android/core/Conversation$State$Ended;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class io/getstream/agents/android/core/Conversation$State$Idle : io/getstream/agents/android/core/Conversation$State {
-	public static final field INSTANCE Lio/getstream/agents/android/core/Conversation$State$Idle;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class io/getstream/agents/android/core/Conversation$State$Listening : io/getstream/agents/android/core/Conversation$State {
-	public static final field INSTANCE Lio/getstream/agents/android/core/Conversation$State$Listening;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class io/getstream/agents/android/core/Conversation$State$Responding : io/getstream/agents/android/core/Conversation$State {
-	public static final field INSTANCE Lio/getstream/agents/android/core/Conversation$State$Responding;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class io/getstream/agents/android/core/Conversation$State$Working : io/getstream/agents/android/core/Conversation$State {
-	public fun <init> (Ljava/util/List;)V
-	public final fun component1 ()Ljava/util/List;
-	public final fun copy (Ljava/util/List;)Lio/getstream/agents/android/core/Conversation$State$Working;
-	public static synthetic fun copy$default (Lio/getstream/agents/android/core/Conversation$State$Working;Ljava/util/List;ILjava/lang/Object;)Lio/getstream/agents/android/core/Conversation$State$Working;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getSkills ()Ljava/util/List;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public abstract interface class io/getstream/agents/android/core/ConversationChannel {
 	public abstract fun getEndOfOlder ()Lkotlinx/coroutines/flow/StateFlow;
 	public abstract fun getLoadingOlder ()Lkotlinx/coroutines/flow/StateFlow;
@@ -808,7 +745,7 @@ public final class io/getstream/agents/android/core/LiveUI {
 	public fun <init> ()V
 	public final fun get (Ljava/lang/String;)Lio/getstream/agents/android/core/TurnUI;
 	public final fun getLatest ()Lio/getstream/agents/android/core/TurnUI;
-	public final fun observe (Lio/getstream/agents/android/core/Conversation;)Z
+	public final fun observe (Lio/getstream/agents/android/core/SessionSocketState;)Z
 }
 
 public final class io/getstream/agents/android/core/Page {
@@ -1413,6 +1350,69 @@ public final class io/getstream/agents/android/core/SessionOptions$Memory {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/getstream/agents/android/core/SessionSocketState {
+	public fun <init> (Ljava/util/List;Lio/getstream/agents/android/core/SessionSocketState$State;Lio/getstream/agents/android/core/AgentsException;)V
+	public synthetic fun <init> (Ljava/util/List;Lio/getstream/agents/android/core/SessionSocketState$State;Lio/getstream/agents/android/core/AgentsException;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Lio/getstream/agents/android/core/SessionSocketState$State;
+	public final fun component3 ()Lio/getstream/agents/android/core/AgentsException;
+	public final fun copy (Ljava/util/List;Lio/getstream/agents/android/core/SessionSocketState$State;Lio/getstream/agents/android/core/AgentsException;)Lio/getstream/agents/android/core/SessionSocketState;
+	public static synthetic fun copy$default (Lio/getstream/agents/android/core/SessionSocketState;Ljava/util/List;Lio/getstream/agents/android/core/SessionSocketState$State;Lio/getstream/agents/android/core/AgentsException;ILjava/lang/Object;)Lio/getstream/agents/android/core/SessionSocketState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Lio/getstream/agents/android/core/AgentsException;
+	public final fun getState ()Lio/getstream/agents/android/core/SessionSocketState$State;
+	public final fun getTurns ()Ljava/util/List;
+	public fun hashCode ()I
+	public final fun isOnCall ()Z
+	public final fun reduce (Lio/getstream/agents/android/core/AgentEvent;Lkotlin/time/Instant;)Lio/getstream/agents/android/core/SessionSocketState;
+	public static synthetic fun reduce$default (Lio/getstream/agents/android/core/SessionSocketState;Lio/getstream/agents/android/core/AgentEvent;Lkotlin/time/Instant;ILjava/lang/Object;)Lio/getstream/agents/android/core/SessionSocketState;
+	public final fun said (Ljava/lang/String;Lkotlin/time/Instant;)Lio/getstream/agents/android/core/SessionSocketState;
+	public static synthetic fun said$default (Lio/getstream/agents/android/core/SessionSocketState;Ljava/lang/String;Lkotlin/time/Instant;ILjava/lang/Object;)Lio/getstream/agents/android/core/SessionSocketState;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class io/getstream/agents/android/core/SessionSocketState$State {
+}
+
+public final class io/getstream/agents/android/core/SessionSocketState$State$Ended : io/getstream/agents/android/core/SessionSocketState$State {
+	public static final field INSTANCE Lio/getstream/agents/android/core/SessionSocketState$State$Ended;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/getstream/agents/android/core/SessionSocketState$State$Idle : io/getstream/agents/android/core/SessionSocketState$State {
+	public static final field INSTANCE Lio/getstream/agents/android/core/SessionSocketState$State$Idle;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/getstream/agents/android/core/SessionSocketState$State$Listening : io/getstream/agents/android/core/SessionSocketState$State {
+	public static final field INSTANCE Lio/getstream/agents/android/core/SessionSocketState$State$Listening;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/getstream/agents/android/core/SessionSocketState$State$Responding : io/getstream/agents/android/core/SessionSocketState$State {
+	public static final field INSTANCE Lio/getstream/agents/android/core/SessionSocketState$State$Responding;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/getstream/agents/android/core/SessionSocketState$State$Working : io/getstream/agents/android/core/SessionSocketState$State {
+	public fun <init> (Ljava/util/List;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;)Lio/getstream/agents/android/core/SessionSocketState$State$Working;
+	public static synthetic fun copy$default (Lio/getstream/agents/android/core/SessionSocketState$State$Working;Ljava/util/List;ILjava/lang/Object;)Lio/getstream/agents/android/core/SessionSocketState$State$Working;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSkills ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/getstream/agents/android/core/SessionSort {
 	public fun <init> (Lio/getstream/agents/android/core/SessionSortField;I)V
 	public synthetic fun <init> (Lio/getstream/agents/android/core/SessionSortField;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -1629,8 +1629,8 @@ public final class io/getstream/agents/android/core/TurnMessage {
 }
 
 public final class io/getstream/agents/android/core/TurnMessage$Companion {
-	public final fun messages (Lio/getstream/agents/android/core/Conversation;Ljava/util/List;Ljava/lang/String;Z)Ljava/util/List;
-	public static synthetic fun messages$default (Lio/getstream/agents/android/core/TurnMessage$Companion;Lio/getstream/agents/android/core/Conversation;Ljava/util/List;Ljava/lang/String;ZILjava/lang/Object;)Ljava/util/List;
+	public final fun messages (Lio/getstream/agents/android/core/SessionSocketState;Ljava/util/List;Ljava/lang/String;Z)Ljava/util/List;
+	public static synthetic fun messages$default (Lio/getstream/agents/android/core/TurnMessage$Companion;Lio/getstream/agents/android/core/SessionSocketState;Ljava/util/List;Ljava/lang/String;ZILjava/lang/Object;)Ljava/util/List;
 }
 
 public final class io/getstream/agents/android/core/TurnMessage$Step {

@@ -386,7 +386,7 @@ public class Backend(
      * Another user than the one set disconnects the Stream Chat and Video clients built for the
      * last one, which would go on receiving what was theirs, and detaches every session still
      * following a conversation for them, as [AgentSession.detach] does: its socket closes, its
-     * [AgentSession.conversation] stops changing and its tools stop answering, while the
+     * [AgentSession.socketState] stops changing and its tools stop answering, while the
      * conversation stays on the router. The first user set does the same to a session opened before
      * any was, which would otherwise go on as nobody. The same user with a new token keeps all of
      * it.
@@ -422,8 +422,8 @@ public class Backend(
      * Forgets the user, which is what signing out is, and disconnects the Stream Chat and Video
      * clients built for them. The ones the app gave with `use` stay connected. Every session still
      * following a conversation for them is detached, as [AgentSession.detach] does: its socket
-     * closes, its [AgentSession.conversation] stops changing and its tools stop answering, while
-     * the conversation stays on the router. A guest set again afterwards keeps the token they came
+     * closes, its [AgentSession.socketState] stops changing and its tools stop answering, while the
+     * conversation stays on the router. A guest set again afterwards keeps the token they came
      * with: they are renewed through a store only once [StreamAgents.guestUser] hands them out of
      * it again.
      */

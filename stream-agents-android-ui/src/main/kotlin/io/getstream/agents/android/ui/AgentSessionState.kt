@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.ui
 
 import android.content.Context
@@ -21,7 +23,8 @@ import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import io.getstream.agents.android.core.AgentSession
-import io.getstream.agents.android.core.Conversation
+import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.core.SessionSocketState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -419,7 +422,7 @@ private class LiveSessionController(
                     toolCallsJob?.cancel()
                     toolCallsJob =
                         scope.launch {
-                            session.conversation.collect { conv -> updateToolCalls(conv) }
+                            session.socketState.collect { conv -> updateToolCalls(conv) }
                         }
                     connectivityJob?.cancel()
                     connectivityJob =
@@ -458,10 +461,11 @@ private class LiveSessionController(
             }
     }
 
-    private fun updateToolCalls(conv: Conversation) {
+    private fun updateToolCalls(conv: SessionSocketState) {
         val turns = conv.turns
         var isActive =
-            conv.state is Conversation.State.Responding || conv.state is Conversation.State.Working
+            conv.state is SessionSocketState.State.Responding ||
+                conv.state is SessionSocketState.State.Working
         if (!isActive) {
             var i = turns.lastIndex
             while (i >= 0 && turns[i].isAgent) {

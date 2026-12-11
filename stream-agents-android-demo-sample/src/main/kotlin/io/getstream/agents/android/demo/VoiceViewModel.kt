@@ -20,8 +20,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.getstream.agents.android.core.AgentsException
-import io.getstream.agents.android.core.Conversation
 import io.getstream.agents.android.core.SessionOptions
+import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.voice.VoiceSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,7 +73,7 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
                 // The agent leaving is the call being over, so let go of it and offer to start
                 // another rather than leaving dead controls on screen.
                 watching = launch {
-                    voice.session.conversation.first { it.state == Conversation.State.Ended }
+                    voice.session.socketState.first { it.state == SessionSocketState.State.Ended }
                     hangUp()
                 }
             } catch (e: AgentsException) {

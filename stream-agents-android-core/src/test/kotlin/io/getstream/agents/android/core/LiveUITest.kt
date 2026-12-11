@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.core
 
 import kotlin.test.Test
@@ -29,11 +31,11 @@ import kotlin.test.assertTrue
 class LiveUITest {
     private fun event(json: String): AgentEvent = requireNotNull(AgentEvent.decode(json))
 
-    private fun Conversation.after(vararg frames: String): Conversation =
+    private fun SessionSocketState.after(vararg frames: String): SessionSocketState =
         frames.fold(this) { conversation, frame -> conversation.reduce(event(frame)) }
 
-    private fun streaming(): Conversation =
-        Conversation()
+    private fun streaming(): SessionSocketState =
+        SessionSocketState()
             .after(
                 """{"type":"responding","turn_id":"t1"}""",
                 """{"type":"ui_delta","turn_id":"t1","format":"openui","delta":"root = Card([hdr])\nhdr = CardHeader(\"Kaneo\")\n"}""",
@@ -160,7 +162,7 @@ class LiveUITest {
     @Test
     fun `a UI with nothing finished leaves the reply its text`() {
         live.observe(
-            Conversation()
+            SessionSocketState()
                 .after(
                     """{"type":"ui_delta","turn_id":"t1","format":"openui","delta":"root = Card(["}"""
                 )
@@ -194,7 +196,7 @@ class LiveUITest {
     fun `a turn whose UI is taken back shows none of it`() {
         // A patch previewed onto a card before it, whose base turns out to take no patch.
         var conversation =
-            Conversation()
+            SessionSocketState()
                 .after(
                     """{"type":"responding","turn_id":"t1"}""",
                     """{"type":"ui_completed","turn_id":"t1","format":"openui","content":"${"$"}party = 2\nroot = Card([hdr])\nhdr = CardHeader(\"Kaneo\")"}""",

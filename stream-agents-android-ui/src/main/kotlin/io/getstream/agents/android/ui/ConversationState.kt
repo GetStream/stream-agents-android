@@ -33,11 +33,11 @@ import io.getstream.agents.android.core.AgentsException
 import io.getstream.agents.android.core.AudioNotes
 import io.getstream.agents.android.core.ChannelAttachment
 import io.getstream.agents.android.core.ChannelMessage
-import io.getstream.agents.android.core.Conversation
 import io.getstream.agents.android.core.ImageSource
 import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.LiveReasoning
 import io.getstream.agents.android.core.LiveUI
+import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.TurnMessage
 import io.getstream.agents.android.core.conversationChannel
 import io.getstream.agents.android.core.overlay
@@ -243,7 +243,7 @@ internal suspend fun connectChatEngine(
         }
 
         scope.launch {
-            session.conversation.collect { conv ->
+            session.socketState.collect { conv ->
                 if (liveUi.observe(conv)) streamed.update { it + 1 }
             }
         }
@@ -342,10 +342,10 @@ internal suspend fun connectChatEngine(
 
     // Track agent conversation state transitions so inFlight settles cleanly once a turn ends.
     scope.launch {
-        session.conversation.collect { conv ->
+        session.socketState.collect { conv ->
             val active =
-                conv.state is Conversation.State.Responding ||
-                    conv.state is Conversation.State.Working
+                conv.state is SessionSocketState.State.Responding ||
+                    conv.state is SessionSocketState.State.Working
             if (active) {
                 sawActiveSinceSend = true
             } else if (sawActiveSinceSend && inFlightFlow.value) {
@@ -397,7 +397,7 @@ internal suspend fun connectChatEngine(
         combine(
                 baseMessagesFlow,
                 inFlightFlow,
-                session.conversation,
+                session.socketState,
                 sendErrorFlow,
                 agentFailedFlow,
                 suppressedStopFlow,
@@ -406,7 +406,7 @@ internal suspend fun connectChatEngine(
             ) { values ->
                 @Suppress("UNCHECKED_CAST") val messages = values[0] as List<AIMessage>
                 val inFlight = values[1] as Boolean
-                val conv = values[2] as Conversation
+                val conv = values[2] as SessionSocketState
                 val sendErr = values[3] as Throwable?
                 val agentFailed = values[4] as Boolean
                 val suppressed = values[5] as Boolean
@@ -415,7 +415,8 @@ internal suspend fun connectChatEngine(
                 computeThinkingStatus(
                     messages = messages,
                     inFlight = inFlight,
-                    conversationState = if (suppressed) Conversation.State.Idle else conv.state,
+                    conversationState =
+                        if (suppressed) SessionSocketState.State.Idle else conv.state,
                     sendError = sendErr,
                     agentFailed = agentFailed,
                     stoppedMessageId = stoppedId,
@@ -1270,7 +1271,7 @@ private fun parseMediaAttachments(attachments: List<ChannelAttachment>): List<Me
 internal fun computeThinkingStatus(
     messages: List<AIMessage>,
     inFlight: Boolean,
-    conversationState: Conversation.State,
+    conversationState: SessionSocketState.State,
     sendError: Throwable?,
     agentFailed: Boolean,
     stoppedMessageId: String?,
@@ -1279,10 +1280,10 @@ internal fun computeThinkingStatus(
     val isStreaming = messages.any { it.isGenerating && it.id != stoppedMessageId }
     if (isStreaming) return ThinkingStatus.Streaming
 
-    if (conversationState is Conversation.State.Working) {
+    if (conversationState is SessionSocketState.State.Working) {
         return ThinkingStatus.Thinking(skills = conversationState.skills, isWorking = true)
     }
-    if (inFlight || conversationState is Conversation.State.Responding) {
+    if (inFlight || conversationState is SessionSocketState.State.Responding) {
         return ThinkingStatus.Thinking()
     }
 

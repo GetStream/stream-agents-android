@@ -75,7 +75,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.getstream.agents.android.core.AgentSession
 import io.getstream.agents.android.core.AgentsException
-import io.getstream.agents.android.core.Conversation
+import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.ToolApprovalRequest
 import io.getstream.agents.android.voice.VoiceSession
 import io.getstream.agents.android.voice.VoiceToolCall
@@ -127,7 +127,7 @@ fun VoiceScreen(
             val toolCalls by
                 remember(current) {
                         val startedAt = HashMap<String, Long>()
-                        current.session.conversation
+                        current.session.socketState
                             .map { VoiceToolCall.latestAnswer(it, startedAt) }
                             .distinctUntilChanged()
                     }
@@ -351,7 +351,7 @@ private fun AgentPresence(
             val now = SystemClock.elapsedRealtime()
             val agent = agentMeter.read()
             val person = personMeter.read()
-            val current = voice.session.conversation.value
+            val current = voice.session.socketState.value
             val turn = current.turns.lastOrNull()
             if (turn?.isAgent == true && turn.id != writtenTurn) {
                 writtenTurn = turn.id
@@ -364,9 +364,10 @@ private fun AgentPresence(
             val target =
                 when {
                     agent != null -> Phase.Speaking
-                    personSpeaking || session is Conversation.State.Listening -> Phase.Listening
-                    session is Conversation.State.Working -> Phase.Working(session.skills)
-                    session is Conversation.State.Responding -> Phase.Thinking
+                    personSpeaking || session is SessionSocketState.State.Listening ->
+                        Phase.Listening
+                    session is SessionSocketState.State.Working -> Phase.Working(session.skills)
+                    session is SessionSocketState.State.Responding -> Phase.Thinking
                     // Heard, and nothing written back yet.
                     turn != null && !turn.isAgent -> Phase.Thinking
                     // Written, and not spoken yet: the voice is still on its way.
@@ -394,8 +395,8 @@ private fun AgentPresence(
                 turn = turn,
                 agentIsAudible = agent != null,
                 agentIsAnswering =
-                    current.state is Conversation.State.Responding ||
-                        current.state is Conversation.State.Working,
+                    current.state is SessionSocketState.State.Responding ||
+                        current.state is SessionSocketState.State.Working,
                 now = now,
                 elapsed = now - last,
             )

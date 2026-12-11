@@ -67,8 +67,8 @@ public data class SessionOptions(
     val tools: List<AgentTool> = emptyList(),
     /**
      * Whether to watch the conversation: open its socket, answer [tools] and fold its events into
-     * [AgentSession.conversation]. False opens it with no socket and declares no tools; its turns
-     * go through [AgentSession.responses].
+     * [AgentSession.socketState]. False opens it with no socket and declares no tools; its turns go
+     * through [AgentSession.responses].
      */
     val watch: Boolean = true,
     /**

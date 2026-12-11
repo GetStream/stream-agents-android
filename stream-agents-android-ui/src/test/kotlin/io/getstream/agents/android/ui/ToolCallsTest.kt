@@ -21,9 +21,9 @@ package io.getstream.agents.android.ui
 import io.getstream.agents.android.core.AgentEvent
 import io.getstream.agents.android.core.ChannelAttachment
 import io.getstream.agents.android.core.ChannelMessage
-import io.getstream.agents.android.core.Conversation
 import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.LiveReasoning
+import io.getstream.agents.android.core.SessionSocketState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -309,7 +309,7 @@ class ToolCallsTest {
             computeThinkingStatus(
                 messages = listOf(streamingMsg),
                 inFlight = false,
-                conversationState = Conversation.State.Responding,
+                conversationState = SessionSocketState.State.Responding,
                 sendError = null,
                 agentFailed = false,
                 stoppedMessageId = null,
@@ -321,7 +321,7 @@ class ToolCallsTest {
                 computeThinkingStatus(
                     messages = emptyList(),
                     inFlight = true,
-                    conversationState = Conversation.State.Working(listOf("web_search")),
+                    conversationState = SessionSocketState.State.Working(listOf("web_search")),
                     sendError = null,
                     agentFailed = false,
                     stoppedMessageId = null,
@@ -336,7 +336,7 @@ class ToolCallsTest {
                 computeThinkingStatus(
                     messages = emptyList(),
                     inFlight = false,
-                    conversationState = Conversation.State.Idle,
+                    conversationState = SessionSocketState.State.Idle,
                     sendError = IllegalStateException("Timeout"),
                     agentFailed = false,
                     stoppedMessageId = null,
@@ -350,7 +350,7 @@ class ToolCallsTest {
                 computeThinkingStatus(
                     messages = emptyList(),
                     inFlight = false,
-                    conversationState = Conversation.State.Idle,
+                    conversationState = SessionSocketState.State.Idle,
                     sendError = null,
                     agentFailed = true,
                     stoppedMessageId = null,
