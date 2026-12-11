@@ -6,8 +6,8 @@ plugins {
 
 // Measures what each SDK module adds on top of the module it builds on, in an app's release APK:
 // for every module, a "stream" flavor that calls the module's main entry points and a "baseline"
-// flavor that calls only those of its base, both shrunk by R8. Core's base is an empty app. The
-// size workflows report the difference between the two APKs.
+// flavor that calls only those of its base, both shrunk by R8. Core's and the on-device module's base
+// is an empty app. The size workflows report the difference between the two APKs.
 val bases =
     mapOf(
         "core" to emptyList<String>(),
@@ -15,6 +15,7 @@ val bases =
         "voice" to listOf("core"),
         "openui" to listOf("core", "ui"),
         "a2ui" to listOf("core", "ui"),
+        "ondevice" to emptyList(),
     )
 val sdkModules = bases.keys.map { "stream-agents-android-$it" }
 
@@ -45,6 +46,12 @@ android {
         sdkModules.forEach { module ->
             create("$module-baseline") { dimension = "sdk" }
             create("$module-stream") { dimension = "sdk" }
+        }
+        // The on-device module needs Android 8.0 for ML Kit's GenAI APIs; its baseline matches it.
+        listOf("baseline", "stream").forEach { flavor ->
+            getByName("stream-agents-android-ondevice-$flavor") {
+                minSdk = libs.versions.onDeviceMinSdk.get().toInt()
+            }
         }
     }
 

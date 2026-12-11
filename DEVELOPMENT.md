@@ -89,7 +89,7 @@ Releases follow the Stream build conventions, as in the other Stream Android SDK
 
 - **A release:** run the `Publish New Version` workflow on `develop` and choose the part of the
   version to raise. It sets `version` in `gradle.properties`, publishes
-  `io.getstream:stream-agents-android-{core,ui,voice,openui,a2ui}` to `https://stream-io-repo.com`,
+  `io.getstream:stream-agents-android-{core,ui,voice,openui,a2ui,ondevice}` to `https://stream-io-repo.com`,
   tags `vX.Y.Z`, writes the GitHub release from the pull request titles, and merges into `main`.
   It waits for approval in the `publish` environment.
 - **A snapshot:** run the `Publish Snapshot` workflow. It publishes

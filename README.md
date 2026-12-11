@@ -15,6 +15,7 @@
 ![stream-agents-android-voice](https://img.shields.io/badge/stream--agents--android--voice-15.77%20MB-lightgreen)
 ![stream-agents-android-openui](https://img.shields.io/badge/stream--agents--android--openui-0.79%20MB-lightgreen)
 ![stream-agents-android-a2ui](https://img.shields.io/badge/stream--agents--android--a2ui-0.48%20MB-lightgreen)
+![stream-agents-android-ondevice](https://img.shields.io/badge/stream--agents--android--ondevice-0.86%20MB-lightgreen)
 
 </div>
 
@@ -44,6 +45,7 @@ Add only the modules your app needs. An app that only chats never pulls in WebRT
 | UI | `stream-agents-android-ui` | Drop-in Compose chat: `AgentSessionScreen`, `MessageList`, `MessageComposer`, reasoning, tool call and approval cards, and `StreamAITheme`. Depends on core. |
 | Voice | `stream-agents-android-voice` | Real-time voice and camera over Stream Video: `VoiceSession`, `VoiceState`, `VoiceScreen`, `VoiceControls`, `VoiceGlow`, `VoiceWave`. Declares `RECORD_AUDIO`. |
 | OpenUI, A2UI | `stream-agents-android-openui`, `-a2ui` | Render the interactive UI an agent writes, in OpenUI or A2UI. |
+| On-device | `stream-agents-android-ondevice` | A model on the device (`OnDeviceModel`, Gemini Nano through ML Kit, or your own `LocalModel`) to answer when the agent can't, such as offline. Needs `minSdk` 26; depends on no other module. |
 
 ## Installation
 

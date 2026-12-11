@@ -29,6 +29,7 @@ streamProject {
                 "stream-agents-android-voice",
                 "stream-agents-android-openui",
                 "stream-agents-android-a2ui",
+                "stream-agents-android-ondevice",
             )
     }
 

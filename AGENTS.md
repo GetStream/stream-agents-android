@@ -14,6 +14,7 @@ The Stream Agents SDK for Android, talking to the Stream Agents router in
 | `stream-agents-android-ui` | Jetpack Compose chat UI and `AgentSessionState`. |
 | `stream-agents-android-voice` | Voice and camera over Stream Video, and the Compose voice UI. The only module with WebRTC and `RECORD_AUDIO`. |
 | `stream-agents-android-openui`, `stream-agents-android-a2ui` | Renderers for the UI an agent writes. |
+| `stream-agents-android-ondevice` | A model on the device (Gemini Nano through ML Kit) for answering when the agent can't. The only module with ML Kit, and the only one on `minSdk` 26. |
 | `stream-agents-android-sample` | Juno, the sample assistant app (not published). |
 | `stream-agents-android-{demo,default,lix}-sample` | More sample apps (not published): the demo with device tools, the default composables, and LIX's custom design. |
 
@@ -29,7 +30,8 @@ what a client may call) live in the `sdk` skill of GetStream/Agents.
 
 - The toolchain of the other Stream Android SDKs: AGP 8 with the `kotlin-android` plugin, Kotlin 2.2,
   JVM 11 bytecode, JDK 17 (versions in `gradle/libs.versions.toml` and the Gradle wrapper).
-- `compileSdk`/`minSdk` come from `gradle/libs.versions.toml` (35 / 24; the sample alone compiles against 36).
+- `compileSdk`/`minSdk` come from `gradle/libs.versions.toml` (35 / 24; the sample alone compiles against 36,
+  and `stream-agents-android-ondevice` alone needs `minSdk` 26 for ML Kit).
 - Build logic comes from the Stream build conventions plugins (`io.getstream.project`,
   `io.getstream.android.library`, `io.getstream.android.application`), configured in the root
   `build.gradle.kts` (`streamProject {}`). The binary compatibility validator is applied at the root

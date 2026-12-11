@@ -45,6 +45,9 @@ artifact IDs, reverse-DNS lower-case Kotlin packages.
   `rememberVoiceState`, and `VoiceMeter`. It is the only module that depends on Stream Video or
   declares `RECORD_AUDIO`. Pass `AgentSessionState.session` to `rememberVoiceState(session = ...)`
   or `VoiceState.forSession(...)` to upgrade a chat session onto a voice call.
+- `ondevice` depends on no other module (coroutines and ML Kit's `genai-prompt` only) and ships
+  `LocalModel`, `LocalModelTurn` and `OnDeviceModel` (Gemini Nano through AICore). It is the only
+  module with ML Kit and the only one on `minSdk` 26 (`onDeviceMinSdk`); neither leaks into the others.
 - `stream-android-core` comes from `https://stream-io-repo.com`, not Maven Central;
   `settings.gradle.kts` lists it for `io.getstream` only.
 - Apply `io.getstream.android.library` with `org.jetbrains.kotlin.android`, as the other Stream

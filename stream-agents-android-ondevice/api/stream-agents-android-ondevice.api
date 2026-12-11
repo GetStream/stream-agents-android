@@ -1,0 +1,111 @@
+public abstract interface class io/getstream/agents/android/ondevice/LocalModel {
+	public abstract fun isAvailable (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun reply (Ljava/lang/String;Ljava/util/List;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class io/getstream/agents/android/ondevice/LocalModelTurn {
+	public static final field Companion Lio/getstream/agents/android/ondevice/LocalModelTurn$Companion;
+	public fun <init> (Lio/getstream/agents/android/ondevice/LocalModelTurn$Role;Ljava/lang/String;)V
+	public final fun component1 ()Lio/getstream/agents/android/ondevice/LocalModelTurn$Role;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Lio/getstream/agents/android/ondevice/LocalModelTurn$Role;Ljava/lang/String;)Lio/getstream/agents/android/ondevice/LocalModelTurn;
+	public static synthetic fun copy$default (Lio/getstream/agents/android/ondevice/LocalModelTurn;Lio/getstream/agents/android/ondevice/LocalModelTurn$Role;Ljava/lang/String;ILjava/lang/Object;)Lio/getstream/agents/android/ondevice/LocalModelTurn;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRole ()Lio/getstream/agents/android/ondevice/LocalModelTurn$Role;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/getstream/agents/android/ondevice/LocalModelTurn$Companion {
+	public final fun assistant (Ljava/lang/String;)Lio/getstream/agents/android/ondevice/LocalModelTurn;
+	public final fun user (Ljava/lang/String;)Lio/getstream/agents/android/ondevice/LocalModelTurn;
+}
+
+public final class io/getstream/agents/android/ondevice/LocalModelTurn$Role : java/lang/Enum {
+	public static final field Assistant Lio/getstream/agents/android/ondevice/LocalModelTurn$Role;
+	public static final field User Lio/getstream/agents/android/ondevice/LocalModelTurn$Role;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/getstream/agents/android/ondevice/LocalModelTurn$Role;
+	public static fun values ()[Lio/getstream/agents/android/ondevice/LocalModelTurn$Role;
+}
+
+public final class io/getstream/agents/android/ondevice/OnDeviceModel : io/getstream/agents/android/ondevice/LocalModel, java/lang/AutoCloseable {
+	public static final field Companion Lio/getstream/agents/android/ondevice/OnDeviceModel$Companion;
+	public static final field MODEL_MAXIMUM_RESPONSE_TOKENS I
+	public fun <init> (Landroid/content/Context;I)V
+	public synthetic fun <init> (Landroid/content/Context;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun close ()V
+	public final fun download ()Lkotlinx/coroutines/flow/Flow;
+	public final fun getMaximumResponseTokens ()I
+	public fun isAvailable (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun reply (Ljava/lang/String;Ljava/util/List;)Lkotlinx/coroutines/flow/Flow;
+	public final fun status (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/getstream/agents/android/ondevice/OnDeviceModel$Companion {
+}
+
+public abstract class io/getstream/agents/android/ondevice/OnDeviceModel$Download {
+}
+
+public final class io/getstream/agents/android/ondevice/OnDeviceModel$Download$Completed : io/getstream/agents/android/ondevice/OnDeviceModel$Download {
+	public static final field INSTANCE Lio/getstream/agents/android/ondevice/OnDeviceModel$Download$Completed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/getstream/agents/android/ondevice/OnDeviceModel$Download$Failed : io/getstream/agents/android/ondevice/OnDeviceModel$Download {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun component1 ()Ljava/lang/Throwable;
+	public final fun copy (Ljava/lang/Throwable;)Lio/getstream/agents/android/ondevice/OnDeviceModel$Download$Failed;
+	public static synthetic fun copy$default (Lio/getstream/agents/android/ondevice/OnDeviceModel$Download$Failed;Ljava/lang/Throwable;ILjava/lang/Object;)Lio/getstream/agents/android/ondevice/OnDeviceModel$Download$Failed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCause ()Ljava/lang/Throwable;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/getstream/agents/android/ondevice/OnDeviceModel$Download$Progress : io/getstream/agents/android/ondevice/OnDeviceModel$Download {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lio/getstream/agents/android/ondevice/OnDeviceModel$Download$Progress;
+	public static synthetic fun copy$default (Lio/getstream/agents/android/ondevice/OnDeviceModel$Download$Progress;JILjava/lang/Object;)Lio/getstream/agents/android/ondevice/OnDeviceModel$Download$Progress;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytesDownloaded ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/getstream/agents/android/ondevice/OnDeviceModel$Download$Started : io/getstream/agents/android/ondevice/OnDeviceModel$Download {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lio/getstream/agents/android/ondevice/OnDeviceModel$Download$Started;
+	public static synthetic fun copy$default (Lio/getstream/agents/android/ondevice/OnDeviceModel$Download$Started;JILjava/lang/Object;)Lio/getstream/agents/android/ondevice/OnDeviceModel$Download$Started;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytesToDownload ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/getstream/agents/android/ondevice/OnDeviceModel$Failure : java/lang/Exception {
+	public fun <init> (Ljava/lang/Throwable;)V
+}
+
+public final class io/getstream/agents/android/ondevice/OnDeviceModel$Status : java/lang/Enum {
+	public static final field Available Lio/getstream/agents/android/ondevice/OnDeviceModel$Status;
+	public static final field Downloadable Lio/getstream/agents/android/ondevice/OnDeviceModel$Status;
+	public static final field Downloading Lio/getstream/agents/android/ondevice/OnDeviceModel$Status;
+	public static final field Unavailable Lio/getstream/agents/android/ondevice/OnDeviceModel$Status;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/getstream/agents/android/ondevice/OnDeviceModel$Status;
+	public static fun values ()[Lio/getstream/agents/android/ondevice/OnDeviceModel$Status;
+}
+
+public final class io/getstream/agents/android/ondevice/OnDeviceModel$Unavailable : java/lang/Exception {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+

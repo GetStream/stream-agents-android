@@ -1,6 +1,8 @@
 [versions]
 compileSdk = "35"
 minSdk = "24"
+# The on-device module alone: ML Kit's GenAI APIs need Android 8.0.
+onDeviceMinSdk = "26"
 targetSdk = "35"
 # The sample alone: its connector sign-in uses androidx.browser's Auth Tab, which needs 36.
 sampleCompileSdk = "36"
@@ -28,6 +30,7 @@ markdown-renderer = "0.38.1"
 binary-compatibility-validator = "0.16.3"
 robolectric = "4.18.1"
 browser = "1.10.0"
+mlkit-genai-prompt = "1.0.0-beta4"
 maplibre = "13.7.1"
 # Runs Robolectric's JUnit 4 tests on the JUnit Platform that kotlin-test-junit5 brings.
 junit-vintage = "5.10.1"
@@ -81,6 +84,8 @@ org-json = { module = "org.json:json", version = "20240303" }
 # The sample's connector sign-in (Auth Tab / Custom Tab) and its trip map (OpenStreetMap data, no key).
 browser = { module = "androidx.browser:browser", version.ref = "browser" }
 maplibre = { module = "org.maplibre.gl:android-sdk-opengl", version.ref = "maplibre" }
+# Gemini Nano through AICore, for the on-device module alone.
+mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "mlkit-genai-prompt" }
 detekt-formatting = { module = "io.gitlab.arturbosch.detekt:detekt-formatting", version.ref = "detekt" }
 
 [plugins]

@@ -4,13 +4,15 @@
     "stream-agents-android-ui": 16596,
     "stream-agents-android-voice": 34848,
     "stream-agents-android-openui": 1236,
-    "stream-agents-android-a2ui": 396
+    "stream-agents-android-a2ui": 396,
+    "stream-agents-android-ondevice": 3132
   },
   "release": {
     "stream-agents-android-core": 504,
     "stream-agents-android-ui": 1436,
     "stream-agents-android-voice": 16148,
     "stream-agents-android-openui": 812,
-    "stream-agents-android-a2ui": 496
+    "stream-agents-android-a2ui": 496,
+    "stream-agents-android-ondevice": 876
   }
 }
