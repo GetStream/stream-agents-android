@@ -34,20 +34,20 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * The connection a session uses for one of its agent config's connector bindings chosen per session. Only a reference: the credential stays sealed on the connection.
+ * The connection that a session uses for a session connector binding of its agent config.
  *
- * @param connectionId The caller's own connection to the binding's connector.
- * @param name The binding's alias in the agent config.
+ * @param connectionId The ID of a connection of the caller to the connector of the binding.
+ * @param name The alias of the binding in the agent config. It must be the alias of a session binding of the config.
  */
 @Serializable
 
 internal data class SessionConnectorBinding (
 
-    /* The caller's own connection to the binding's connector. */
+    /* The ID of a connection of the caller to the connector of the binding. */
     @SerialName(value = "connection_id")
     val connectionId: kotlin.String,
 
-    /* The binding's alias in the agent config. */
+    /* The alias of the binding in the agent config. It must be the alias of a session binding of the config. */
     @SerialName(value = "name")
     val name: kotlin.String
 

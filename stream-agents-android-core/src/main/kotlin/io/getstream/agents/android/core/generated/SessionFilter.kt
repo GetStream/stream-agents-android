@@ -40,14 +40,14 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * Which sessions to list. The keys of one object are ANDed. $and and $or each take 1 to 10 filters and nest up to 3 deep; a whole filter holds at most 30 field conditions. An empty filter lists every session the caller may see. Any other key, and any other operator, is refused with a 400 that names it and lists the fields that can be filtered.
+ * The sessions to list. All keys of one object must match. $and and $or each have 1 to 10 filters and must nest 3 levels or fewer. A filter must have 30 field conditions or fewer. With an empty filter, the list has all sessions that the caller can see.
  *
- * @param dollarAnd Every one of these filters holds.
- * @param dollarOr At least one of these filters holds. It chooses among the sessions the caller may see and never adds to them. text and user_id are refused inside it.
+ * @param dollarAnd All of these filters must match.
+ * @param dollarOr One or more of these filters must match. A session that the caller cannot see is never in the result. It must not contain text or user_id.
  * @param agent 
  * @param configId 
  * @param createdAt 
- * @param custom Labels the session's custom object holds, every one of them: {\"origin\": \"test\"} matches a session whose custom has origin set to the string \"test\".
+ * @param custom Labels in the custom object of the session. All of them must match. {\"origin\": \"test\"} matches a session whose custom has origin set to the string \"test\".
  * @param projectId 
  * @param reviewScore 
  * @param state 
@@ -58,11 +58,11 @@ import kotlinx.serialization.encoding.Encoder
 
 internal data class SessionFilter (
 
-    /* Every one of these filters holds. */
+    /* All of these filters must match. */
     @SerialName(value = "\$and")
     val dollarAnd: kotlin.collections.List<SessionFilter>? = null,
 
-    /* At least one of these filters holds. It chooses among the sessions the caller may see and never adds to them. text and user_id are refused inside it. */
+    /* One or more of these filters must match. A session that the caller cannot see is never in the result. It must not contain text or user_id. */
     @SerialName(value = "\$or")
     val dollarOr: kotlin.collections.List<SessionFilter>? = null,
 
@@ -75,7 +75,7 @@ internal data class SessionFilter (
     @SerialName(value = "created_at")
     val createdAt: TimeWindow? = null,
 
-    /* Labels the session's custom object holds, every one of them: {\"origin\": \"test\"} matches a session whose custom has origin set to the string \"test\". */
+    /* Labels in the custom object of the session. All of them must match. {\"origin\": \"test\"} matches a session whose custom has origin set to the string \"test\". */
     @SerialName(value = "custom")
     val custom: kotlin.collections.Map<kotlin.String, kotlin.String>? = null,
 

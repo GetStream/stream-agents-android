@@ -36,14 +36,14 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * 
  *
- * @param url Absolute HTTP(S) URL or base64 image data URI.
+ * @param url The image, as an absolute HTTP or HTTPS URL or a base64 data URI. The URL must not contain a user name or a password. A data URI must contain a JPEG, PNG, WebP or GIF image.
  * @param detail 
  */
 @Serializable
 
 internal data class ImageSource (
 
-    /* Absolute HTTP(S) URL or base64 image data URI. */
+    /* The image, as an absolute HTTP or HTTPS URL or a base64 data URI. The URL must not contain a user name or a password. A data URI must contain a JPEG, PNG, WebP or GIF image. */
     @SerialName(value = "url")
     val url: kotlin.String,
 

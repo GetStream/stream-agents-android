@@ -34,35 +34,35 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * Says a person must allow each call before it runs. In a persistent conversation the call's ai_tool_call attachment opens as awaiting_approval, addressed to the person whose command it answers (and, for a client tool, their install), and carries this question for their client to ask. The caller collects the answer and reports it over the events socket with tool_approval: allowed, the call goes on as it would have (awaiting_client for a client tool, running otherwise); declined, it is cancelled. The caller still answers the call with tool_result either way. Every channel member can read the question. On a voice call the router asks instead: it does not send the call, answers the model at once with the title, each {argument} in it filled in from the call, and offers the model confirm_tool_call. A cascade says the question as written; a speech-to-speech model is told to ask it in those words. Only a yes within 15 seconds of the question finishing sends the call, under its own id and with approved true, and the tool's timeout starts then. A no, or silence, declines it, and the call is never sent.
+ * The approval question that a person must answer before each call of the tool runs. In a persistent conversation, the ai_tool_call attachment of the call opens as awaiting_approval for the person whose command it answers. Every channel member can read the question. The caller sends the answer with tool_approval on the events socket. After a decline, the router shows the call as cancelled. The caller must still send tool_result for the call. On a voice call, the agent asks the question, with each {argument} filled in from the call, and the model gets confirm_tool_call. The router sends the call, with approved true, only if the person says yes within 15 seconds after the question ends. The timeout of the tool starts then.
  *
- * @param title The question, such as \"Share your location?\".
- * @param allowTitle The label of the button that allows the call.
- * @param declineTitle The label of the button that declines it.
- * @param message What allowing it shares or does, such as \"Only your city is shared.\"
- * @param reasonArgument The argument, a string, in which the model says why it wants this call. Its text (at most 160 characters) is shown as the approval's reason, so it is visible to every channel member even for a server tool.
+ * @param title The question, for example \"Share your location?\". In a tool definition of an agent config, it must not be blank. In a session tool, a blank title asks with the name of the tool.
+ * @param allowTitle The label of the button that approves the call.
+ * @param declineTitle The label of the button that declines the call.
+ * @param message The data that the tool shares, or the action that the tool does, if the person approves the call, for example \"Only your city is shared.\"
+ * @param reasonArgument The name of a string argument where the model gives the reason for the call. The approval shows the first 160 characters of it as the reason. Every channel member can read it, also for a server tool.
  */
 @Serializable
 
 internal data class SessionToolApproval (
 
-    /* The question, such as \"Share your location?\". */
+    /* The question, for example \"Share your location?\". In a tool definition of an agent config, it must not be blank. In a session tool, a blank title asks with the name of the tool. */
     @SerialName(value = "title")
     val title: kotlin.String,
 
-    /* The label of the button that allows the call. */
+    /* The label of the button that approves the call. */
     @SerialName(value = "allow_title")
     val allowTitle: kotlin.String? = null,
 
-    /* The label of the button that declines it. */
+    /* The label of the button that declines the call. */
     @SerialName(value = "decline_title")
     val declineTitle: kotlin.String? = null,
 
-    /* What allowing it shares or does, such as \"Only your city is shared.\" */
+    /* The data that the tool shares, or the action that the tool does, if the person approves the call, for example \"Only your city is shared.\" */
     @SerialName(value = "message")
     val message: kotlin.String? = null,
 
-    /* The argument, a string, in which the model says why it wants this call. Its text (at most 160 characters) is shown as the approval's reason, so it is visible to every channel member even for a server tool. */
+    /* The name of a string argument where the model gives the reason for the call. The approval shows the first 160 characters of it as the reason. Every channel member can read it, also for a server tool. */
     @SerialName(value = "reason_argument")
     val reasonArgument: kotlin.String? = null
 

@@ -41,14 +41,14 @@ import kotlinx.serialization.encoding.Encoder
  * @param createdAt 
  * @param id 
  * @param sessionId 
- * @param status cancelled is a turn the caller interrupted, which is a different thing from one that failed: nothing went wrong, and what had already been said still counts. refused is a turn the prompt injection screen refused: a rewind or a fork carries what it asked forward as withheld.
+ * @param status The status of the turn. With cancelled, the caller interrupted the turn. The text that the agent said before the interruption still counts. With refused, the prompt injection screen refused the question.
  * @param branch 
  * @param error 
  * @param errorCode The code of the error. A caller can use it to select an action. It is a code of the error envelope, for example model_failed or insufficient_credits. The field is absent when error is absent. An older turn can have error and no error_code.
  * @param finishedAt 
- * @param parentResponseId The response this one was answered after, absent for a session's first.
+ * @param parentResponseId The ID of the previous response. It is absent for the first response of a session, and in the createResponse answer if you do not set replaces.
  * @param rewoundTo 
- * @param said What the person asked, which is the first item of every response.
+ * @param said The question of the response.
  */
 @Serializable
 
@@ -63,7 +63,7 @@ internal data class AgentResponse (
     @SerialName(value = "session_id")
     val sessionId: kotlin.String,
 
-    /* cancelled is a turn the caller interrupted, which is a different thing from one that failed: nothing went wrong, and what had already been said still counts. refused is a turn the prompt injection screen refused: a rewind or a fork carries what it asked forward as withheld. */
+    /* The status of the turn. With cancelled, the caller interrupted the turn. The text that the agent said before the interruption still counts. With refused, the prompt injection screen refused the question. */
     @SerialName(value = "status")
     val status: AgentResponse.Status,
 
@@ -80,21 +80,21 @@ internal data class AgentResponse (
     @SerialName(value = "finished_at")
     val finishedAt: kotlin.String? = null,
 
-    /* The response this one was answered after, absent for a session's first. */
+    /* The ID of the previous response. It is absent for the first response of a session, and in the createResponse answer if you do not set replaces. */
     @SerialName(value = "parent_response_id")
     val parentResponseId: kotlin.String? = null,
 
     @SerialName(value = "rewound_to")
     val rewoundTo: RewoundTo? = null,
 
-    /* What the person asked, which is the first item of every response. */
+    /* The question of the response. */
     @SerialName(value = "said")
     val said: kotlin.String? = null
 
 ) {
 
     /**
-     * cancelled is a turn the caller interrupted, which is a different thing from one that failed: nothing went wrong, and what had already been said still counts. refused is a turn the prompt injection screen refused: a rewind or a fork carries what it asked forward as withheld.
+     * The status of the turn. With cancelled, the caller interrupted the turn. The text that the agent said before the interruption still counts. With refused, the prompt injection screen refused the question.
      *
      * Values: running,completed,failed,cancelled,refused,unknown_default_open_api
      */

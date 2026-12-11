@@ -36,18 +36,18 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * 
  *
- * @param url Public HTTPS URL or base64 video data URI, such as data:video/mp4;base64,.... An MP4, MOV, 3GP, MKV or WebM file, at most 50 MB either way. The router fetches a URL itself, and refuses one that resolves to a private or loopback address.
- * @param maxFrames How many frames to sample, evenly spaced across the clip. Default 8.
+ * @param url The clip, as a public HTTP or HTTPS URL or a base64 data URI, for example data:video/mp4;base64,.... The clip must be an MP4, MOV, 3GP, MKV or WebM file of 50 MiB or smaller. The URL must resolve to a public address.
+ * @param maxFrames The maximum number of frames that the router takes from the clip, at equal intervals. Defaults to 8.
  */
 @Serializable
 
 internal data class VideoSource (
 
-    /* Public HTTPS URL or base64 video data URI, such as data:video/mp4;base64,.... An MP4, MOV, 3GP, MKV or WebM file, at most 50 MB either way. The router fetches a URL itself, and refuses one that resolves to a private or loopback address. */
+    /* The clip, as a public HTTP or HTTPS URL or a base64 data URI, for example data:video/mp4;base64,.... The clip must be an MP4, MOV, 3GP, MKV or WebM file of 50 MiB or smaller. The URL must resolve to a public address. */
     @SerialName(value = "url")
     val url: kotlin.String,
 
-    /* How many frames to sample, evenly spaced across the clip. Default 8. */
+    /* The maximum number of frames that the router takes from the clip, at equal intervals. Defaults to 8. */
     @SerialName(value = "max_frames")
     val maxFrames: kotlin.Int? = null
 

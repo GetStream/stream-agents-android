@@ -34,7 +34,7 @@ import kotlinx.serialization.encoding.Encoder
 
 
 /**
- * user is what a person said, assistant what the agent answered. These are the only turns a resumed conversation hands the model; instructions say anything a system message would.
+ * The author of the message. With user, a person wrote it. With assistant, the agent wrote it. To give a system message, set instructions.
  *
  * Values: HistoryRoleUser,HistoryRoleAssistant,unknown_default_open_api
  */

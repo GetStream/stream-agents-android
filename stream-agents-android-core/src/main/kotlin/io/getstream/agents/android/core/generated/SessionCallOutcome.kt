@@ -35,21 +35,21 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * How the call the router placed for a session ended.
+ * How the call that the router placed for a session ended.
  *
- * @param answeredAt When the person picked up: their phone joined the call.
- * @param durationSeconds How long they talked, from answered_at to when their phone left, rounded to the nearest second. Absent until it has.
+ * @param answeredAt The time when the person answered and their phone joined the call.
+ * @param durationSeconds The duration of the conversation from answered_at until the phone of the person leaves, in seconds. The router rounds it to the nearest second. It is absent until the phone leaves.
  * @param outcome 
  */
 @Serializable
 
 internal data class SessionCallOutcome (
 
-    /* When the person picked up: their phone joined the call. */
+    /* The time when the person answered and their phone joined the call. */
     @SerialName(value = "answered_at")
     val answeredAt: kotlin.String? = null,
 
-    /* How long they talked, from answered_at to when their phone left, rounded to the nearest second. Absent until it has. */
+    /* The duration of the conversation from answered_at until the phone of the person leaves, in seconds. The router rounds it to the nearest second. It is absent until the phone leaves. */
     @SerialName(value = "duration_seconds")
     val durationSeconds: kotlin.Long? = null,
 

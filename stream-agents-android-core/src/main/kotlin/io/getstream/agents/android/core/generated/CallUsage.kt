@@ -34,35 +34,35 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * What the call spent, summed over every request it made. Counted once the call is over, so it is absent while one is still running. Requests that failed are included: a model that read the prompt and then fell over is still billed for it.
+ * The usage of all requests of a call, failed requests included. It is absent while the call runs.
  *
- * @param cachedInputTokens The part of those prompts a provider served from its own cache.
- * @param costMicros Millionths of a dollar, priced from the providers' configured rates.
- * @param inputTokens Every prompt the models read, the cached part included.
- * @param outputTokens Everything the models generated, reasoning included.
- * @param requests How many calls to a model it took, transcription and speech included.
+ * @param cachedInputTokens The part of the input tokens that a provider served from its cache.
+ * @param costMicros The cost in millionths of a dollar, at the configured rates of the providers.
+ * @param inputTokens All prompt tokens that the models receive, cached tokens included.
+ * @param outputTokens All tokens that the models generated, reasoning included.
+ * @param requests The number of model requests, transcription and speech included.
  */
 @Serializable
 
 internal data class CallUsage (
 
-    /* The part of those prompts a provider served from its own cache. */
+    /* The part of the input tokens that a provider served from its cache. */
     @SerialName(value = "cached_input_tokens")
     val cachedInputTokens: kotlin.Long,
 
-    /* Millionths of a dollar, priced from the providers' configured rates. */
+    /* The cost in millionths of a dollar, at the configured rates of the providers. */
     @SerialName(value = "cost_micros")
     val costMicros: kotlin.Long,
 
-    /* Every prompt the models read, the cached part included. */
+    /* All prompt tokens that the models receive, cached tokens included. */
     @SerialName(value = "input_tokens")
     val inputTokens: kotlin.Long,
 
-    /* Everything the models generated, reasoning included. */
+    /* All tokens that the models generated, reasoning included. */
     @SerialName(value = "output_tokens")
     val outputTokens: kotlin.Long,
 
-    /* How many calls to a model it took, transcription and speech included. */
+    /* The number of model requests, transcription and speech included. */
     @SerialName(value = "requests")
     val requests: kotlin.Long
 

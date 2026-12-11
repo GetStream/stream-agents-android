@@ -36,38 +36,38 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * 
  *
- * @param at When it first runs, as the user's clock reads it, 2026-10-20T09:00:00; with an offset or Z it is that instant, read in the schedule's zone. Exactly one of at and in is given on a write.
- * @param description What the schedule says, in one sentence. Read-only: written by the router, and the same sentence the model reads back.
- * @param `in` How long from now instead, an ISO 8601 duration: PT20M, P1D. Days are calendar days: P1D is the same time tomorrow. Resolved on write; a response never carries it.
- * @param repeat Omit for once. Otherwise an RRULE subset without DTSTART or UNTIL: FREQ=DAILY, FREQ=WEEKLY;BYDAY=MO,WE,FR, FREQ=MONTHLY;BYMONTHDAY=1.
- * @param timezone An IANA zone, such as Europe/Amsterdam. On create, left out resolves to the user's stored zone, then the agent's default_timezone; on update, to the task's own zone.
- * @param until The last local date it repeats on, inclusive, 2026-12-31.
+ * @param at The local date and time of the first occurrence, in the timezone of the schedule, such as \"2026-10-20T09:00:00\". A value with an offset or Z is an exact time. A time of day alone, such as \"09:00\", is the next occurrence of that time of day. In a request, set exactly one of at and in.
+ * @param description The schedule in one sentence. The router writes it, and the model gets the same sentence. The router ignores it in a request.
+ * @param `in` The time from now to the first occurrence, as an ISO 8601 duration, such as \"PT20M\" or \"P1D\". A day is a calendar day: \"P1D\" is the same time tomorrow. It must be 366 days or shorter. A response does not include it.
+ * @param repeat The repeat rule, in a subset of RRULE, such as \"FREQ=WEEKLY;BYDAY=MO,WE,FR\". Without it, the task runs once. FREQ must be \"DAILY\", \"WEEKLY\", \"MONTHLY\" or \"YEARLY\". It must not contain DTSTART or UNTIL. With \"WEEKLY\", BYDAY can have days without an ordinal. With \"MONTHLY\", BYDAY can have one day with an ordinal (1 to 5, -1 or -2), or BYMONTHDAY can have days (1 to 31, -1 or -2). With \"YEARLY\", INTERVAL must be 1.
+ * @param timezone An IANA timezone, such as \"Europe/Amsterdam\". On create, the default is the stored timezone of the user, then the default_timezone of the agent config. On update, the default is the timezone of the task.
+ * @param until The last local date of the repeat, such as \"2026-12-31\". The task can run on this date. You can set it only with repeat.
  */
 @Serializable
 
 internal data class ScheduledTaskSchedule (
 
-    /* When it first runs, as the user's clock reads it, 2026-10-20T09:00:00; with an offset or Z it is that instant, read in the schedule's zone. Exactly one of at and in is given on a write. */
+    /* The local date and time of the first occurrence, in the timezone of the schedule, such as \"2026-10-20T09:00:00\". A value with an offset or Z is an exact time. A time of day alone, such as \"09:00\", is the next occurrence of that time of day. In a request, set exactly one of at and in. */
     @SerialName(value = "at")
     val at: kotlin.String? = null,
 
-    /* What the schedule says, in one sentence. Read-only: written by the router, and the same sentence the model reads back. */
+    /* The schedule in one sentence. The router writes it, and the model gets the same sentence. The router ignores it in a request. */
     @SerialName(value = "description")
     val description: kotlin.String? = null,
 
-    /* How long from now instead, an ISO 8601 duration: PT20M, P1D. Days are calendar days: P1D is the same time tomorrow. Resolved on write; a response never carries it. */
+    /* The time from now to the first occurrence, as an ISO 8601 duration, such as \"PT20M\" or \"P1D\". A day is a calendar day: \"P1D\" is the same time tomorrow. It must be 366 days or shorter. A response does not include it. */
     @SerialName(value = "in")
     val `in`: kotlin.String? = null,
 
-    /* Omit for once. Otherwise an RRULE subset without DTSTART or UNTIL: FREQ=DAILY, FREQ=WEEKLY;BYDAY=MO,WE,FR, FREQ=MONTHLY;BYMONTHDAY=1. */
+    /* The repeat rule, in a subset of RRULE, such as \"FREQ=WEEKLY;BYDAY=MO,WE,FR\". Without it, the task runs once. FREQ must be \"DAILY\", \"WEEKLY\", \"MONTHLY\" or \"YEARLY\". It must not contain DTSTART or UNTIL. With \"WEEKLY\", BYDAY can have days without an ordinal. With \"MONTHLY\", BYDAY can have one day with an ordinal (1 to 5, -1 or -2), or BYMONTHDAY can have days (1 to 31, -1 or -2). With \"YEARLY\", INTERVAL must be 1. */
     @SerialName(value = "repeat")
     val repeat: kotlin.String? = null,
 
-    /* An IANA zone, such as Europe/Amsterdam. On create, left out resolves to the user's stored zone, then the agent's default_timezone; on update, to the task's own zone. */
+    /* An IANA timezone, such as \"Europe/Amsterdam\". On create, the default is the stored timezone of the user, then the default_timezone of the agent config. On update, the default is the timezone of the task. */
     @SerialName(value = "timezone")
     val timezone: kotlin.String? = null,
 
-    /* The last local date it repeats on, inclusive, 2026-12-31. */
+    /* The last local date of the repeat, such as \"2026-12-31\". The task can run on this date. You can set it only with repeat. */
     @SerialName(value = "until")
     val until: kotlin.String? = null
 

@@ -39,7 +39,7 @@ import kotlinx.serialization.encoding.Encoder
  *
  * @param hasMore 
  * @param items 
- * @param nextCursor Pass as `cursor` for the next page. Absent on the last one.
+ * @param nextCursor The cursor of the next page. Set it as `cursor`. It is absent on the last page.
  */
 @Serializable
 
@@ -51,7 +51,7 @@ internal data class SessionPage (
     @SerialName(value = "items")
     val items: kotlin.collections.List<Session>,
 
-    /* Pass as `cursor` for the next page. Absent on the last one. */
+    /* The cursor of the next page. Set it as `cursor`. It is absent on the last page. */
     @SerialName(value = "next_cursor")
     val nextCursor: kotlin.String? = null
 

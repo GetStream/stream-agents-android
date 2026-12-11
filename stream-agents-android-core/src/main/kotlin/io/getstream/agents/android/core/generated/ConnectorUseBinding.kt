@@ -36,14 +36,14 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * 
  *
- * @param binding The name the agent config binds the connector under.
+ * @param binding The alias of the binding in the agent config.
  * @param configName The name of the agent config.
  */
 @Serializable
 
 internal data class ConnectorUseBinding (
 
-    /* The name the agent config binds the connector under. */
+    /* The alias of the binding in the agent config. */
     @SerialName(value = "binding")
     val binding: kotlin.String,
 

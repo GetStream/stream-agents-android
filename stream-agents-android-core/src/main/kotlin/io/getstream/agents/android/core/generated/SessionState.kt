@@ -34,7 +34,7 @@ import kotlinx.serialization.encoding.Encoder
 
 
 /**
- * Whether the agent is still in the call.
+ * Whether the session still runs.
  *
  * Values: live,ended,unknown_default_open_api
  */

@@ -37,8 +37,8 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * 
  *
- * @param query The question, in the caller's own words.
- * @param configId A stored router config to take the options from. Anything named here as well overrides that one field of it.
+ * @param query The search query.
+ * @param configId The ID or the name of a router config. The search uses the search options of the config. A field that you set in options replaces the same field of the config.
  * @param options 
  * @param tags 
  */
@@ -46,11 +46,11 @@ import kotlinx.serialization.encoding.Encoder
 
 internal data class SearchRequest (
 
-    /* The question, in the caller's own words. */
+    /* The search query. */
     @SerialName(value = "query")
     val query: kotlin.String,
 
-    /* A stored router config to take the options from. Anything named here as well overrides that one field of it. */
+    /* The ID or the name of a router config. The search uses the search options of the config. A field that you set in options replaces the same field of the config. */
     @SerialName(value = "config_id")
     val configId: kotlin.String? = null,
 

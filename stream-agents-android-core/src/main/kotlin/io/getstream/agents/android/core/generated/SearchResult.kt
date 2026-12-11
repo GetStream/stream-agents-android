@@ -37,8 +37,8 @@ import kotlinx.serialization.encoding.Encoder
  * 
  *
  * @param url 
- * @param score How relevant the provider judged it.
- * @param text The relevant extract, which is what a model reads.
+ * @param score The relevance score from the provider.
+ * @param text The relevant text from the source.
  * @param title 
  */
 @Serializable
@@ -48,11 +48,11 @@ internal data class SearchResult (
     @SerialName(value = "url")
     val url: kotlin.String,
 
-    /* How relevant the provider judged it. */
+    /* The relevance score from the provider. */
     @SerialName(value = "score")
     val score: kotlin.Float? = null,
 
-    /* The relevant extract, which is what a model reads. */
+    /* The relevant text from the source. */
     @SerialName(value = "text")
     val text: kotlin.String? = null,
 

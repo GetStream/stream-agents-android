@@ -35,7 +35,7 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * Matches a review score from 1 to 5: a number, which is short for $eq, or an object of $eq, $gt, $gte, $lt and $lte, every one of which has to hold.
+ * Matches a review score from 1 to 5: a number for $eq, or an object of $eq, $gt, $gte, $lt and $lte. All conditions of the object must match.
  *
  * @param dollarEq 
  * @param dollarGt 

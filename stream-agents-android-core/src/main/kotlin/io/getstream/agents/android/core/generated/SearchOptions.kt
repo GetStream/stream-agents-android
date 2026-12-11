@@ -35,70 +35,71 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * How this config finds out today's answers.
+ * The options of a web search.
  *
- * @param category The kind of source to prefer - news, papers, company, github - for the providers that classify their index.
- * @param contents What to return alongside each hit.
+ * @param category The category of the sources to prefer, for example news, papers, company or github. The router uses only a model that supports it.
+ * @param contents The content to return with each result. The router uses only a model that supports it.
  * @param depth 
- * @param excludeDomains 
- * @param includeDomains Only answer from these domains.
- * @param location Country or region to answer from, for queries whose answer depends on where.
- * @param maxAgeHours How stale a cached page may be. Zero forces a live crawl, which is slower and costs more.
- * @param outputSchema A JSON schema the answer must fit, for the providers that can be asked to structure what they found.
- * @param providers A priority list of where to try, in the order given, which wins over target and depth when it holds anything. Each entry is a provider name, a provider/model or a capability shortcut, expanded where it stands. A search that fails is asked of the next entry that will have it.
- * @param results How many hits to return.
- * @param target A provider/model or a capability shortcut.
+ * @param excludeDomains Domains to exclude from the results. The router uses only a model that supports domains.
+ * @param includeDomains Domains for the results. The results come only from these domains. The router uses only a model that supports domains.
+ * @param location The country of the search, as a two-letter country code. The router uses only a model that supports it.
+ * @param maxAgeHours Maximum age of a result since it was published, in hours. The value 0 sets no age limit. The router uses only a model that supports it.
+ * @param outputSchema A JSON schema for the answer. The router uses only a model that supports it.
+ * @param providers Models to try, in order. Each item is a provider name, a provider/model name or a shortcut. If the list is not empty, the router ignores target and depth. If a search fails, the router tries the next model.
+ * @param results Maximum number of results.
+ * @param target A provider/model name or a shortcut. If you do not set it, depth selects the shortcut.
  */
 @Serializable
 
 internal data class SearchOptions (
 
-    /* The kind of source to prefer - news, papers, company, github - for the providers that classify their index. */
+    /* The category of the sources to prefer, for example news, papers, company or github. The router uses only a model that supports it. */
     @SerialName(value = "category")
     val category: kotlin.String? = null,
 
-    /* What to return alongside each hit. */
+    /* The content to return with each result. The router uses only a model that supports it. */
     @SerialName(value = "contents")
     val contents: kotlin.collections.List<SearchOptions.Contents>? = null,
 
     @Contextual @SerialName(value = "depth")
     val depth: SearchDepth? = null,
 
+    /* Domains to exclude from the results. The router uses only a model that supports domains. */
     @SerialName(value = "exclude_domains")
     val excludeDomains: kotlin.collections.List<kotlin.String>? = null,
 
-    /* Only answer from these domains. */
+    /* Domains for the results. The results come only from these domains. The router uses only a model that supports domains. */
     @SerialName(value = "include_domains")
     val includeDomains: kotlin.collections.List<kotlin.String>? = null,
 
-    /* Country or region to answer from, for queries whose answer depends on where. */
+    /* The country of the search, as a two-letter country code. The router uses only a model that supports it. */
     @SerialName(value = "location")
     val location: kotlin.String? = null,
 
-    /* How stale a cached page may be. Zero forces a live crawl, which is slower and costs more. */
+    /* Maximum age of a result since it was published, in hours. The value 0 sets no age limit. The router uses only a model that supports it. */
     @SerialName(value = "max_age_hours")
     val maxAgeHours: kotlin.Int? = null,
 
-    /* A JSON schema the answer must fit, for the providers that can be asked to structure what they found. */
+    /* A JSON schema for the answer. The router uses only a model that supports it. */
     @Contextual @SerialName(value = "output_schema")
     val outputSchema: kotlin.collections.Map<kotlin.String, kotlinx.serialization.json.JsonElement>? = null,
 
-    /* A priority list of where to try, in the order given, which wins over target and depth when it holds anything. Each entry is a provider name, a provider/model or a capability shortcut, expanded where it stands. A search that fails is asked of the next entry that will have it. */
+    /* Models to try, in order. Each item is a provider name, a provider/model name or a shortcut. If the list is not empty, the router ignores target and depth. If a search fails, the router tries the next model. */
     @SerialName(value = "providers")
     val providers: kotlin.collections.List<kotlin.String>? = null,
 
-    /* How many hits to return. */
+    /* Maximum number of results. */
     @SerialName(value = "results")
     val results: kotlin.Int? = null,
 
-    /* A provider/model or a capability shortcut. */
+    /* A provider/model name or a shortcut. If you do not set it, depth selects the shortcut. */
     @SerialName(value = "target")
     val target: kotlin.String? = null
 
 ) {
 
     /**
-     * What to return alongside each hit.
+     * The content to return with each result. The router uses only a model that supports it.
      *
      * Values: text,highlights,summary,unknown_default_open_api
      */

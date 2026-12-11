@@ -41,17 +41,17 @@ import kotlinx.serialization.encoding.Encoder
  * @param configId 
  * @param consecutiveFailures 
  * @param createdAt 
- * @param createdBy agent when the model made it in a conversation, api when a backend did.
- * @param deliverTo Where an occurrence is delivered, in order, the first that lands.
+ * @param createdBy The creator of the task. With agent, the model made it in a conversation. With api, a server-side caller made it.
+ * @param deliverTo The channels for each occurrence, in order. The router uses the first channel that delivers.
  * @param id 
  * @param instructions 
- * @param lastRunAt When a run last finished, in UTC. Null when none has.
- * @param nextRunAt The next occurrence, RFC 3339 with the offset of the task's own zone. Null when there is none.
+ * @param lastRunAt When the last run ended, in UTC. It is null if no run ended.
+ * @param nextRunAt The next occurrence, in RFC 3339 with the offset of the timezone of the task. It is null if the task has no next occurrence.
  * @param schedule 
- * @param sessionId The conversation the task follows up in. Empty until its first occurrence opens one.
- * @param state active, paused, completed (a one-shot that ran, or a recurrence past its end), or failed (a one-shot whose occurrence failed, or a recurrence auto-paused after five failed occurrences in a row, a run that failed with already_called not counting; resume clears it).
+ * @param sessionId The ID of the session that the task follows up in. It is empty until the first occurrence opens a session.
+ * @param state The state of the task. With active, the task runs at each occurrence. With paused, no occurrence runs. With completed, the task has no occurrence left. With failed, the final occurrence of the task failed, or 5 occurrences in a row failed. A run with the error already_called does not count as a failure. A resume makes a failed task active.
  * @param title 
- * @param upcoming Up to the next five occurrences, RFC 3339 with the task zone's offset.
+ * @param upcoming The next 5 occurrences or fewer, in RFC 3339 with the offset of the timezone of the task.
  * @param updatedAt 
  * @param userId 
  * @param custom 
@@ -70,11 +70,11 @@ internal data class ScheduledTask (
     @SerialName(value = "created_at")
     val createdAt: kotlin.String,
 
-    /* agent when the model made it in a conversation, api when a backend did. */
+    /* The creator of the task. With agent, the model made it in a conversation. With api, a server-side caller made it. */
     @SerialName(value = "created_by")
     val createdBy: ScheduledTask.CreatedBy,
 
-    /* Where an occurrence is delivered, in order, the first that lands. */
+    /* The channels for each occurrence, in order. The router uses the first channel that delivers. */
     @SerialName(value = "deliver_to")
     val deliverTo: kotlin.collections.List<kotlin.String>,
 
@@ -84,29 +84,29 @@ internal data class ScheduledTask (
     @SerialName(value = "instructions")
     val instructions: kotlin.String,
 
-    /* When a run last finished, in UTC. Null when none has. */
+    /* When the last run ended, in UTC. It is null if no run ended. */
     @SerialName(value = "last_run_at")
     val lastRunAt: kotlin.String?,
 
-    /* The next occurrence, RFC 3339 with the offset of the task's own zone. Null when there is none. */
+    /* The next occurrence, in RFC 3339 with the offset of the timezone of the task. It is null if the task has no next occurrence. */
     @SerialName(value = "next_run_at")
     val nextRunAt: kotlin.String?,
 
     @SerialName(value = "schedule")
     val schedule: ScheduledTaskSchedule,
 
-    /* The conversation the task follows up in. Empty until its first occurrence opens one. */
+    /* The ID of the session that the task follows up in. It is empty until the first occurrence opens a session. */
     @SerialName(value = "session_id")
     val sessionId: kotlin.String,
 
-    /* active, paused, completed (a one-shot that ran, or a recurrence past its end), or failed (a one-shot whose occurrence failed, or a recurrence auto-paused after five failed occurrences in a row, a run that failed with already_called not counting; resume clears it). */
+    /* The state of the task. With active, the task runs at each occurrence. With paused, no occurrence runs. With completed, the task has no occurrence left. With failed, the final occurrence of the task failed, or 5 occurrences in a row failed. A run with the error already_called does not count as a failure. A resume makes a failed task active. */
     @SerialName(value = "state")
     val state: ScheduledTask.State,
 
     @SerialName(value = "title")
     val title: kotlin.String,
 
-    /* Up to the next five occurrences, RFC 3339 with the task zone's offset. */
+    /* The next 5 occurrences or fewer, in RFC 3339 with the offset of the timezone of the task. */
     @SerialName(value = "upcoming")
     val upcoming: kotlin.collections.List<kotlin.String>,
 
@@ -125,7 +125,7 @@ internal data class ScheduledTask (
 ) {
 
     /**
-     * agent when the model made it in a conversation, api when a backend did.
+     * The creator of the task. With agent, the model made it in a conversation. With api, a server-side caller made it.
      *
      * Values: ScheduledTaskCreatedByAgent,ScheduledTaskCreatedByApi,unknown_default_open_api
      */
@@ -150,7 +150,7 @@ internal data class ScheduledTask (
         }
     }
     /**
-     * active, paused, completed (a one-shot that ran, or a recurrence past its end), or failed (a one-shot whose occurrence failed, or a recurrence auto-paused after five failed occurrences in a row, a run that failed with already_called not counting; resume clears it).
+     * The state of the task. With active, the task runs at each occurrence. With paused, no occurrence runs. With completed, the task has no occurrence left. With failed, the final occurrence of the task failed, or 5 occurrences in a row failed. A run with the error already_called does not count as a failure. A resume makes a failed task active.
      *
      * Values: active,paused,completed,failed,unknown_default_open_api
      */

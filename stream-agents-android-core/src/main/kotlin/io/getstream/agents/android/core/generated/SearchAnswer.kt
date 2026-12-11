@@ -39,8 +39,8 @@ import kotlinx.serialization.encoding.Encoder
  *
  * @param model 
  * @param provider 
- * @param results The sources behind it, most relevant first.
- * @param answer The provider's own summary, where it offers one. It is what a voice agent wants: a sentence to say rather than a page to read.
+ * @param results The sources, the most relevant first.
+ * @param answer A short answer from the provider. Only some providers give it.
  */
 @Serializable
 
@@ -52,11 +52,11 @@ internal data class SearchAnswer (
     @SerialName(value = "provider")
     val provider: kotlin.String,
 
-    /* The sources behind it, most relevant first. */
+    /* The sources, the most relevant first. */
     @SerialName(value = "results")
     val results: kotlin.collections.List<SearchResult>,
 
-    /* The provider's own summary, where it offers one. It is what a voice agent wants: a sentence to say rather than a page to read. */
+    /* A short answer from the provider. Only some providers give it. */
     @SerialName(value = "answer")
     val answer: kotlin.String? = null
 

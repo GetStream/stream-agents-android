@@ -34,59 +34,59 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * What to change about the models for one session, over whatever its agent config decided. It is one object rather than a dozen fields at the top level because it is one idea: everything here overrides the config, and a caller reading a session back wants to see what they changed in one place rather than diffed against a config they would have to fetch. Only the safe knobs are here. Instructions and tools are not, because a caller able to rewrite those could make a session impersonate a different agent. A backend sets one session's instructions with the instructions of CreateSessionRequest instead, which a device may not send.
+ * Model settings of one session. They replace the settings of the agent config.
  *
- * @param llm A provider/model or a capability shortcut, in place of the config's.
- * @param maxOutputTokens Caps the reply, reasoning included. Omitted leaves the provider's default.
+ * @param llm The LLM, as provider/model or a capability shortcut. It replaces the llm of the agent config.
+ * @param maxOutputTokens The maximum number of tokens in a reply, reasoning included. By default, the provider sets the limit.
  * @param search 
- * @param sts A speech-to-speech target. Naming one here makes the session native even if the config did not, which means no transcriber, model or voice is opened.
+ * @param sts The speech-to-speech model. If you set it, the session is native and uses no stt, llm or tts, even if the agent config sets them.
  * @param stt 
- * @param temperature How random the answer is. Omitted leaves the provider's own default, which is not the same as zero: zero is a real request for a deterministic model.
- * @param thinking How hard to reason before answering. It becomes the reasoning effort on the request, which is the vocabulary the providers that support one already speak, and means nothing to a model that does not reason.
+ * @param temperature The randomness of the answer. Lower values give more predictable answers. By default, the provider sets the temperature.
+ * @param thinking The reasoning effort of the model before it answers. A model that does not reason ignores it.
  * @param tts 
- * @param verbosity How much detail to give. Dropped for models that do not take it.
+ * @param verbosity The amount of detail in the answer. A model with no verbosity setting ignores it.
  */
 @Serializable
 
 internal data class ModelOverwrites (
 
-    /* A provider/model or a capability shortcut, in place of the config's. */
+    /* The LLM, as provider/model or a capability shortcut. It replaces the llm of the agent config. */
     @SerialName(value = "llm")
     val llm: kotlin.String? = null,
 
-    /* Caps the reply, reasoning included. Omitted leaves the provider's default. */
+    /* The maximum number of tokens in a reply, reasoning included. By default, the provider sets the limit. */
     @SerialName(value = "max_output_tokens")
     val maxOutputTokens: kotlin.Int? = null,
 
     @SerialName(value = "search")
     val search: kotlin.String? = null,
 
-    /* A speech-to-speech target. Naming one here makes the session native even if the config did not, which means no transcriber, model or voice is opened. */
+    /* The speech-to-speech model. If you set it, the session is native and uses no stt, llm or tts, even if the agent config sets them. */
     @SerialName(value = "sts")
     val sts: kotlin.String? = null,
 
     @SerialName(value = "stt")
     val stt: kotlin.String? = null,
 
-    /* How random the answer is. Omitted leaves the provider's own default, which is not the same as zero: zero is a real request for a deterministic model. */
+    /* The randomness of the answer. Lower values give more predictable answers. By default, the provider sets the temperature. */
     @SerialName(value = "temperature")
     val temperature: kotlin.Double? = null,
 
-    /* How hard to reason before answering. It becomes the reasoning effort on the request, which is the vocabulary the providers that support one already speak, and means nothing to a model that does not reason. */
+    /* The reasoning effort of the model before it answers. A model that does not reason ignores it. */
     @SerialName(value = "thinking")
     val thinking: ModelOverwrites.Thinking? = null,
 
     @SerialName(value = "tts")
     val tts: kotlin.String? = null,
 
-    /* How much detail to give. Dropped for models that do not take it. */
+    /* The amount of detail in the answer. A model with no verbosity setting ignores it. */
     @SerialName(value = "verbosity")
     val verbosity: ModelOverwrites.Verbosity? = null
 
 ) {
 
     /**
-     * How hard to reason before answering. It becomes the reasoning effort on the request, which is the vocabulary the providers that support one already speak, and means nothing to a model that does not reason.
+     * The reasoning effort of the model before it answers. A model that does not reason ignores it.
      *
      * Values: none,minimal,low,medium,high,unknown_default_open_api
      */
@@ -114,7 +114,7 @@ internal data class ModelOverwrites (
         }
     }
     /**
-     * How much detail to give. Dropped for models that do not take it.
+     * The amount of detail in the answer. A model with no verbosity setting ignores it.
      *
      * Values: low,medium,high,unknown_default_open_api
      */

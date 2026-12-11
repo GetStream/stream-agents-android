@@ -35,10 +35,10 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * What the agent does when an answering machine picks up.
+ * The action of the agent when an answering machine answers.
  *
  * @param action 
- * @param message Said word for word once the machine's greeting has ended, or once the call counts as a machine, then the agent hangs up. Required for leave_message, and not only spaces. Ignored for hang_up.
+ * @param message The words that the agent says after the greeting of the machine, or when the call counts as a machine. Then the agent ends the call. If action is leave_message, the message must not be empty or only spaces. The router ignores it if action is hang_up.
  */
 @Serializable
 
@@ -47,7 +47,7 @@ internal data class SessionVoicemail (
     @Contextual @SerialName(value = "action")
     val action: VoicemailAction,
 
-    /* Said word for word once the machine's greeting has ended, or once the call counts as a machine, then the agent hangs up. Required for leave_message, and not only spaces. Ignored for hang_up. */
+    /* The words that the agent says after the greeting of the machine, or when the call counts as a machine. Then the agent ends the call. If action is leave_message, the message must not be empty or only spaces. The router ignores it if action is hang_up. */
     @SerialName(value = "message")
     val message: kotlin.String? = null
 

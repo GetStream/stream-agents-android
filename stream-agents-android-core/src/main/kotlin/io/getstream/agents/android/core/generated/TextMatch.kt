@@ -34,15 +34,15 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * A full-text match, Stream's $q.
+ * A full-text match, as with $q in Stream.
  *
- * @param dollarQ Quoted phrases and bare words both work, and punctuation is taken rather than refused.
+ * @param dollarQ The words to find. You can use quoted phrases, words and punctuation.
  */
 @Serializable
 
 internal data class TextMatch (
 
-    /* Quoted phrases and bare words both work, and punctuation is taken rather than refused. */
+    /* The words to find. You can use quoted phrases, words and punctuation. */
     @SerialName(value = "\$q")
     val dollarQ: kotlin.String
 

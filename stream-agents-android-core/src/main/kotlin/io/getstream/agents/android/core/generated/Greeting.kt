@@ -35,16 +35,16 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * What the agent says as it joins, before anyone speaks.
+ * The first words of the agent when it joins, before a person speaks.
  *
- * @param text What the agent says on joining. Empty means the agent waits to be spoken to.
+ * @param text The first words of the agent when it joins. If it is empty, the agent waits for a person to speak.
  * @param mode 
  */
 @Serializable
 
 internal data class Greeting (
 
-    /* What the agent says on joining. Empty means the agent waits to be spoken to. */
+    /* The first words of the agent when it joins. If it is empty, the agent waits for a person to speak. */
     @SerialName(value = "text")
     val text: kotlin.String,
 

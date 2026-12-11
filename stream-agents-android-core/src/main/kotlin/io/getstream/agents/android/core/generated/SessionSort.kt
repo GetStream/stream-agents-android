@@ -38,7 +38,7 @@ import kotlinx.serialization.encoding.Encoder
  * 
  *
  * @param `field` 
- * @param direction -1 is descending and 1 ascending. pinned and relevance only sort descending.
+ * @param direction The direction of the sort: -1 for descending and 1 for ascending. For pinned and relevance, it must be -1.
  */
 @Serializable
 
@@ -47,14 +47,14 @@ internal data class SessionSort (
     @Contextual @SerialName(value = "field")
     val `field`: SessionSortField,
 
-    /* -1 is descending and 1 ascending. pinned and relevance only sort descending. */
+    /* The direction of the sort: -1 for descending and 1 for ascending. For pinned and relevance, it must be -1. */
     @SerialName(value = "direction")
     val direction: SessionSort.Direction? = null
 
 ) {
 
     /**
-     * -1 is descending and 1 ascending. pinned and relevance only sort descending.
+     * The direction of the sort: -1 for descending and 1 for ascending. For pinned and relevance, it must be -1.
      *
      * Values: Minus1,_1,unknown_default_open_api
      */

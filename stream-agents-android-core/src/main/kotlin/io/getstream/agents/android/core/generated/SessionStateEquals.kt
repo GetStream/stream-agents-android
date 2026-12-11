@@ -36,7 +36,7 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * Matches live or ended: \"live\" is short for {\"$eq\": \"live\"}.
+ * Matches \"live\" or \"ended\". \"live\" is short for {\"$eq\": \"live\"}.
  *
  * @param dollarEq 
  */

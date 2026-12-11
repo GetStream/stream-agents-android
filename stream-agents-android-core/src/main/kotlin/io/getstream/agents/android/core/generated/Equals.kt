@@ -35,7 +35,7 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * Matches one value exactly: \"value\" is short for {\"$eq\": \"value\"}.
+ * Matches one value exactly. \"value\" is short for {\"$eq\": \"value\"}.
  *
  * @param dollarEq 
  */

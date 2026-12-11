@@ -36,13 +36,13 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * 
  *
- * @param url Public HTTP(S) URL or base64 audio data URI, such as data:audio/mp4;base64,.... At most 8 MiB, whether fetched or sent as a data URI. The router fetches a URL itself, and refuses one that resolves to a private or loopback address.
+ * @param url The voice note, as a public HTTP or HTTPS URL or a base64 data URI, for example data:audio/mp4;base64,.... The audio must be 8 MiB or less. The URL must resolve to a public address.
  */
 @Serializable
 
 internal data class AudioSource (
 
-    /* Public HTTP(S) URL or base64 audio data URI, such as data:audio/mp4;base64,.... At most 8 MiB, whether fetched or sent as a data URI. The router fetches a URL itself, and refuses one that resolves to a private or loopback address. */
+    /* The voice note, as a public HTTP or HTTPS URL or a base64 data URI, for example data:audio/mp4;base64,.... The audio must be 8 MiB or less. The URL must resolve to a public address. */
     @SerialName(value = "url")
     val url: kotlin.String
 

@@ -35,15 +35,15 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * Tools to give a running session's caller.
+ * Tools to add to the caller of a running session.
  *
- * @param tools The tools, each declared as it is when a session is created, and each named as no tool the caller already has.
+ * @param tools The tools, in the same format as in createSession. The caller must not already have a tool with the same name.
  */
 @Serializable
 
 internal data class AddSessionToolsRequest (
 
-    /* The tools, each declared as it is when a session is created, and each named as no tool the caller already has. */
+    /* The tools, in the same format as in createSession. The caller must not already have a tool with the same name. */
     @SerialName(value = "tools")
     val tools: kotlin.collections.List<SessionTool>?
 

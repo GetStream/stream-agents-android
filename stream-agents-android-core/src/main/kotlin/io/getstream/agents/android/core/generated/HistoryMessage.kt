@@ -39,8 +39,8 @@ import kotlinx.serialization.encoding.Encoder
  *
  * @param role 
  * @param text 
- * @param createdAt When it was said. The model is shown it beside a person's message, so it can tell an hour ago from just now.
- * @param name Who said it, when several people share the thread. The model is shown it as a label, never as who is asking now.
+ * @param createdAt The time of the message. The model gets it next to the message of a person.
+ * @param name The name of the author, if several people share the thread. The model gets it as a label.
  */
 @Serializable
 
@@ -52,11 +52,11 @@ internal data class HistoryMessage (
     @SerialName(value = "text")
     val text: kotlin.String,
 
-    /* When it was said. The model is shown it beside a person's message, so it can tell an hour ago from just now. */
+    /* The time of the message. The model gets it next to the message of a person. */
     @SerialName(value = "created_at")
     val createdAt: kotlin.String? = null,
 
-    /* Who said it, when several people share the thread. The model is shown it as a label, never as who is asking now. */
+    /* The name of the author, if several people share the thread. The model gets it as a label. */
     @SerialName(value = "name")
     val name: kotlin.String? = null
 
