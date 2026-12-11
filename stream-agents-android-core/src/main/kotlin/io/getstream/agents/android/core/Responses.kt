@@ -26,8 +26,12 @@ import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.UnknownHostException
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.JsonArray
@@ -64,17 +68,25 @@ internal constructor(
      * answering it on its way down.
      */
     private val asking: (String, () -> CreateResponseRequest) -> Unit = { _, _ -> },
+    /**
+     * Subscribes a live [ResponseStream] before the request leaves so early socket frames are
+     * buffered for [AgentResponse.events] and [AgentResponse.await]. Returns null when there is no
+     * live socket.
+     */
+    private val watching: () -> ResponseStream? = { null },
 ) {
     /**
      * Asks the agent something and names the turn it answers as.
      *
      * It returns as soon as the agent has started answering rather than when it has finished, so
-     * the result is a handle on an answer in progress: [items] with its id reads what has been
-     * written down so far. Its id is empty where the router names no turn, as for an incognito
-     * session, and then the answer is followed on [AgentSession.events] instead. The question
-     * carries a request id of its own, so the request sent again after a refused token starts no
-     * second turn; calling this again asks again. In a conversation kept in Stream Chat, [images]
-     * are data URIs, which the router shows on the person's message.
+     * the result is a handle on an answer in progress: collect [AgentResponse.events] to stream
+     * frames as they arrive, call [AgentResponse.await] to wait for the final answer text, or call
+     * [items] with its id to read what has been written down so far. Its id is empty where the
+     * router names no turn, as for an incognito session, and then the answer is followed on
+     * [AgentResponse.events] or [AgentSession.events] instead. The question carries a request id of
+     * its own, so the request sent again after a refused token starts no second turn; calling this
+     * again asks again. In a conversation kept in Stream Chat, [images] are data URIs, which the
+     * router shows on the person's message.
      *
      * From [AgentSession.responses] the question shows in [AgentSession.socketState] at once. If
      * this throws because the router refused it (a 4xx), or before it left the device (the app's
@@ -114,6 +126,7 @@ internal constructor(
         val request = question()
         val shown = asked(text)
         asking(request.requestId!!, question)
+        val live = watching()
         // Whether the question may have reached the router: until it goes out, any failure,
         // the app's token provider throwing or the caller going away included, started nothing.
         var left = false
@@ -121,10 +134,11 @@ internal constructor(
             try {
                 send(request) { left = it }
             } catch (e: Throwable) {
+                live?.cancel()
                 if (shown != null && (!left || startedNothing(e))) takeBack(shown)
                 throw e
             }
-        return AgentResponse.of(created)
+        return AgentResponse.of(created).attach(this, live)
     }
 
     /**
@@ -165,10 +179,62 @@ internal constructor(
                 queryOf("limit" to limit, "cursor" to cursor),
             )
         return Page(
-            page.items(page.schema.items).map(AgentResponse::of),
+            page.items(page.schema.items).map { AgentResponse.of(it).attach(this) },
             page.schema.hasMore,
             page.schema.nextCursor?.ifEmpty { null },
         )
+    }
+
+    /**
+     * Waits for a recorded response to settle when there is no live socket (for example on a `watch
+     * = false` session or a response returned by [list]) and returns its final answer text.
+     */
+    internal suspend fun awaitRecorded(response: AgentResponse): String {
+        if (response.id.isEmpty()) throw AgentsException.Configuration(UNNAMED_TURN)
+        var current = response
+        var waitMs = 200L
+        while (current.status == AgentResponse.Status.Running) {
+            delay(waitMs)
+            waitMs = (waitMs * 2).coerceAtMost(1_000L)
+            current =
+                findResponse(response.id)
+                    ?: throw AgentsException.SocketClosed(
+                        1000,
+                        "response ${response.id} is no longer on the session",
+                    )
+        }
+        if (
+            current.status == AgentResponse.Status.Failed ||
+                current.status == AgentResponse.Status.Refused
+        ) {
+            throw AgentsException.Reported(
+                code =
+                    if (current.status == AgentResponse.Status.Refused) "prompt_injection" else "",
+                context = "",
+                message = current.error.ifEmpty { "the response ${current.status.wire}" },
+            )
+        }
+        var answer = ""
+        unwind(current.id).collect { item ->
+            if (item.kind == ResponseItem.Kind.Answer && item.text.isNotEmpty()) {
+                answer = item.text
+            }
+        }
+        return answer
+    }
+
+    private suspend fun findResponse(id: String): AgentResponse? {
+        var cursor: String? = null
+        while (true) {
+            val page = list(ITEM_PAGE, cursor)
+            page.items
+                .firstOrNull { it.id == id }
+                ?.let {
+                    return it
+                }
+            cursor = page.nextCursor
+            if (!page.hasMore || cursor == null) return null
+        }
     }
 
     /**
@@ -302,3 +368,243 @@ internal fun Any?.toJsonElement(): JsonElement =
         is Array<*> -> JsonArray(map { it.toJsonElement() })
         else -> JsonPrimitive(toString())
     }
+
+/**
+ * Live event buffer and completion handle for a single [Responses.create] call on a watched
+ * [AgentSession].
+ *
+ * Registered before the HTTP request leaves so early WebSocket frames are buffered rather than
+ * missed. Unregisters itself as soon as the turn finishes, is interrupted, fails, or the session
+ * stops. Channel overflow closes the event flow with [AgentsException.FellBehind] without
+ * interrupting [await], so callers who only call [await] (or ignore the return value) never fail on
+ * long replies or leak memory.
+ */
+internal class ResponseStream(private val detach: (ResponseStream) -> Unit) {
+    private val lock = Any()
+    private val channel = Channel<AgentEvent>(EVENT_BUFFER)
+    private val result = CompletableDeferred<String>()
+    private val consumed = AtomicBoolean(false)
+
+    private var done = false
+    private val turnDeltas = StringBuilder()
+    private var lastAnswer = ""
+    private var pendingWork = false
+    private var pendingTurnId = ""
+    private val activeCalls = mutableSetOf<String>()
+    private var stoppedCall = false
+
+    fun events(): Flow<AgentEvent> = flow {
+        if (!consumed.compareAndSet(false, true)) {
+            throw AgentsException.Configuration("response events can only be collected once")
+        }
+        try {
+            for (event in channel) emit(event)
+        } finally {
+            channel.cancel()
+        }
+    }
+
+    suspend fun await(): String = result.await()
+
+    /** Drops this stream before it was handed to a caller (e.g. when the HTTP request failed). */
+    fun cancel() {
+        val finish =
+            synchronized(lock) {
+                if (done) return
+                done = true
+                true
+            }
+        if (finish) {
+            detach(this)
+            channel.close()
+            result.cancel()
+        }
+    }
+
+    /** Ends this stream when the session stops, closes, or detaches. */
+    fun stop(error: AgentsException?) {
+        val finish =
+            synchronized(lock) {
+                if (done) return
+                done = true
+                true
+            }
+        if (finish) {
+            detach(this)
+            if (error != null) {
+                channel.close(error)
+                result.completeExceptionally(error)
+            } else {
+                channel.close()
+                result.completeExceptionally(
+                    AgentsException.SocketClosed(
+                        1000,
+                        "the session ended before the response finished",
+                    )
+                )
+            }
+        }
+    }
+
+    /**
+     * Feeds one session event into this response. Returns true if this event finished the response
+     * (so the session may advance to the next queued response, if any).
+     */
+    fun onEvent(event: AgentEvent): Boolean {
+        if (event.kind in nonResponseEvents) return false
+        val purpose = event.string("purpose")
+        if (purpose == "greeting") return false
+
+        var finished = false
+        var finalAnswer: String? = null
+        var failure: AgentsException? = null
+        var endedWithoutAnswer = false
+        var emit = true
+
+        synchronized(lock) {
+            if (done) return true
+            when (event.kind) {
+                AgentEvent.Kind.Responding -> {
+                    turnDeltas.clear()
+                    pendingWork = false
+                    pendingTurnId = ""
+                    activeCalls.clear()
+                    stoppedCall = false
+                }
+
+                AgentEvent.Kind.ResponseDelta -> {
+                    if (event["replace"].isTrue) turnDeltas.clear()
+                    turnDeltas.append(event.text)
+                }
+
+                AgentEvent.Kind.ToolCallStarted,
+                AgentEvent.Kind.ToolCallProgress -> {
+                    event.toolCallState?.let { call ->
+                        if (
+                            call.turnId.isEmpty() ||
+                                pendingTurnId.isEmpty() ||
+                                call.turnId == pendingTurnId
+                        ) {
+                            activeCalls += call.id
+                        }
+                    }
+                }
+
+                AgentEvent.Kind.ToolCallFinished -> {
+                    event.toolCallState?.let { call ->
+                        activeCalls -= call.id
+                        if (
+                            call.status == AgentEvent.ToolCallState.Status.Cancelled &&
+                                call.rejectedAt == null
+                        ) {
+                            stoppedCall = true
+                            if (pendingWork && activeCalls.isEmpty()) {
+                                done = true
+                                finished = true
+                                finalAnswer = lastAnswer
+                            }
+                        }
+                    }
+                }
+
+                AgentEvent.Kind.Responded -> {
+                    // Lines with a purpose (such as tool status updates or hold lines) are said
+                    // unasked and do not settle the response.
+                    if (purpose.isEmpty()) {
+                        val text = event.text.ifEmpty { turnDeltas.toString() }
+                        if (text.isNotEmpty()) lastAnswer = text
+                        val hasPending = event["pending_work"].isTrue
+                        if (!hasPending || (stoppedCall && activeCalls.isEmpty())) {
+                            done = true
+                            finished = true
+                            finalAnswer = lastAnswer
+                        } else {
+                            pendingWork = true
+                            pendingTurnId = event.turnId
+                        }
+                    }
+                }
+
+                AgentEvent.Kind.Interrupted -> {
+                    done = true
+                    finished = true
+                    finalAnswer = turnDeltas.toString().ifEmpty { lastAnswer }
+                }
+
+                AgentEvent.Kind.Error -> {
+                    val err = event.error
+                    if (
+                        err != null &&
+                            (err.context in replyFailures || err.code in unscreenedErrors)
+                    ) {
+                        done = true
+                        finished = true
+                        failure = AgentsException.Reported(err.code, err.context.wire, err.message)
+                    }
+                }
+
+                AgentEvent.Kind.Left -> {
+                    emit = false
+                    done = true
+                    finished = true
+                    endedWithoutAnswer = true
+                }
+
+                else -> Unit
+            }
+        }
+
+        if (emit) {
+            val sent = channel.trySend(event)
+            if (!sent.isSuccess && !sent.isClosed) {
+                channel.close(AgentsException.FellBehind(EVENT_BUFFER))
+            }
+        }
+
+        if (finished) {
+            detach(this)
+            when {
+                failure != null -> {
+                    channel.close(failure)
+                    result.completeExceptionally(failure!!)
+                }
+                endedWithoutAnswer -> {
+                    channel.close()
+                    result.completeExceptionally(
+                        AgentsException.SocketClosed(
+                            1000,
+                            "the session ended before the response finished",
+                        )
+                    )
+                }
+                else -> {
+                    channel.close()
+                    result.complete(finalAnswer.orEmpty())
+                }
+            }
+        }
+        return finished
+    }
+
+    private companion object {
+        val nonResponseEvents =
+            setOf(
+                AgentEvent.Kind.Joined,
+                AgentEvent.Kind.ParticipantJoined,
+                AgentEvent.Kind.ParticipantLeft,
+                AgentEvent.Kind.SpeechStarted,
+                AgentEvent.Kind.SpeechStopped,
+                AgentEvent.Kind.Hearing,
+                AgentEvent.Kind.Heard,
+                AgentEvent.Kind.Decision,
+                AgentEvent.Kind.Resumed,
+                AgentEvent.Kind.Healthcheck,
+                AgentEvent.Kind.ConversationCompacted,
+                AgentEvent.Kind.ConversationUpdated,
+                AgentEvent.Kind.ModelsChanged,
+            )
+
+        val replyFailures = setOf(AgentEvent.ErrorContext.Llm, AgentEvent.ErrorContext.Unnamed)
+        val unscreenedErrors = setOf("prompt_injection", "prompt_injection_unchecked")
+    }
+}

@@ -69,7 +69,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
 /** How many events a slow [AgentSession.events] collector may fall behind before the oldest go. */
-private const val EVENT_BUFFER = 256
+internal const val EVENT_BUFFER = 256
 
 /** The wait before the second attempt to open a dropped socket again; the first is at once. */
 private val FIRST_RETRY = 1.seconds
@@ -252,6 +252,13 @@ internal constructor(
     private val readers = ConcurrentHashMap.newKeySet<Channel<AgentEvent>>()
 
     /**
+     * Active [ResponseStream]s for calls to [responses].create, oldest first. Held with [readers],
+     * alongside [reading], so closing the session stops every pending response stream atomically
+     * with [readers].
+     */
+    private val responseStreams = ArrayDeque<ResponseStream>()
+
+    /**
      * Whether the conversation is still followed here, so [events] has more to come. Held with
      * [readers].
      */
@@ -357,6 +364,7 @@ internal constructor(
             asking = { requestId, again ->
                 awaiting = Awaiting(requestId, Clock.System.now(), again)
             },
+            watching = ::startResponseStream,
         )
 
     /**
@@ -1274,6 +1282,25 @@ internal constructor(
             readers -= reader
             reader.close(AgentsException.FellBehind(EVENT_BUFFER))
         }
+        if (event.kind == AgentEvent.Kind.Left) {
+            val pending =
+                synchronized(readers) { responseStreams.toList().also { responseStreams.clear() } }
+            pending.forEach { it.stop(null) }
+        } else {
+            synchronized(readers) { responseStreams.firstOrNull() }?.onEvent(event)
+        }
+    }
+
+    private fun startResponseStream(): ResponseStream? {
+        if (socket == null) return null
+        return synchronized(readers) {
+            if (!reading) null
+            else ResponseStream(::detachResponseStream).also { responseStreams.addLast(it) }
+        }
+    }
+
+    private fun detachResponseStream(stream: ResponseStream) {
+        synchronized(readers) { responseStreams.remove(stream) }
     }
 
     private fun stopped(error: AgentsException?) {
@@ -1295,20 +1322,23 @@ internal constructor(
         synchronized(lifecycle) { kept.clear() }
         state.update { it.copy(state = SessionSocketState.State.Ended) }
         running.values.forEach { it.cancel() }
-        finishReaders()
+        finishReaders(error)
     }
 
     /**
      * Ends every collector of [events] once it has read what it holds, as nothing more is coming:
      * the conversation is no longer followed here. One that starts collecting after ends at once.
      */
-    private fun finishReaders() {
-        val done =
-            synchronized(readers) {
-                reading = false
-                readers.toList().also { readers.clear() }
-            }
+    private fun finishReaders(error: AgentsException? = null) {
+        val done: List<Channel<AgentEvent>>
+        val pending: List<ResponseStream>
+        synchronized(readers) {
+            reading = false
+            done = readers.toList().also { readers.clear() }
+            pending = responseStreams.toList().also { responseStreams.clear() }
+        }
         done.forEach { it.close() }
+        pending.forEach { it.stop(error) }
     }
 
     /**
