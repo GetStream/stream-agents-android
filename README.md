@@ -58,6 +58,70 @@ On the right a customized version where AI implemented a new UI on top of the st
 - [`stream-android` agent skill](https://getstream.io/agent-skills/docs/skills/stream-android/): teaches Claude Code, Cursor or Codex to build with this SDK. Add it with `getstream skills stream-android`, or start from [getstream.io/SKILL.md](https://getstream.io/SKILL.md)
 - [MCP server](https://getstream.io/cli/docs/mcp/): gives your coding agent access to your Stream apps
 
+## UI Components
+
+Drop in `AgentSessionScreen` and `VoiceScreen` for a complete assistant experience, or customize any slot with `AgentSessionComponentFactory`, `VoiceComponentFactory`, and `StreamAITheme`:
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/images/chat.png" alt="Chat UI with collapsible reasoning, Markdown tables, and syntax-highlighted Kotlin code blocks" width="260" /><br />
+      <strong>Chat, Reasoning &amp; Markdown</strong><br />
+      <sub>Streaming text, collapsible reasoning, tables, LaTeX math, code blocks, dictation &amp; attachments</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/images/tools.png" alt="On-device tool calls, OAuth connector sign-in card, and human-in-the-loop approval card" width="260" /><br />
+      <strong>Tools, Approvals &amp; OAuth</strong><br />
+      <sub>Device tools, human-in-the-loop approval cards, and in-chat connector sign-in</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/images/voice.png" alt="Real-time VoiceScreen with AGSL VoiceGlow visualization, live captions, tool activity, and call controls" width="260" /><br />
+      <strong>Real-Time Voice &amp; Vision</strong><br />
+      <sub>AGSL-backed <code>VoiceGlow</code> / <code>VoiceWave</code>, live captions, tool activity &amp; camera vision</sub>
+    </td>
+  </tr>
+</table>
+
+Try the default composables interactively — with zero backend or WebRTC setup — in [`stream-agents-android-default-sample`](stream-agents-android-default-sample).
+
+## Generative UI
+
+Pair `AgentSessionScreen`'s `ui` parameter with `stream-agents-android-openui` and `stream-agents-android-a2ui` so agents can reply with interactive Jetpack Compose UI instead of plain text — combining built-in components (charts, callouts, forms, chips, follow-ups) with your own app-specific composables:
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/images/genui-openui.png" alt="OpenUI generative UI card with grouped bar chart, callout, filter chips, and follow-up actions" width="280" /><br />
+      <strong>Built-in OpenUI Components</strong><br />
+      <sub>Charts, callouts, interactive forms, chips, and follow-up actions with zero custom composable code</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/images/genui-custom.png" alt="Custom Jetpack Compose widgets inside an OpenUI card: restaurant cards, availability gauge, and interactive table selector" width="280" /><br />
+      <strong>Custom Native Compose Widgets</strong><br />
+      <sub>Mix your own branded composables (<code>RestaurantCard</code>, <code>AvailabilityGauge</code>, <code>SeatSelector</code>) into agent replies</sub>
+    </td>
+  </tr>
+</table>
+
+Wire one or both renderers into `AgentSessionScreen` with `AIUIHost` (see [`stream-agents-android-sample`](stream-agents-android-sample) for a complete OpenUI + A2UI setup with custom components):
+
+```kotlin
+import io.getstream.agents.android.openui.generativeui.OpenUIRenderer
+import io.getstream.agents.android.ui.AIUIHost
+import io.getstream.agents.android.ui.AgentSessionScreen
+
+val uiHost = remember(state) {
+    AIUIHost(
+        renderers = listOf(OpenUIRenderer()),
+        components = myCustomComponents,
+    ) { action ->
+        state.createResponse(action.label, uiAction = action.json)
+    }
+}
+
+AgentSessionScreen(state = state, ui = uiHost)
+```
+
 ## Requirements
 
 `minSdk` 24 and `compileSdk` 35, Android Gradle plugin 8.6 or later, and Kotlin 2.1 or later with the Compose compiler plugin.
