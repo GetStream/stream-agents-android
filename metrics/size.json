@@ -1,16 +1,16 @@
 {
   "debug": {
-    "stream-agents-android-core": 2732,
-    "stream-agents-android-ui": 16584,
-    "stream-agents-android-voice": 34836,
-    "stream-agents-android-openui": 1252,
-    "stream-agents-android-a2ui": 412
+    "stream-agents-android-core": 2736,
+    "stream-agents-android-ui": 16596,
+    "stream-agents-android-voice": 34852,
+    "stream-agents-android-openui": 1256,
+    "stream-agents-android-a2ui": 416
   },
   "release": {
     "stream-agents-android-core": 508,
-    "stream-agents-android-ui": 1432,
-    "stream-agents-android-voice": 16144,
-    "stream-agents-android-openui": 812,
-    "stream-agents-android-a2ui": 496
+    "stream-agents-android-ui": 1448,
+    "stream-agents-android-voice": 16160,
+    "stream-agents-android-openui": 796,
+    "stream-agents-android-a2ui": 500
   }
 }
