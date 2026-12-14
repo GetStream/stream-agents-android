@@ -65,6 +65,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param keyterms Words of your business that the transcriber can get wrong. The list must have 100 items or fewer. A provider with no vocabulary support ignores them.
  * @param languages Language hints for all modalities.
  * @param llm The LLM, as provider/model or a capability shortcut. Only a server-side caller can set it. By default, the session uses the llm of the agent config, or llm-fast if there is no config.
+ * @param maxDurationSeconds The maximum duration of a voice call on this session in seconds before the router ends it automatically. It replaces limits.max_duration_seconds of the agent config. Only a server-side caller can set it. By default, the session uses the limit of the config (1800 seconds). The value 0 means unlimited.
  * @param maxTokens The maximum number of tokens in one response of the model. Only a server-side caller can set it.
  * @param maxToolRounds The maximum number of tool rounds after the last user message. After them, the model gets no tools and must answer. With a negative number, the router never removes the tools. Only a server-side caller can set it. Defaults to 8. The value 0 means 8.
  * @param memory 
@@ -164,6 +165,10 @@ internal data class CreateSessionRequest (
     /* The LLM, as provider/model or a capability shortcut. Only a server-side caller can set it. By default, the session uses the llm of the agent config, or llm-fast if there is no config. */
     @SerialName(value = "llm")
     val llm: kotlin.String? = null,
+
+    /* The maximum duration of a voice call on this session in seconds before the router ends it automatically. It replaces limits.max_duration_seconds of the agent config. Only a server-side caller can set it. By default, the session uses the limit of the config (1800 seconds). The value 0 means unlimited. */
+    @SerialName(value = "max_duration_seconds")
+    val maxDurationSeconds: kotlin.Int? = null,
 
     /* The maximum number of tokens in one response of the model. Only a server-side caller can set it. */
     @SerialName(value = "max_tokens")

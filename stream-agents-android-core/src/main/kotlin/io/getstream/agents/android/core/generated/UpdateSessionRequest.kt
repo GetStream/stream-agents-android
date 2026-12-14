@@ -39,6 +39,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param custom Your own data about the session. It replaces all stored data. With an empty object, the session has no custom data.
  * @param description 
  * @param llm The LLM, as provider/model or a capability shortcut.
+ * @param maxDurationSeconds Maximum duration of a voice call on this session in seconds, measured from when voice started. 0 means unlimited and cancels any active duration timer. Server-side only: a device sending it is refused with a 403.
  * @param maxOutputTokens 
  * @param pinned The pin state of the session: true pins it, and false unpins it. A second pin does not change the time of the first pin. A pin does not change the place of the session in a last_message_at sort. An incognito session cannot be pinned.
  * @param sts The speech-to-speech model. If you set it, the session is native and uses no stt, llm or tts, even if the agent config sets them. With an empty string, the session uses stt, llm and tts again.
@@ -64,6 +65,10 @@ internal data class UpdateSessionRequest (
     /* The LLM, as provider/model or a capability shortcut. */
     @SerialName(value = "llm")
     val llm: kotlin.String? = null,
+
+    /* Maximum duration of a voice call on this session in seconds, measured from when voice started. 0 means unlimited and cancels any active duration timer. Server-side only: a device sending it is refused with a 403. */
+    @SerialName(value = "max_duration_seconds")
+    val maxDurationSeconds: kotlin.Int? = null,
 
     @SerialName(value = "max_output_tokens")
     val maxOutputTokens: kotlin.Int? = null,
