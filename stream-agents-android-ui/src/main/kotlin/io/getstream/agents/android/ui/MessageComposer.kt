@@ -41,14 +41,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -58,7 +61,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -104,6 +107,9 @@ import java.util.Locale
  * AI message composer drawn as one rounded field: queued photos at its top, the text, and the
  * attach, dictation and send/stop controls. It is one row while idle and gives the text a row of
  * its own once focused or filled.
+ *
+ * [trailingActions] show only while there is no send or stop button: once there is something to
+ * send, or while a reply is generating, that button takes their place.
  */
 @Composable
 public fun MessageComposer(
@@ -299,16 +305,18 @@ public fun MessageComposer(
 
     val tokens = streamAITokens()
     val shape = LocalStreamAIShapes.current.composer
-    val textStyle = MaterialTheme.typography.bodyLarge.copy(color = tokens.textPrimary)
+    val textStyle = StreamAIType.body.copy(color = tokens.textPrimary)
+    val placeholderStyle = StreamAIType.body
     val focusRequester = remember { FocusRequester() }
     var isFocused by remember { mutableStateOf(false) }
     val stacked = isFocused || draft.isNotEmpty() || attachedUris.isNotEmpty()
+    val contentScroll = rememberScrollState()
 
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(16.dp)
                 .dropShadow(
                     shape = shape,
                     shadow =
@@ -318,25 +326,19 @@ public fun MessageComposer(
                             offset = DpOffset(0.dp, 4.dp),
                         ),
                 )
+                .dropShadow(
+                    shape = shape,
+                    shadow =
+                        Shadow(
+                            radius = 6.dp,
+                            color = tokens.shadowElevation3Ambient,
+                            offset = DpOffset(0.dp, 2.dp),
+                        ),
+                )
                 .clip(shape)
                 .background(tokens.backgroundElevation1)
                 .border(1.dp, tokens.borderDefault, shape)
     ) {
-        if (attachedUris.isNotEmpty()) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(items = attachedUris, key = { it.toString() }) { uri ->
-                    QueuedAttachmentThumbnail(
-                        uri = uri,
-                        onRemove = { attachedUris = attachedUris.filterNot { it == uri } },
-                    )
-                }
-            }
-        }
-
         Layout(
             modifier =
                 Modifier.fillMaxWidth()
@@ -359,7 +361,7 @@ public fun MessageComposer(
                     } else if (enableAttachments) {
                         ComposerActionCircle(
                             onClick = { pickPhotos() },
-                            enabled = !isBusy && remainingAttachments > 0,
+                            enabled = remainingAttachments > 0,
                             containerColor = Color.Transparent,
                             contentColor = tokens.textPrimary,
                         ) {
@@ -368,7 +370,7 @@ public fun MessageComposer(
                                 contentDescription =
                                     stringResource(R.string.stream_ai_composer_attach_photo),
                                 tint =
-                                    if (isBusy || remainingAttachments <= 0) {
+                                    if (remainingAttachments <= 0) {
                                         tokens.textPrimary.copy(alpha = 0.38f)
                                     } else {
                                         tokens.textPrimary
@@ -379,16 +381,49 @@ public fun MessageComposer(
                     }
                 }
 
+                // The photos and the text scroll together once they outgrow the cap.
+                Column(
+                    modifier =
+                        Modifier.layoutId(ComposerSlot.Content)
+                            .heightIn(max = 172.dp)
+                            .verticalScroll(contentScroll)
+                ) {
+                    if (attachedUris.isNotEmpty()) {
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(8.dp),
+                        ) {
+                            items(items = attachedUris, key = { it.toString() }) { uri ->
+                                QueuedAttachmentThumbnail(
+                                    uri = uri,
+                                    onRemove = {
+                                        attachedUris = attachedUris.filterNot { it == uri }
+                                    },
+                                )
+                            }
+                        }
+                    }
                 BasicTextField(
                     value = draft,
                     onValueChange = { draft = it },
                     modifier =
-                        Modifier.layoutId(ComposerSlot.Text)
+                        Modifier.fillMaxWidth()
+                            .then(
+                                if (stacked) {
+                                    Modifier.padding(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 14.dp,
+                                        bottom = 2.dp,
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .focusRequester(focusRequester)
                             .onFocusChanged { isFocused = it.isFocused },
                     textStyle = textStyle,
                     cursorBrush = SolidColor(tokens.accent),
-                    maxLines = 6,
                     keyboardOptions =
                         KeyboardOptions(
                             capitalization = KeyboardCapitalization.Sentences,
@@ -406,7 +441,7 @@ public fun MessageComposer(
                                         } else {
                                             placeholder
                                         },
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    style = placeholderStyle,
                                     color = tokens.textTertiary,
                                     maxLines = 1,
                                 )
@@ -415,6 +450,7 @@ public fun MessageComposer(
                         }
                     },
                 )
+                }
 
                 Row(
                     modifier = Modifier.layoutId(ComposerSlot.Actions),
@@ -453,8 +489,6 @@ public fun MessageComposer(
                         }
                     }
 
-                    trailingActions?.invoke(this)
-
                     when {
                         isBusy -> {
                             ComposerActionCircle(
@@ -463,10 +497,10 @@ public fun MessageComposer(
                                 contentColor = tokens.textOnAccent,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Stop,
+                                    imageVector = Icons.Rounded.StopCircle,
                                     contentDescription =
                                         stringResource(R.string.stream_ai_composer_stop_generating),
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
@@ -484,6 +518,7 @@ public fun MessageComposer(
                                 )
                             }
                         }
+                        else -> trailingActions?.invoke(this)
                     }
                 }
             },
@@ -496,14 +531,14 @@ public fun MessageComposer(
 /** The children of the composer field's [Layout]. */
 private enum class ComposerSlot {
     Leading,
-    Text,
+    Content,
     Actions,
 }
 
 /**
- * One row while [stacked] is false: leading, text, actions. Otherwise the text gets a row of its
- * own above a row holding the leading and the actions. The text field is the same child in both, so
- * it keeps focus and the keyboard.
+ * One row while [stacked] is false: leading, text, actions. Otherwise the content (photos and text,
+ * which pads itself) spans the field above a row holding the leading and the actions. The text field
+ * is the same child in both, so it keeps focus and the keyboard.
  */
 private fun MeasureScope.measureComposerRows(
     measurables: List<Measurable>,
@@ -518,19 +553,17 @@ private fun MeasureScope.measureComposerRows(
 
     val leading = measurables.first { it.layoutId == ComposerSlot.Leading }.measure(loose)
     val actions = measurables.first { it.layoutId == ComposerSlot.Actions }.measure(loose)
-    val text = measurables.first { it.layoutId == ComposerSlot.Text }
+    val text = measurables.first { it.layoutId == ComposerSlot.Content }
 
     // An empty slot still leaves the text's inset from the edge.
     val leadingSpan = if (leading.width == 0) textInset else gutter + leading.width + gutter
     val actionsSpan = if (actions.width == 0) textInset else actions.width + gutter
 
     return if (stacked) {
-        val textWidth = (width - 2 * textInset).coerceAtLeast(0)
-        val textPlaceable = text.measure(Constraints.fixedWidth(textWidth))
-        val textTop = 14.dp.roundToPx()
-        val rowTop = textTop + textPlaceable.height + 2.dp.roundToPx()
+        val textPlaceable = text.measure(Constraints.fixedWidth(width))
+        val rowTop = textPlaceable.height
         layout(width, rowTop + rowHeight) {
-            textPlaceable.placeRelative(textInset, textTop)
+            textPlaceable.placeRelative(0, 0)
             leading.placeRelative(gutter, rowTop + (rowHeight - leading.height) / 2)
             actions.placeRelative(
                 width - gutter - actions.width,

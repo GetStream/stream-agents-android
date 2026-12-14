@@ -24,7 +24,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -83,20 +82,21 @@ class MessageComposerLayoutTest {
     }
 
     @Test
-    fun busyShowsStopAndDisablesAttach() {
+    fun busyShowsStopAndKeepsAttachEnabled() {
         showComposer(status = ThinkingStatus.Thinking())
 
         compose.onNodeWithContentDescription(StopGenerating).assertIsDisplayed()
-        compose.onNodeWithContentDescription(AttachPhoto).assertIsNotEnabled()
+        compose.onNodeWithContentDescription(AttachPhoto).assertIsEnabled()
     }
 
     @Test
-    fun trailingActionsShowWhileIdleAndWhileTyping() {
+    fun trailingActionsShowWhileIdleAndGiveWayToSend() {
         showComposer(trailing = true)
 
         compose.onNodeWithTag(TrailingTag).assertIsDisplayed()
         compose.onNode(hasSetTextAction()).performTextInput("hi")
-        compose.onNodeWithTag(TrailingTag).assertIsDisplayed()
+        compose.onNodeWithTag(TrailingTag).assertDoesNotExist()
+        compose.onNodeWithContentDescription(SendMessage).assertIsDisplayed()
     }
 
     @Test
