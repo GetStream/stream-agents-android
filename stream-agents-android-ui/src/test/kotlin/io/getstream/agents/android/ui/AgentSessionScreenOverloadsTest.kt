@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** The calls apps already make keep compiling against the [AgentSessionScreen] overloads. */
 class AgentSessionScreenOverloadsTest {
 
-    @Suppress("unused")
+    @Suppress("unused", "ComposableNaming")
     @Composable
     private fun calls(state: AgentSessionState) {
         AgentSessionScreen(state)
