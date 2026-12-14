@@ -35,13 +35,16 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -77,6 +80,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -95,6 +99,7 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
@@ -117,6 +122,7 @@ import java.util.Locale
  * [trailingActions] show only while there is no send or stop button: once there is something to
  * send, or while a reply is generating, that button takes their place.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 public fun MessageComposer(
     state: AgentSessionState,
@@ -315,6 +321,17 @@ public fun MessageComposer(
     val placeholderStyle = StreamAIType.body
     val focusRequester = remember { FocusRequester() }
     var isFocused by remember { mutableStateOf(false) }
+    // Hiding the keyboard (Back) leaves the field; showing it never does.
+    val focusManager = LocalFocusManager.current
+    val imeVisible by rememberUpdatedState(WindowInsets.isImeVisible)
+    LaunchedEffect(focusManager) {
+        var wasVisible = imeVisible
+        snapshotFlow { imeVisible }
+            .collect { visible ->
+                if (wasVisible && !visible && isFocused) focusManager.clearFocus()
+                wasVisible = visible
+            }
+    }
     val stacked = isFocused || draft.isNotEmpty() || attachedUris.isNotEmpty()
     val contentScroll = rememberScrollState()
     // The field edits a value with a selection, so the caret can be kept in view; text set
@@ -401,17 +418,28 @@ public fun MessageComposer(
                     }
                 }
 
-                // The photos and the text scroll together once they outgrow the cap.
+                // The photos and the text scroll together once they outgrow the cap, clipped
+                // inside the vertical padding rather than at the field's edge.
+                val hasPhotos = attachedUris.isNotEmpty()
                 Column(
                     modifier =
                         Modifier.layoutId(ComposerSlot.Content)
                             .heightIn(max = 124.dp)
+                            .padding(
+                                top =
+                                    when {
+                                        !stacked -> 0.dp
+                                        hasPhotos -> 8.dp
+                                        else -> 14.dp
+                                    },
+                                bottom = if (stacked) 2.dp else 0.dp,
+                            )
                             .verticalScroll(contentScroll)
                 ) {
-                    if (attachedUris.isNotEmpty()) {
+                    if (hasPhotos) {
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp),
+                            contentPadding = PaddingValues(start = 8.dp, end = 8.dp),
                         ) {
                             items(items = attachedUris, key = { it.toString() }) { uri ->
                                 QueuedAttachmentThumbnail(
@@ -437,8 +465,7 @@ public fun MessageComposer(
                                         Modifier.padding(
                                             start = 16.dp,
                                             end = 16.dp,
-                                            top = 14.dp,
-                                            bottom = 2.dp,
+                                            top = if (hasPhotos) 14.dp else 0.dp,
                                         )
                                     } else {
                                         Modifier

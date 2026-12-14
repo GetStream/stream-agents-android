@@ -16,6 +16,7 @@
 
 package io.getstream.agents.android.ui
 
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -24,6 +25,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -31,6 +34,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -108,6 +114,36 @@ class MessageComposerLayoutTest {
         field.performTextInput("h")
 
         field.assertIsFocused()
+    }
+
+    @Test
+    fun hidingTheKeyboardLeavesTheFieldAndKeepsTheDraft() {
+        showComposer()
+
+        val field = compose.onNode(hasSetTextAction())
+        field.performClick()
+        field.performTextInput("draft")
+        setKeyboardVisible(true)
+        field.assertIsFocused()
+
+        setKeyboardVisible(false)
+
+        field.assertIsNotFocused()
+        field.assertTextContains("draft")
+    }
+
+    private fun setKeyboardVisible(visible: Boolean) {
+        compose.runOnIdle {
+            val content = compose.activity.findViewById<ViewGroup>(android.R.id.content)
+            val ime = WindowInsetsCompat.Type.ime()
+            val insets =
+                WindowInsetsCompat.Builder()
+                    .setInsets(ime, if (visible) Insets.of(0, 0, 0, 800) else Insets.NONE)
+                    .setVisible(ime, visible)
+                    .build()
+            ViewCompat.dispatchApplyWindowInsets(content.getChildAt(0), insets)
+        }
+        compose.waitForIdle()
     }
 
     private companion object {
