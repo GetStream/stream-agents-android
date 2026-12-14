@@ -109,6 +109,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -432,7 +433,7 @@ private fun MarkdownBody(text: String, modifier: Modifier = Modifier) {
         markdownComponents(
             codeBlock = codeBlock(MaxHighlightedCodeLength),
             codeFence = codeFence(MaxHighlightedCodeLength),
-            unorderedList = bulletList,
+            unorderedList = bulletList(ListMarkerWidth),
         )
     }
     val padding = markdownPadding(block = MarkdownBlockSpacing)
@@ -465,13 +466,14 @@ internal fun listBullet(depth: Int): String =
         else -> "\u2043 "
     }
 
-private val bulletList: MarkdownComponent = {
+/** Bullet lists whose bullets sit at the end of a column at least [markerWidth] wide. */
+private fun bulletList(markerWidth: Dp): MarkdownComponent = {
     MarkdownBulletList(
         content = it.content,
         node = it.node,
         style = it.typography.bullet,
         depth = it.listDepth,
-        markerModifier = { Modifier.widthIn(min = ListMarkerWidth).wrapContentWidth(Alignment.End) },
+        markerModifier = { Modifier.widthIn(min = markerWidth).wrapContentWidth(Alignment.End) },
     )
 }
 
