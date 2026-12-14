@@ -69,8 +69,4 @@ internal object StreamAIType {
 
 /** Copies [this] with the given size and line height in sp, and [weight] when set. */
 private fun TextStyle.sized(fontSize: Int, lineHeight: Int, weight: FontWeight? = null): TextStyle =
-    copy(
-        fontSize = fontSize.sp,
-        lineHeight = lineHeight.sp,
-        fontWeight = weight ?: fontWeight,
-    )
+    copy(fontSize = fontSize.sp, lineHeight = lineHeight.sp, fontWeight = weight ?: fontWeight)
