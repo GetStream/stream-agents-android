@@ -110,6 +110,11 @@ internal class ChatConnection(
     private val jitter: (millis: Long) -> Long = { it / 2 + Random.nextLong(it / 2 + 1) },
 ) {
     @Volatile private var closing = false
+
+    /** Whether [close] was called, as on signing out: nothing more is asked of Stream. */
+    val isClosed: Boolean
+        get() = closing
+
     private val listeners = CopyOnWriteArrayList<(ChatEvent) -> Unit>()
     private val reading: AutoCloseable =
         socket.listen { raw ->
@@ -212,7 +217,9 @@ internal class ChatConnection(
      * Asks Stream about channel [cid] with [body], over socket [connectionId] when one is named,
      * and reads the messages it answers with. A token Stream says expired is renewed once and the
      * question asked again. Throws [AgentsException.Transport] when Stream could not be reached,
-     * and [AgentsException.ChatFailed], whose cause is a [ChatRefusal], when it refused.
+     * and [AgentsException.ChatFailed], whose cause is a [ChatRefusal], when it refused. Once the
+     * connection [isClosed] nothing is sent, and an answer that lands after it is dropped: both
+     * throw [AgentsException.ChatFailed] with no cause.
      */
     suspend fun query(cid: ChannelId, body: JsonObject, connectionId: String?): List<ChatMessage> =
         chatPage(post(cid, "query", body, connectionId))
@@ -225,7 +232,9 @@ internal class ChatConnection(
     ): String {
         var renewed = false
         while (true) {
+            if (closing) throw closed()
             val token = tokens.token()
+            if (closing) throw closed()
             val url =
                 URLBuilder(baseUrl)
                     .apply {
@@ -248,6 +257,8 @@ internal class ChatConnection(
                 } catch (e: IOException) {
                     throw AgentsException.Transport(e)
                 }
+            // Asked before signing out, it is the last user's: not taken in after.
+            if (closing) throw closed()
             if (status.isSuccess()) return text
             val refusal = ChatRefusal.of(status.value, text)
             if (refusal.code == ChatRefusal.EXPIRED_TOKEN && !renewed) {
@@ -258,6 +269,9 @@ internal class ChatConnection(
             throw AgentsException.ChatFailed(refusal.message.orEmpty(), refusal)
         }
     }
+
+    private fun closed() =
+        AgentsException.ChatFailed("the Stream Chat connection was closed, as on signing out")
 
     /** Stops reading and closes the socket. */
     suspend fun close() {

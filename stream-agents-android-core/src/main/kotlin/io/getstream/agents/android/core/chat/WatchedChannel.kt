@@ -188,6 +188,8 @@ internal class WatchedChannel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            // Signed out: nothing more is read, so there is nothing to ask again.
+            if (connection.isClosed) return
             warn("the conversation's channel could not be watched again (${described(e)})")
             if ((e.cause as? ChatRefusal)?.isFinal == true) return
             if (connection.connectionId.value != id) return

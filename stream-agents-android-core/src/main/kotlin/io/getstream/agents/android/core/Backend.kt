@@ -247,10 +247,33 @@ public class Backend(
             require(REGION.matches(region)) { "\"$region\" is not a region, such as us-east4" }
             return "https://accelerate-$region.gcp.stream-io-api.com"
         }
+
+        /**
+         * [named], a refusal's `Stream-Region-URL`, when it is exactly a URL [regionUrl] makes, and
+         * null for anything else: the request sent there carries the user's token.
+         */
+        internal fun regionNamed(named: String?): String? {
+            val name =
+                named?.removePrefix("https://accelerate-")?.removeSuffix(".gcp.stream-io-api.com")
+                    ?: return null
+            return runCatching { regionUrl(name) }.getOrNull()?.takeIf { it == named }
+        }
     }
 
     /** The router's base URL, with no trailing slash. */
     public val url: String = url.trimEnd('/')
+
+    /**
+     * The app's region, once the hosted router refused a request for coming in through another
+     * ([send]): every request and socket goes there from then on.
+     */
+    @Volatile internal var region: String? = null
+
+    /**
+     * Where requests and sockets go: the app's region once the router named it, [url] until then.
+     */
+    internal val routerUrl: String
+        get() = region ?: url
 
     /**
      * The application's context, from [StreamAgents]: what a text session watches the device's
@@ -782,6 +805,7 @@ public class Backend(
     internal fun url(
         vararg segments: String,
         query: List<Pair<String, String>> = emptyList(),
+        base: String = routerUrl,
     ): String {
         segments
             .firstOrNull { it.isEmpty() || it == "." || it == ".." }
@@ -790,7 +814,7 @@ public class Backend(
                     "\"$it\" is not an id: as a path segment it names another path"
                 )
             }
-        return URLBuilder(url)
+        return URLBuilder(base)
             .apply {
                 appendPathSegments(segments.toList(), encodeSlash = true)
                 if (appId.isEmpty() && apiKey.isNotEmpty()) parameters.append("api_key", apiKey)
