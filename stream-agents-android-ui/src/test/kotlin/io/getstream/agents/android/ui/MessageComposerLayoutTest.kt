@@ -131,7 +131,7 @@ class MessageComposerLayoutTest {
 
         field.assertIsDisplayed()
         val bounds = field.getBoundsInRoot()
-        assertTrue(bounds.height > 0.dp, "field height ${bounds.height}")
+        assertTrue(bounds.bottom > bounds.top, "field bounds $bounds")
         assertTrue(bounds.top >= 0.dp && bounds.bottom <= 60.dp, "field bounds $bounds")
     }
 
