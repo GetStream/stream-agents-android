@@ -57,6 +57,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
@@ -240,6 +241,8 @@ public fun MessageComposer(
                                 }
 
                                 override fun onPartialResults(partialResults: Bundle?) {
+                                    // A cancelled or sent dictation keeps the field as it left it.
+                                    if (dictation == DictationMode.Off) return
                                     val spoken =
                                         partialResults
                                             ?.getStringArrayList(
@@ -253,6 +256,7 @@ public fun MessageComposer(
                                 }
 
                                 override fun onResults(results: Bundle?) {
+                                    if (dictation == DictationMode.Off) return
                                     dictation = DictationMode.Off
                                     val spoken =
                                         results
@@ -559,7 +563,7 @@ public fun MessageComposer(
                                     modifier = Modifier.size(20.dp),
                                     color = tokens.spinnerArc,
                                     strokeWidth = 2.dp,
-                                    trackColor = Color.Transparent,
+                                    trackColor = tokens.borderDefault,
                                 )
                                 Text(
                                     text = stringResource(R.string.stream_ai_composer_transcribing),
@@ -574,8 +578,7 @@ public fun MessageComposer(
 
                 Row(
                     modifier = Modifier.layoutId(ComposerSlot.Actions),
-                    horizontalArrangement =
-                        Arrangement.spacedBy(if (dictating) DictationGap else 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     when (dictation) {
@@ -594,7 +597,7 @@ public fun MessageComposer(
                         DictationMode.Listening -> {
                             ComposerIconButton(
                                 onClick = ::stopDictation,
-                                icon = Icons.Rounded.StopCircle,
+                                icon = Icons.Outlined.StopCircle,
                                 contentDescription =
                                     stringResource(R.string.stream_ai_composer_stop_dictation),
                                 containerColor = tokens.buttonSecondaryBackground,
@@ -769,7 +772,8 @@ private fun MeasureScope.measureDictationRow(
     val gutter = 8.dp.roundToPx()
     val gap = DictationGap.roundToPx()
     val rowHeight = 48.dp.roundToPx()
-    val start = if (leading.width == 0) gutter else gutter + leading.width + gap
+    // The leading control sits in a 48 dp slot (8 + 32 + 8); the middle starts 12 dp after it.
+    val start = if (leading.width == 0) gutter else gutter + leading.width + gutter + gap
     val end = if (actions.width == 0) gutter else actions.width + gutter + gap
     val middleWidth = (width - start - end).coerceAtLeast(0)
     val middle =
@@ -785,7 +789,7 @@ private fun MeasureScope.measureDictationRow(
     }
 }
 
-/** The space between the controls of the dictation row. */
+/** The space between the leading slot, the middle and the actions of the dictation row. */
 private val DictationGap = 12.dp
 
 /** How often the waveform takes a new bar. */

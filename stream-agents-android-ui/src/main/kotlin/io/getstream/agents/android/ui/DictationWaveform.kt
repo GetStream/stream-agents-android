@@ -124,5 +124,5 @@ internal const val DictationLevelCapacity = 256
 
 private val BarWidth = 2.dp
 private val BarGap = 2.dp
-private val MaxBarHeight = 16.dp
+private val MaxBarHeight = 24.dp
 private val WaveformHeight = 24.dp
