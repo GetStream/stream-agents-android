@@ -452,9 +452,7 @@ public fun MessageComposer(
                                 if (hasPhotos) {
                                     Modifier.drawWithContent {
                                         val inset = min(contentScroll.value.toFloat(), 6.dp.toPx())
-                                        clipRect(top = inset) {
-                                            this@drawWithContent.drawContent()
-                                        }
+                                        clipRect(top = inset) { this@drawWithContent.drawContent() }
                                     }
                                 } else {
                                     Modifier
