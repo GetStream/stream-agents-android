@@ -19,6 +19,7 @@ package io.getstream.agents.android.core
 import io.ktor.http.HttpMethod
 import io.ktor.http.Url
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,7 +51,10 @@ class RegionTest {
      * A backend on [url] whose requests all reach [router], carrying the host they were meant for
      * in `X-Asked-Host`, so the router answers by host.
      */
-    private fun backend(url: String = Backend.DEFAULT_URL): Backend {
+    private fun backend(
+        url: String = Backend.DEFAULT_URL,
+        token: TokenProvider = TokenProvider { "token" },
+    ): Backend {
         val local = router.url.toHttpUrl()
         val redirecting =
             OkHttpClient.Builder()
@@ -74,7 +78,7 @@ class RegionTest {
                 }
                 .build()
         return Backend(url, apiKey = "key", okHttpClient = redirecting).apply {
-            setUser(User("jlahey"), "token")
+            setUser(User("jlahey"), token)
         }
     }
 
@@ -109,7 +113,8 @@ class RegionTest {
                 )
 
                 backend.listConfigs()
-                assertEquals(US_EAST, asked.last())
+                assertEquals(listOf(NEAREST, US_EAST, US_EAST), asked)
+                assertEquals("https://$US_EAST", backend.routerUrl)
                 assertEquals(
                     US_EAST,
                     Url(
@@ -126,6 +131,24 @@ class RegionTest {
                 )
             }
         }
+
+    @Test
+    fun `a request tried again with a fresh token follows a wrong_region too`() = runTest {
+        val tokens = AtomicInteger()
+        router.answer = {
+            when {
+                it.header("Authorization") == "Bearer token-1" ->
+                    refusal("https://$US_EAST", 401, "unauthenticated")
+                it.header("X-Asked-Host") == NEAREST -> refusal("https://$US_EAST")
+                else -> Reply(200, "[]")
+            }
+        }
+        backend(token = TokenProvider { "token-${tokens.incrementAndGet()}" }).use { backend ->
+            backend.listConfigs()
+            assertEquals(listOf(NEAREST, NEAREST, US_EAST), asked)
+            assertEquals("https://$US_EAST", backend.routerUrl)
+        }
+    }
 
     @Test
     fun `a backend set to a region gets the refusal back`() = runTest {
