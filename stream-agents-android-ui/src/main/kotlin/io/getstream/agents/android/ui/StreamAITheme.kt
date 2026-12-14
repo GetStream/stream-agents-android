@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
 /** Themeable corner shapes used across Stream AI Compose components. */
 @Immutable
 public data class StreamAIShapes(
-    public val composer: Shape = RoundedCornerShape(28.dp),
+    public val composer: Shape = RoundedCornerShape(24.dp),
     public val userBubble: Shape = RoundedCornerShape(20.dp),
     public val imageAttachment: Shape = RoundedCornerShape(16.dp),
     public val queuedAttachment: Shape = RoundedCornerShape(12.dp),
@@ -68,7 +68,7 @@ public val LocalStreamAIShapes: ProvidableCompositionLocal<StreamAIShapes> =
  * Stream's AI UI components ([AgentSessionScreen], [MessageList], [MessageComposer], [Suggestions],
  * [ToolApprovalCard]) read colors from `MaterialTheme.colorScheme` and shapes from
  * [LocalStreamAIShapes], so wrapping a screen in [StreamAITheme] gives every component Stream's
- * neutral AI palette automatically instead of default Material baseline purple.
+ * palette automatically instead of default Material baseline purple.
  *
  * Wrapping in [StreamAITheme] is optional: if omitted, every component falls back cleanly to your
  * app's surrounding [MaterialTheme] and default [StreamAIShapes].
@@ -86,69 +86,73 @@ public fun StreamAITheme(
     shapes: StreamAIShapes = StreamAIThemeDefaults.shapes(),
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalStreamAIShapes provides shapes) {
+    val tokens = remember(colorScheme) { tokensFor(colorScheme) }
+    CompositionLocalProvider(
+        LocalStreamAIShapes provides shapes,
+        LocalStreamAITokens provides tokens,
+    ) {
         MaterialTheme(colorScheme = colorScheme, typography = typography, content = content)
     }
 }
 
 /** Default color palettes and shapes used by [StreamAITheme]. */
 public object StreamAIThemeDefaults {
-    private val Blue600 = Color(0xFF0169CC)
-    private val Blue400 = Color(0xFF339CFF)
-    private val White = Color(0xFFFFFFFF)
-    private val Grey100 = Color(0xFFF3F3F3)
-    private val Grey200 = Color(0xFFECECEC)
-    private val Grey500 = Color(0xFF5D5D5D)
-    private val Grey600 = Color(0xFF424242)
-    private val Grey700 = Color(0xFF2F2F2F)
-    private val Grey800 = Color(0xFF212121)
-    private val Grey900 = Color(0xFF0D0D0D)
-    private val Red500 = Color(0xFFE02E2A)
-    private val BlueGrey40 = Color(0xFF6B7280)
-    private val BlueGrey80 = Color(0xFF9CA3AF)
-
     private val DefaultLightColorScheme: ColorScheme =
         lightColorScheme(
-            primary = Blue600,
-            onPrimary = White,
-            secondary = BlueGrey40,
-            onSecondary = White,
-            secondaryContainer = Blue600.copy(alpha = 0.1f),
-            onSecondaryContainer = Blue600,
-            background = White,
-            onBackground = Grey900,
-            surface = White,
-            onSurface = Grey900,
-            surfaceVariant = Grey200,
-            onSurfaceVariant = Grey500,
-            surfaceContainer = Grey100,
-            surfaceContainerHigh = Grey200,
-            outline = Grey900.copy(alpha = 0.1f),
-            outlineVariant = Grey900.copy(alpha = 0.1f),
-            error = Red500,
-            onError = White,
+            primary = Color(0xFF005FFF),
+            onPrimary = Color(0xFFFFFFFF),
+            secondary = Color(0xFF687385),
+            onSecondary = Color(0xFFFFFFFF),
+            secondaryContainer = Color(0xFFE3EDFF),
+            onSecondaryContainer = Color(0xFF091A3B),
+            background = Color(0xFFFFFFFF),
+            onBackground = Color(0xFF1A1B25),
+            surface = Color(0xFFFFFFFF),
+            onSurface = Color(0xFF1A1B25),
+            surfaceVariant = Color(0xFFEBEEF1),
+            onSurfaceVariant = Color(0xFF414552),
+            surfaceContainerLowest = Color(0xFFFFFFFF),
+            surfaceContainerLow = Color(0xFFFFFFFF),
+            surfaceContainer = Color(0xFFEBEEF1),
+            surfaceContainerHigh = Color(0xFFD5DBE1),
+            surfaceContainerHighest = Color(0xFFC0C8D2),
+            outline = Color(0xFFD5DBE1),
+            outlineVariant = Color(0xFF1A1B25).copy(alpha = 0.1f),
+            inverseSurface = Color(0xFF000000),
+            inverseOnSurface = Color(0xFFFFFFFF),
+            error = Color(0xFFD90D10),
+            onError = Color(0xFFFFFFFF),
+            errorContainer = Color(0xFFFDE7E8),
+            onErrorContainer = Color(0xFF7A0608),
         )
 
     private val DefaultDarkColorScheme: ColorScheme =
         darkColorScheme(
-            primary = Blue400,
-            onPrimary = White,
-            secondary = BlueGrey80,
-            onSecondary = White,
-            secondaryContainer = Blue400.copy(alpha = 0.2f),
-            onSecondaryContainer = Blue400,
-            background = Grey800,
-            onBackground = White,
-            surface = Grey800,
-            onSurface = White,
-            surfaceVariant = Grey600,
-            onSurfaceVariant = Grey100,
-            surfaceContainer = Grey700,
-            surfaceContainerHigh = Grey600,
-            outline = White.copy(alpha = 0.15f),
-            outlineVariant = White.copy(alpha = 0.15f),
-            error = Red500,
-            onError = White,
+            primary = Color(0xFF4586FF),
+            onPrimary = Color(0xFFFFFFFF),
+            secondary = Color(0xFFABABAB),
+            onSecondary = Color(0xFF000000),
+            secondaryContainer = Color(0xFF142F63),
+            onSecondaryContainer = Color(0xFFF3F7FF),
+            background = Color(0xFF000000),
+            onBackground = Color(0xFFF8F8F8),
+            surface = Color(0xFF000000),
+            onSurface = Color(0xFFF8F8F8),
+            surfaceVariant = Color(0xFF323232),
+            onSurfaceVariant = Color(0xFFD8D8D8),
+            surfaceContainerLowest = Color(0xFF000000),
+            surfaceContainerLow = Color(0xFF1C1C1C),
+            surfaceContainer = Color(0xFF323232),
+            surfaceContainerHigh = Color(0xFF464646),
+            surfaceContainerHighest = Color(0xFF565656),
+            outline = Color(0xFF565656),
+            outlineVariant = Color(0xFFFFFFFF).copy(alpha = 0.2f),
+            inverseSurface = Color(0xFFFFFFFF),
+            inverseOnSurface = Color(0xFF000000),
+            error = Color(0xFFFC526A),
+            onError = Color(0xFFFFFFFF),
+            errorContainer = Color(0xFF4A0C14),
+            onErrorContainer = Color(0xFFFFD9DD),
         )
 
     private val DefaultShapes: StreamAIShapes = StreamAIShapes()
