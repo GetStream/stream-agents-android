@@ -19,6 +19,9 @@ package io.getstream.agents.android.ui
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -36,12 +39,14 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.test.assertTrue
 
 /** Which controls the composer field shows as it is idle, typed into, and busy. */
 @RunWith(RobolectricTestRunner::class)
@@ -116,14 +121,24 @@ class MessageComposerLayoutTest {
         field.assertIsFocused()
     }
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Test
     fun hidingTheKeyboardLeavesTheFieldAndKeepsTheDraft() {
-        showComposer()
+        compose.runOnUiThread {
+            WindowCompat.setDecorFitsSystemWindows(compose.activity.window, false)
+        }
+        var imeVisible = false
+        val state = AgentSessionState.preview(messages = emptyList(), status = ThinkingStatus.Idle, reply = null)
+        compose.setContent {
+            imeVisible = WindowInsets.isImeVisible
+            StreamAITheme { MessageComposer(state = state) }
+        }
 
         val field = compose.onNode(hasSetTextAction())
         field.performClick()
         field.performTextInput("draft")
         setKeyboardVisible(true)
+        assertTrue(imeVisible, "the keyboard insets reach the composition")
         field.assertIsFocused()
 
         setKeyboardVisible(false)
