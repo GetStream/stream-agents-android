@@ -42,10 +42,7 @@ class StreamAIThemeTest {
 
     @Test
     fun theDefaultSchemesGetTheStreamTokens() {
-        assertSame(
-            StreamAITokenDefaults.Light,
-            tokensFor(StreamAIThemeDefaults.lightColorScheme()),
-        )
+        assertSame(StreamAITokenDefaults.Light, tokensFor(StreamAIThemeDefaults.lightColorScheme()))
         assertSame(StreamAITokenDefaults.Dark, tokensFor(StreamAIThemeDefaults.darkColorScheme()))
     }
 
@@ -56,11 +53,7 @@ class StreamAIThemeTest {
         val primary = Color(0xFF0A66C2)
         val tokens =
             tokensFor(
-                lightColorScheme(
-                    primary = primary,
-                    secondaryContainer = bubble,
-                    outline = border,
-                )
+                lightColorScheme(primary = primary, secondaryContainer = bubble, outline = border)
             )
 
         assertEquals(bubble, tokens.userMessageBackground)

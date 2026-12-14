@@ -325,9 +325,11 @@ private fun MessageListContent(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            itemsIndexed(items = messages, key = { _, msg -> msg.id }, contentType = { _, msg -> msg.role }) {
-                index,
-                msg ->
+            itemsIndexed(
+                items = messages,
+                key = { _, msg -> msg.id },
+                contentType = { _, msg -> msg.role },
+            ) { index, msg ->
                 when (msg.role) {
                     MessageRole.User -> {
                         // A new turn sits further from the previous one than parts of a turn.
