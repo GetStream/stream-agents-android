@@ -21,8 +21,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -145,8 +148,8 @@ fun ChatScreen(
             suggestions = starters,
             componentFactory = components,
             // The top bar keeps clear of the status bar, and the screen of the keyboard and the
-            // navigation bar, themselves.
-            contentWindowInsets = WindowInsets(0),
+            // navigation bar, themselves; the content only steps aside from a side cutout.
+            contentWindowInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
             ui = viewModel.uiHost,
         )
     }
