@@ -60,13 +60,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.StopCircle
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -457,7 +452,7 @@ public fun MessageComposer(
                     if (dictating) {
                         ComposerIconButton(
                             onClick = ::cancelDictation,
-                            icon = Icons.Rounded.Close,
+                            icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_xmark),
                             contentDescription =
                                 stringResource(R.string.stream_ai_composer_cancel_dictation),
                             containerColor = tokens.buttonSecondaryBackground,
@@ -615,7 +610,7 @@ public fun MessageComposer(
                             // Nothing to send until the final result lands.
                             ComposerIconButton(
                                 onClick = {},
-                                icon = Icons.Rounded.ArrowUpward,
+                                icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_arrow_up),
                                 contentDescription =
                                     stringResource(R.string.stream_ai_composer_send_message),
                                 containerColor = tokens.disabledBackground,
@@ -626,7 +621,7 @@ public fun MessageComposer(
                         DictationMode.Listening -> {
                             ComposerIconButton(
                                 onClick = ::stopDictation,
-                                icon = Icons.Outlined.StopCircle,
+                                icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_recording_stop_fill),
                                 contentDescription =
                                     stringResource(R.string.stream_ai_composer_stop_dictation),
                                 containerColor = tokens.buttonSecondaryBackground,
@@ -635,7 +630,7 @@ public fun MessageComposer(
                             if (isBusy) {
                                 ComposerIconButton(
                                     onClick = { state.interrupt() },
-                                    icon = Icons.Rounded.StopCircle,
+                                    icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_recording_stop_fill),
                                     contentDescription =
                                         stringResource(R.string.stream_ai_composer_stop_generating),
                                     containerColor = tokens.accent,
@@ -644,7 +639,7 @@ public fun MessageComposer(
                             } else {
                                 ComposerIconButton(
                                     onClick = ::sendWhileDictating,
-                                    icon = Icons.Rounded.ArrowUpward,
+                                    icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_arrow_up),
                                     contentDescription =
                                         stringResource(R.string.stream_ai_composer_send_message),
                                     containerColor = tokens.accent,
@@ -656,7 +651,7 @@ public fun MessageComposer(
                             if (enableVoiceDictation && dictationAvailable) {
                                 ComposerIconButton(
                                     onClick = ::toggleDictation,
-                                    icon = Icons.Rounded.Mic,
+                                    icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_voice),
                                     contentDescription =
                                         stringResource(R.string.stream_ai_composer_voice_dictation),
                                     containerColor = Color.Transparent,
@@ -668,7 +663,7 @@ public fun MessageComposer(
                                 isBusy ->
                                     ComposerIconButton(
                                         onClick = { state.interrupt() },
-                                        icon = Icons.Rounded.StopCircle,
+                                        icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_recording_stop_fill),
                                         contentDescription =
                                             stringResource(
                                                 R.string.stream_ai_composer_stop_generating
@@ -679,7 +674,7 @@ public fun MessageComposer(
                                 canSend ->
                                     ComposerIconButton(
                                         onClick = ::submit,
-                                        icon = Icons.Rounded.ArrowUpward,
+                                        icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_arrow_up),
                                         contentDescription =
                                             stringResource(
                                                 R.string.stream_ai_composer_send_message
