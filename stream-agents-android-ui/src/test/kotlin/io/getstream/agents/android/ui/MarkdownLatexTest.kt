@@ -222,6 +222,7 @@ class MarkdownLatexTest {
     private fun assertSize(fontSize: Int, lineHeight: Int, style: TextStyle) {
         assertEquals(fontSize.sp, style.fontSize)
         assertEquals(lineHeight.sp, style.lineHeight)
+        assertEquals(0.sp, style.letterSpacing)
     }
 
     @Test

@@ -977,7 +977,7 @@ private fun ActionRequiredToolCalls(
 /**
  * The chat type scale for `multiplatform-markdown-renderer-m3`, where `h1`..`h6` map to
  * `displayLarge`..`titleLarge` and the text to `bodyLarge`: body 16/20, `h1` 18/24, `h2` 16/20 and
- * the deeper levels 14/20, all headings semibold.
+ * the deeper levels 14/20, all headings semibold, with no letter spacing.
  */
 internal fun chatMarkdownTypography(base: Typography): Typography {
     val headingXs = base.labelLarge.sized(14, 20, FontWeight.SemiBold)
@@ -994,7 +994,12 @@ internal fun chatMarkdownTypography(base: Typography): Typography {
 }
 
 private fun TextStyle.sized(fontSize: Int, lineHeight: Int, weight: FontWeight? = null): TextStyle =
-    copy(fontSize = fontSize.sp, lineHeight = lineHeight.sp, fontWeight = weight ?: fontWeight)
+    copy(
+        fontSize = fontSize.sp,
+        lineHeight = lineHeight.sp,
+        fontWeight = weight ?: fontWeight,
+        letterSpacing = 0.sp,
+    )
 
 /**
  * Renders a standalone display LaTeX expression (`$$...$$` or `\[...\]`) with structured math
