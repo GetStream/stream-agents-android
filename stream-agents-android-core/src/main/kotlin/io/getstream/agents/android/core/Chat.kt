@@ -92,7 +92,7 @@ public interface ConversationChannel {
     /**
      * Loads the page of messages before the oldest one loaded into [messages]; does nothing at the
      * channel's first message or while a page is being read. Throws [AgentsException] when Stream
-     * Chat could not be reached or refused.
+     * Chat could not be reached or refused, and once the user signed out.
      */
     public suspend fun loadOlder()
 
