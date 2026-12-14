@@ -18,17 +18,21 @@ package io.getstream.agents.android.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import org.junit.Rule
@@ -186,6 +190,70 @@ class SuggestionStackTest {
     }
 
     @Test
+    fun focusingTheComposerFadesTheStackButNotTheGreeting() {
+        showScreen()
+
+        compose.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.waitForIdle()
+
+        compose.onNodeWithText(Cards[0].title).assertDoesNotExist()
+        compose.onNodeWithText(EmptyTitle).assertIsDisplayed()
+    }
+
+    @Test
+    fun theListAndThePickSurviveARestore() {
+        val state = AgentSessionState.preview(messages = emptyList(), reply = null)
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            StreamAITheme {
+                AgentSessionScreen(state = state, suggestions = Cards, componentFactory = factory)
+            }
+        }
+        compose.onNodeWithText(Cards[0].title).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(Cards[1].actionLabel!!).performClick()
+        compose.waitForIdle()
+
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+
+        assertNotNull(topBar?.onCloseSuggestions)
+        compose.onNodeWithText(Cards[1].actionLabel!!).assertDoesNotExist()
+        composerHolds(Cards[1].prompt)
+        compose.runOnIdle { topBar?.onCloseSuggestions!!.invoke() }
+        compose.waitForIdle()
+        composerHolds("")
+        assertNull(topBar?.onCloseSuggestions)
+    }
+
+    @Test
+    fun withoutTheLibraryComposerAPickSendsThePrompt() {
+        val sent = mutableListOf<String>()
+        val state =
+            AgentSessionState.preview(messages = emptyList(), reply = null, onSend = { sent += it })
+        val ownComposer =
+            object : AgentSessionComponentFactory {
+                @Composable override fun MessageComposer(params: MessageComposerParams) {}
+            }
+        val lone = Suggestion(title = "Plan my week", prompt = "Plan my week, please")
+        compose.setContent {
+            StreamAITheme {
+                AgentSessionScreen(
+                    state = state,
+                    suggestions = listOf(lone),
+                    componentFactory = ownComposer,
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithText(lone.title).performClick()
+        compose.waitForIdle()
+
+        assertEquals(listOf(lone.prompt), sent)
+    }
+
+    @Test
     fun noSuggestionsShowOnceTheConversationHasMessages() {
         showScreen(
             state =
@@ -199,6 +267,7 @@ class SuggestionStackTest {
     }
 
     private companion object {
+        const val EmptyTitle = "How can I help?"
         val Cards =
             listOf(
                 Suggestion(

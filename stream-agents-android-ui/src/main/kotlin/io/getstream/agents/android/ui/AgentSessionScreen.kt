@@ -104,27 +104,37 @@ public fun AgentSessionScreen(
 
     val composerLink = remember { ComposerLink() }
     var suggestionsOpen by rememberSaveable { mutableStateOf(false) }
-    var pickedSuggestion by rememberSaveable { mutableStateOf<Int?>(null) }
+    // The picked card is kept by its title and prompt, so a changed list can't show another one.
+    var pickedTitle by rememberSaveable { mutableStateOf<String?>(null) }
     var pickedPrompt by rememberSaveable { mutableStateOf<String?>(null) }
     val showsSuggestions =
         connection is SessionConnectionState.Ready && !hasMessages && suggestions.isNotEmpty()
-    LaunchedEffect(showsSuggestions) {
-        if (!showsSuggestions) {
+    LaunchedEffect(hasMessages) {
+        if (hasMessages) {
             suggestionsOpen = false
-            pickedSuggestion = null
+            pickedTitle = null
             pickedPrompt = null
         }
     }
+    val pickedSuggestion =
+        suggestions
+            .indexOfFirst { it.title == pickedTitle && it.prompt == pickedPrompt }
+            .takeIf { it >= 0 }
     val currentSuggestions by rememberUpdatedState(suggestions)
     val openSuggestions = remember { { suggestionsOpen = true } }
     val pickSuggestion =
-        remember(composerLink) {
+        remember(composerLink, state) {
             { index: Int ->
-                val prompt = currentSuggestions[index].prompt
-                pickedSuggestion = index
-                pickedPrompt = prompt
-                suggestionsOpen = true
-                composerLink.fill(prompt)
+                val suggestion = currentSuggestions[index]
+                if (composerLink.hasComposer) {
+                    pickedTitle = suggestion.title
+                    pickedPrompt = suggestion.prompt
+                    suggestionsOpen = true
+                    composerLink.fill(suggestion.prompt)
+                } else {
+                    // A composer of the app's own can't be filled, so the prompt is sent.
+                    state.createResponse(suggestion.prompt)
+                }
             }
         }
     val closeSuggestions =
@@ -132,7 +142,7 @@ public fun AgentSessionScreen(
             {
                 suggestionsOpen = false
                 pickedPrompt?.let(composerLink::clearIfUnchanged)
-                pickedSuggestion = null
+                pickedTitle = null
                 pickedPrompt = null
             }
         }
@@ -197,10 +207,7 @@ public fun AgentSessionScreen(
                                                 SuggestionStack(
                                                     suggestions = suggestions,
                                                     open = suggestionsOpen,
-                                                    picked =
-                                                        pickedSuggestion?.takeIf {
-                                                            it in suggestions.indices
-                                                        },
+                                                    picked = pickedSuggestion,
                                                     composerFocused = composerLink.isFocused,
                                                     onOpen = openSuggestions,
                                                     onPick = pickSuggestion,
