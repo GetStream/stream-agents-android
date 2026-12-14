@@ -338,10 +338,8 @@ private fun MessageListContent(
                         }
                     }
                     MessageRole.Assistant -> {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
+                        // The reply's last part and the actions row pad the space between them.
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             CompositionLocalProvider(LocalThinkingSince provides thinkingSince) {
                                 factory.AssistantMessage(
                                     AssistantMessageParams(

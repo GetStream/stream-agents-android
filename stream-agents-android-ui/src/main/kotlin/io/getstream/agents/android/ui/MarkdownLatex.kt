@@ -433,11 +433,12 @@ private fun SourcesRow(sources: List<MessagePart.Source>, modifier: Modifier = M
 @Composable
 private fun MarkdownBody(text: String, modifier: Modifier = Modifier) {
     val colorScheme = MaterialTheme.colorScheme
+    val codeBackground = streamAITokens().buttonSecondaryBackground
     val colors =
         markdownColor(
             text = colorScheme.onSurface,
-            codeBackground = colorScheme.surfaceContainerHigh,
-            inlineCodeBackground = colorScheme.surfaceContainerHigh,
+            codeBackground = codeBackground,
+            inlineCodeBackground = codeBackground,
             dividerColor = colorScheme.outlineVariant,
             tableBackground = colorScheme.surfaceContainerLow,
         )
@@ -463,8 +464,11 @@ private fun MarkdownBody(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** The space between a reply's paragraphs, headings and lists. */
-private val MarkdownBlockSpacing = 12.dp
+/**
+ * The space the renderer puts before each top-level node, line breaks included, so paragraphs,
+ * headings and lists separated by a blank line end up 12 dp apart.
+ */
+private val MarkdownBlockSpacing = 4.dp
 
 /** The width of the column a list item's bullet sits at the end of. */
 private val ListMarkerWidth = 16.dp
@@ -814,7 +818,7 @@ private fun ReasoningPanel(
                 style = StreamAIType.caption.copy(fontWeight = FontWeight.SemiBold),
                 color = tokens.textSecondary,
                 modifier =
-                    Modifier.weight(1f)
+                    Modifier.weight(1f, fill = false)
                         .alpha(shimmerAlpha)
                         .then(
                             // The ticking seconds are left out of what is announced.
@@ -876,7 +880,7 @@ private fun ReasoningPanel(
             LaunchedEffect(shownProse, part.isStreaming) {
                 if (part.isStreaming && following) proseScroll.scrollTo(proseScroll.maxValue)
             }
-            val codeBackground = MaterialTheme.colorScheme.surfaceContainerHigh
+            val codeBackground = tokens.buttonSecondaryBackground
             val linkColor = MaterialTheme.colorScheme.primary
             val styledProse =
                 remember(shownProse, codeBackground, linkColor) {
@@ -899,10 +903,11 @@ private fun ReasoningPanel(
                 style = StreamAIType.caption,
                 color = tokens.textSecondary,
                 modifier =
-                    Modifier.fillMaxWidth()
+                    Modifier.padding(top = 8.dp)
+                        .fillMaxWidth()
+                        .heightIn(max = ReasoningMaxHeight)
                         .drawBehind { drawLeadingRule(ruleColor) }
                         .padding(start = 12.dp, top = 4.dp, bottom = 4.dp)
-                        .heightIn(max = ReasoningMaxHeight)
                         .verticalScroll(proseScroll),
             )
         }
