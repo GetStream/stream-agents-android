@@ -39,9 +39,9 @@ public fun toolArgumentsJson(value: Any?): String? =
     }
 
 /**
- * A call's [arguments] as a person reads them before allowing it: JSON indented two spaces, or
- * null when there are none (nothing, `null`, or an empty object or list). Text that is not JSON is
- * shown as it is.
+ * A call's [arguments] as a person reads them before allowing it: JSON indented two spaces, or null
+ * when there are none (nothing, `null`, or an empty object or list). Text that is not JSON is shown
+ * as it is.
  */
 @InternalAgentsApi
 public fun toolArgumentsText(arguments: String?): String? {
