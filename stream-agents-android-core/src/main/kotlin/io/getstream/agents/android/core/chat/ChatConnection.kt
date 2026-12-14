@@ -37,8 +37,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -53,7 +56,10 @@ internal interface ChatSocket {
     /** Whether the socket is closed and nothing is opening it again. */
     val isDown: StateFlow<Boolean>
 
-    /** Opens the socket again. Throws what it failed with. */
+    /**
+     * Opens the socket again. Throws what it failed with: [AgentsException.ChatFailed], whose cause
+     * is a [ChatRefusal], when Stream refused it.
+     */
     suspend fun connect()
 
     /** Calls [onFrame] with every product event the socket reads, as its JSON text. */
@@ -85,7 +91,8 @@ internal interface ChatTokens {
  * started over once a socket stayed open 10 s. In the background or offline it is left down:
  * Stream's Android core opens it again when the app comes back or the network does. Each channel is
  * watched again, and read again, over the socket that opens, since Stream does not send what it
- * missed.
+ * missed. A socket Stream refused for good, as a 4xx other than an expired token or a rate limit
+ * says, is not opened again here until it opens some other way, and [connected] throws why.
  */
 internal class ChatConnection(
     private val socket: ChatSocket,
@@ -128,12 +135,16 @@ internal class ChatConnection(
     /** Attempts to open the socket since it last stayed open [STEADY] or more. */
     private var attempts = 0
 
+    /** Why Stream refused the socket for good, until it opens again. */
+    private val refused = MutableStateFlow<AgentsException?>(null)
+
     init {
         scope.launch {
             socket.isDown.collectLatest { down ->
                 if (down) {
-                    reopen()
+                    if (refused.value == null) reopen()
                 } else {
+                    refused.value = null
                     delay(STEADY)
                     attempts = 0
                 }
@@ -158,13 +169,38 @@ internal class ChatConnection(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (e is AgentsException && refusedForGood(e)) {
+                    warn("Stream Chat refused the socket, so it is not opened again (${described(e)})")
+                    refused.value = e
+                    return
+                }
                 warn("the Stream Chat socket could not be opened again (${described(e)})")
             }
         }
     }
 
+    /**
+     * Whether Stream refused the socket in a way opening it again cannot change: a 4xx other than
+     * an expired token, which a new one gets past, or a rate limit, which waiting does.
+     */
+    private fun refusedForGood(e: AgentsException): Boolean {
+        val refusal = e.cause as? ChatRefusal ?: return false
+        return refusal.isFinal && refusal.code != ChatRefusal.EXPIRED_TOKEN
+    }
+
     val connectionId: StateFlow<String?>
         get() = socket.connectionId
+
+    /**
+     * The id of the socket open now, waiting for one to open. Throws what Stream refused the socket
+     * with for good, rather than waiting for one that is not opened again.
+     */
+    suspend fun connected(): String {
+        val (id, refusal) =
+            combine(connectionId, refused) { id, refusal -> id to refusal }
+                .first { (id, refusal) -> id != null || refusal != null }
+        return id ?: throw checkNotNull(refusal)
+    }
 
     /** Hands every event the socket reads to [listener] until the subscription is closed. */
     fun subscribe(listener: (ChatEvent) -> Unit): AutoCloseable {

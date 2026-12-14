@@ -18,6 +18,7 @@
 
 package io.getstream.agents.android.core.chat
 
+import io.getstream.agents.android.core.AgentsException
 import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.until
 import io.getstream.android.core.api.log.StreamLogger
@@ -31,11 +32,14 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 class ChatConnectionTest {
     private val socket = FakeSocket()
@@ -100,6 +104,48 @@ class ChatConnectionTest {
         assertEquals(4, socket.connects.get())
         assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L), waits.toList())
     }
+
+    @Test
+    fun `a socket Stream refused for good is not opened again, and a channel waiting is told why`() =
+        runBlocking {
+            socket.refusal = AgentsException.ChatFailed("refused", ChatRefusal(403, 17, "no"))
+            socket.refusals.set(1_000)
+
+            socket.drop()
+
+            until { socket.connects.get() == 1 }
+            Thread.sleep(300)
+            assertEquals(1, socket.connects.get())
+            val failure =
+                assertFailsWith<AgentsException.ChatFailed> {
+                    withTimeout(2_000) {
+                        WatchedChannel(ChannelId.of("agent:c1"), connection, scope, 25).start()
+                    }
+                }
+            assertEquals(403, assertIs<ChatRefusal>(failure.cause).status)
+
+            // Opened some other way, as when the app comes back, it is opened again here after.
+            socket.refusals.set(0)
+            socket.id.value = "conn-9"
+            socket.down.value = false
+            until { connection.connectionId.value == "conn-9" }
+            socket.drop()
+            until { socket.connects.get() == 2 && !socket.down.value }
+        }
+
+    @Test
+    fun `a rate limit or an expired token is waited out, not taken as a refusal for good`() =
+        runBlocking {
+            socket.refusal = AgentsException.ChatFailed("busy", ChatRefusal(429, 9, "slow down"))
+            socket.refusals.set(1)
+            socket.drop()
+            until { socket.connects.get() == 2 && !socket.down.value }
+
+            socket.refusal = AgentsException.ChatFailed("expired", ChatRefusal(401, 40, "expired"))
+            socket.refusals.set(1)
+            socket.drop()
+            until { socket.connects.get() == 4 && !socket.down.value }
+        }
 
     @Test
     fun `a socket closed here, as on signing out, is not opened again`() = runBlocking {

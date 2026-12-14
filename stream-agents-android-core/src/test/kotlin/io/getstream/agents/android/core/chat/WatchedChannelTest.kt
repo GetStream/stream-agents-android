@@ -58,13 +58,14 @@ import kotlinx.serialization.json.jsonObject
 
 /**
  * A socket the test opens, drops and sends frames over. [connect] opens it as the next connection,
- * `conn-2`, `conn-3`..., or fails while [refusals] are left.
+ * `conn-2`, `conn-3`..., or fails with [refusal] while [refusals] are left.
  */
 internal class FakeSocket : ChatSocket {
     val id = MutableStateFlow<String?>("conn-1")
     val down = MutableStateFlow(false)
     val connects = AtomicInteger()
     val refusals = AtomicInteger()
+    @Volatile var refusal: Exception = IOException("no route")
     private val listeners = CopyOnWriteArrayList<(String) -> Unit>()
     var closed = false
 
@@ -76,7 +77,7 @@ internal class FakeSocket : ChatSocket {
 
     override suspend fun connect() {
         connects.incrementAndGet()
-        if (refusals.getAndUpdate { maxOf(0, it - 1) } > 0) throw IOException("no route")
+        if (refusals.getAndUpdate { maxOf(0, it - 1) } > 0) throw refusal
         id.value = "conn-${connects.get() + 1}"
         down.value = false
     }
@@ -131,9 +132,13 @@ private fun message(
     text: String = id,
     updatedAt: String = "2026-12-10T10:00:00Z",
     extra: String = "",
+    user: String = "a1",
+    createdAt: String = "2026-12-10T09:00:00Z",
 ) =
-    """{"id": "$id", "text": "$text", "user": {"id": "a1"},
-        "created_at": "2026-12-10T09:00:00Z", "updated_at": "$updatedAt"$extra}"""
+    """{"id": "$id", "text": "$text", "user": {"id": "$user"},
+        "created_at": "$createdAt", "updated_at": "$updatedAt"$extra}"""
+
+private const val attachment = """, "attachments": [{"type": "image", "image_url": "https://x"}]"""
 
 private fun page(vararg messages: String) =
     """{"channel": {"cid": "agent:c1"}, "messages": [${messages.joinToString()}]}"""
@@ -422,6 +427,134 @@ class WatchedChannelTest {
             assertEquals(listOf("m1"), channel.texts)
             assertEquals(2, sent.size)
         }
+
+    @Test
+    fun `what arrives while the channel is read shows with the page, never after it`() =
+        runBlocking {
+            answer = {
+                socket.send(event("message.new", message("m2")))
+                HttpStatusCode.Created to page(message("m1"))
+            }
+
+            val channel = watch()
+
+            assertEquals(listOf("m1", "m2"), channel.texts)
+        }
+
+    @Test
+    fun `an answer that lists no messages leaves what is shown`() = runBlocking {
+        answer = { HttpStatusCode.Created to page(message("m1")) }
+        val channel = watch()
+        answer = { HttpStatusCode.Created to """{"channel": {"cid": "agent:c1"}}""" }
+
+        socket.id.value = "conn-2"
+
+        until { sent.size >= 2 }
+        Thread.sleep(200)
+        assertEquals(listOf("m1"), channel.texts)
+    }
+
+    @Test
+    fun `a user's messages deleted at once are marked deleted, or go when deleted for good`() =
+        runBlocking {
+            answer = {
+                HttpStatusCode.Created to
+                    page(
+                        message("m1"),
+                        message("m2", user = "u2", extra = attachment),
+                        message("m3", user = "u2"),
+                    )
+            }
+            val channel = watch()
+
+            // With no channel named, it is about every channel.
+            socket.send(
+                """{"type": "user.messages.deleted", "user": {"id": "u2"},
+                    "created_at": "2026-12-10T11:00:00Z"}"""
+            )
+            until { channel.messages.value.map { it.deletedAt != null } == listOf(false, true, true) }
+            assertEquals(emptyList(), channel.messages.value[1].attachments)
+
+            socket.send(
+                """{"type": "user.messages.deleted", "cid": "agent:c1", "user": {"id": "u2"},
+                    "hard_delete": true}"""
+            )
+            until { channel.texts == listOf("m1") }
+        }
+
+    @Test
+    fun `a restored message comes back where it was written, when that is among those loaded`() =
+        runBlocking {
+            answer = {
+                HttpStatusCode.Created to
+                    page(
+                        message("m1", createdAt = "2026-12-10T09:01:00Z"),
+                        message("m2", createdAt = "2026-12-10T09:02:00Z"),
+                    )
+            }
+            val channel = watch()
+            socket.send(
+                event("message.deleted", message("m1", createdAt = "2026-12-10T09:01:00Z"),
+                    extra = """, "hard_delete": true""")
+            )
+            until { channel.texts == listOf("m2") }
+
+            socket.send(
+                event("message.undeleted", message("m1", "back", "2026-12-10T10:00:09Z",
+                    createdAt = "2026-12-10T09:01:00Z"))
+            )
+
+            until { channel.texts == listOf("back", "m2") }
+        }
+
+    @Test
+    fun `a restored message from before those loaded waits for its page`() = runBlocking {
+        answer = {
+            HttpStatusCode.Created to
+                page(
+                    message("m2", createdAt = "2026-12-10T09:02:00Z"),
+                    message("m3", createdAt = "2026-12-10T09:03:00Z"),
+                )
+        }
+        val channel = watch(limit = 2)
+
+        socket.send(event("message.undeleted", message("m1", createdAt = "2026-12-10T09:01:00Z")))
+        socket.send(event("message.new", message("m4", createdAt = "2026-12-10T09:04:00Z")))
+
+        until { channel.texts == listOf("m2", "m3", "m4") }
+    }
+
+    @Test
+    fun `a deleted channel takes in nothing more and is never read again`() = runBlocking {
+        answer = { HttpStatusCode.Created to page(message("m1")) }
+        val channel = watch()
+
+        socket.send("""{"type": "channel.deleted", "cid": "agent:c1", "channel": {}}""")
+        socket.send(event("message.new", message("m2")))
+        socket.id.value = "conn-2"
+        Thread.sleep(300)
+        assertEquals(listOf("m1"), channel.texts)
+        assertEquals(1, sent.size)
+
+        // Nor is it stopped being watched: there is nothing left to watch.
+        scope.cancel()
+        Thread.sleep(200)
+        assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun `a channel the user was removed from takes in nothing more`() = runBlocking {
+        answer = { HttpStatusCode.Created to page(message("m1")) }
+        val channel = watch()
+
+        socket.send("""{"type": "notification.removed_from_channel", "cid": "agent:c1"}""")
+        socket.send(event("message.new", message("m2")))
+        socket.id.value = "conn-2"
+
+        Thread.sleep(300)
+        assertEquals(listOf("m1"), channel.texts)
+        assertEquals(1, sent.size)
+    }
 
     @Test
     fun `the last channel following a channel to go stops watching it`() = runBlocking {

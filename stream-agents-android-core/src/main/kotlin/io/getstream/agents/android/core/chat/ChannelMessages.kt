@@ -103,12 +103,16 @@ internal class ChannelMessages {
     /**
      * Takes in one of the channel's events, saying whether what it holds changed. A new message
      * joins the end; an update replaces the message; a message deleted for good goes, and one
-     * marked deleted is replaced. A message older than what the last watch read of it, as an update
+     * marked deleted is replaced. A restored message replaces the one held, or, when it is no
+     * longer held, comes back where it was written if that is among the messages loaded. A user's
+     * messages deleted at once go when deleted for good, and are marked deleted otherwise. A
+     * message older than what the last watch read of it, as an update
      * that came while the channel was read and is already in what was read, does not replace it.
      * After the first that does, events replace it in the order they come, which is Stream's,
      * whatever their timestamps say.
      */
     fun apply(event: ChatEvent): Boolean {
+        if (event.type == "user.messages.deleted") return deleteUserMessages(event)
         val message = event.message ?: return false
         val held = all.indexOfFirst { it.id == message.id }
         return when (event.type) {
@@ -127,6 +131,21 @@ internal class ChannelMessages {
                 all = all.replaced(held, message)
                 true
             }
+            "message.undeleted" -> {
+                if (message.isThreadReply) return false
+                if (held >= 0) {
+                    if (isOlderThanRead(message)) return false
+                    all = all.replaced(held, message)
+                    return true
+                }
+                val at = message.shown.createdAt
+                val oldest = all.firstOrNull()?.shown?.createdAt
+                // Back only among the messages loaded: one before them is read with its page.
+                if (!endOfOlder && (at == null || oldest == null || at < oldest)) return false
+                val after = if (at == null) -1 else all.indexOfFirst { it.shown.createdAt.isAfter(at) }
+                all = if (after < 0) all + message else all.toMutableList().apply { add(after, message) }
+                true
+            }
             "message.deleted" -> {
                 if (held < 0) return false
                 read.remove(message.id)
@@ -140,6 +159,37 @@ internal class ChannelMessages {
     }
 
     /**
+     * Takes in a `user.messages.deleted`: the messages its user wrote go when it deleted them for
+     * good, and are marked deleted when it was sent, or as they were, otherwise.
+     */
+    private fun deleteUserMessages(event: ChatEvent): Boolean {
+        val user = event.userId
+        if (user.isEmpty() || all.none { it.shown.userId == user }) return false
+        all =
+            all.mapNotNull { message ->
+                when {
+                    message.shown.userId != user -> message
+                    event.isHardDelete -> null
+                    message.shown.deletedAt != null -> message
+                    else -> {
+                        val at =
+                            event.createdAt
+                                ?: message.changedAt
+                                ?: message.shown.createdAt
+                                ?: Instant.fromEpochSeconds(0)
+                        message.copy(
+                            shown = message.shown.copy(deletedAt = at, attachments = emptyList()),
+                            changedAt = at,
+                        )
+                    }
+                }
+            }
+        for (message in all) if (message.shown.userId == user) read.remove(message.id)
+        if (event.isHardDelete) read.keys.retainAll(all.mapTo(HashSet()) { it.id })
+        return true
+    }
+
+    /**
      * Whether Stream changed [message] before the last watch read it. One that is not replaces what
      * was read, so the next event is taken as it comes. One that does not say when is not.
      */
@@ -150,6 +200,8 @@ internal class ChannelMessages {
         read.remove(message.id)
         return false
     }
+
+    private fun Instant?.isAfter(at: Instant): Boolean = this != null && this > at
 
     private fun List<ChatMessage>.replaced(index: Int, message: ChatMessage): List<ChatMessage> =
         toMutableList().also { it[index] = message }

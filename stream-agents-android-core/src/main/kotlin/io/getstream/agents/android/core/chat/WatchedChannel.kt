@@ -37,8 +37,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -57,7 +55,9 @@ import kotlinx.serialization.json.putJsonObject
  * read again, since a watch belongs to one connection. When Stream fails that, the channel asks
  * again after [retryWait], unless a socket that opens meanwhile is watched first; one Stream
  * refused for good is not asked again until the socket opens again. When [scope] ends, the channel
- * leaves the connection, which stops watching it after the last channel following it.
+ * leaves the connection, which stops watching it after the last channel following it. A channel
+ * deleted, or one the user was removed from, is let go of at once: it takes in nothing more and is
+ * never read again.
  */
 internal class WatchedChannel(
     private val cid: ChannelId,
@@ -90,6 +90,14 @@ internal class WatchedChannel(
 
     /** The socket the channel is watched over, read and written by the pump alone. */
     private var watched: String? = null
+
+    /** Signals taken out of [signals] ahead of their turn, taken first. The pump's alone. */
+    private val pending = ArrayDeque<Signal>()
+
+    /** Whether the channel was deleted, or the user removed from it. Written by the pump alone. */
+    @Volatile private var gone = false
+    private val left = AtomicBoolean(false)
+    private var subscription: AutoCloseable? = null
     private var failures = 0
     private var reminder: Job? = null
 
@@ -104,22 +112,23 @@ internal class WatchedChannel(
      */
     suspend fun start() {
         // Before the watch is asked for, so nothing it misses is lost: events queue meanwhile.
-        val subscription =
+        subscription =
             connection.subscribe { event ->
-                if (event.cid == cid.raw) signals.trySend(Signal.Event(event))
+                // One without a channel deleted a user's messages from every channel.
+                if (event.cid == cid.raw || event.cid.isEmpty() && event.type == USER_DELETED) {
+                    signals.trySend(Signal.Event(event))
+                }
             }
         connection.join(cid)
         try {
-            watch(connection.connectionId.filterNotNull().first())
+            watch(connection.connected())
         } catch (e: Throwable) {
-            subscription.close()
-            connection.leave(cid, watched = false)
+            letGo(watched = false)
             signals.close()
             throw e
         }
         scope.coroutineContext[Job]?.invokeOnCompletion {
-            subscription.close()
-            connection.leave(cid)
+            letGo(watched = true)
             signals.close()
         }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -127,16 +136,28 @@ internal class WatchedChannel(
                 if (id != null) signals.send(Signal.Connected(id))
             }
         }
-        scope.launch { for (signal in signals) take(signal) }
+        scope.launch {
+            while (true) {
+                val signal = pending.removeFirstOrNull() ?: signals.receiveCatching().getOrNull() ?: break
+                if (!gone) take(signal)
+            }
+        }
+    }
+
+    /** Stops taking the connection's events and leaves it, once. */
+    private fun letGo(watched: Boolean) {
+        if (!left.compareAndSet(false, true)) return
+        subscription?.close()
+        connection.leave(cid, watched)
     }
 
     override suspend fun loadOlder() {
         val oldest = lock.withLock { held.all.firstOrNull()?.id.takeUnless { held.endOfOlder } }
-        if (oldest == null || !pagingNow.compareAndSet(false, true)) return
+        if (oldest == null || gone || !pagingNow.compareAndSet(false, true)) return
         paging.value = true
         try {
             val page = connection.query(cid, olderPage(oldest), connectionId = null)
-            lock.withLock { if (held.loadOlder(page, oldest, pageSize)) publish() }
+            lock.withLock { if (!gone && held.loadOlder(page, oldest, pageSize)) publish() }
         } finally {
             pagingNow.set(false)
             paging.value = false
@@ -149,6 +170,14 @@ internal class WatchedChannel(
             is Signal.Remind -> if (signal.id != watched) rewatch(signal.id)
             is Signal.Event -> {
                 val event = signal.event
+                if (event.type in LEAVES) {
+                    // Gone, or no longer the user's: Stream has nothing more to send or read.
+                    gone = true
+                    reminder?.cancel()
+                    reminder = null
+                    letGo(watched = false)
+                    return
+                }
                 if (event.type == "channel.truncated") {
                     lock.withLock {
                         held.truncate(event.truncatedAt)
@@ -159,19 +188,36 @@ internal class WatchedChannel(
                     connection.connectionId.value?.let { rewatch(it) }
                     return
                 }
-                val message = event.message
-                if (
-                    event.type == "message.updated" &&
-                        message != null &&
-                        !message.isShadowed &&
-                        !message.isThreadReply
-                ) {
-                    // Every update, as each carries its own window of a reply's thinking.
-                    updated.tryEmit(message.shown)
-                }
+                handOn(event)
                 lock.withLock { if (held.apply(event)) publish() }
             }
         }
+    }
+
+    /** Hands on a message update, each one, as each carries its own window of a reply's thinking. */
+    private fun handOn(event: ChatEvent) {
+        val message = event.message ?: return
+        if (event.type == "message.updated" && !message.isShadowed && !message.isThreadReply) {
+            updated.tryEmit(message.shown)
+        }
+    }
+
+    /**
+     * Takes out of the queue the events about messages that came while the channel was read, up to
+     * the first other signal, which stays first in line.
+     */
+    private fun queuedEvents(): List<ChatEvent> {
+        val events = mutableListOf<ChatEvent>()
+        while (true) {
+            val next = pending.removeFirstOrNull() ?: signals.tryReceive().getOrNull() ?: break
+            val event = (next as? Signal.Event)?.event
+            if (event == null || event.type in LEAVES || event.type == "channel.truncated") {
+                pending.addFirst(next)
+                break
+            }
+            events += event
+        }
+        return events
     }
 
     /**
@@ -206,8 +252,14 @@ internal class WatchedChannel(
         connection.stopped(cid, id)
         val page = connection.query(cid, latestPage(), connectionId = id)
         watched = id
+        // Shown once, with what came while it was read taken in, so nothing shows the page without it.
+        val meanwhile = queuedEvents()
         lock.withLock {
             held.loadLatest(page, pageSize)
+            for (event in meanwhile) {
+                handOn(event)
+                held.apply(event)
+            }
             publish()
         }
     }
@@ -235,6 +287,16 @@ internal class WatchedChannel(
     private companion object {
         /** How many updates a collector that fell behind may miss the oldest of. */
         const val UPDATES_BUFFER = 256
+
+        const val USER_DELETED = "user.messages.deleted"
+
+        /** The events after which the channel is no longer the user's to read. */
+        val LEAVES =
+            setOf(
+                "channel.deleted",
+                "notification.channel_deleted",
+                "notification.removed_from_channel",
+            )
 
         /** 1 s, doubling to 25 s. */
         fun backoff(attempt: Int): Long = minOf(25_000L, 1_000L shl minOf(attempt, 5))
