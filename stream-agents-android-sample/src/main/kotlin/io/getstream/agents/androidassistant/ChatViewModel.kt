@@ -30,8 +30,12 @@ import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.SessionOptions
 import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.openui.generativeui.OpenUIRenderer
+import io.getstream.agents.android.ui.AIMessage
 import io.getstream.agents.android.ui.AIUIHost
 import io.getstream.agents.android.ui.AgentSessionState
+import io.getstream.agents.android.ui.MessageRole
+import io.getstream.agents.android.ui.SessionConnectionState
+import io.getstream.agents.android.ui.ThinkingStatus
 import io.getstream.agents.android.voice.VoiceSession
 import io.getstream.agents.androidassistant.components.TripComponents
 import kotlin.time.Duration.Companion.seconds
@@ -54,13 +58,16 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The conversation on screen, and switching to another.
  *
  * A new conversation's session opens as soon as it shows, and is deleted again if the person leaves
- * without sending anything, so it is not left in the list. A conversation from the list is followed
- * again by its id, and one that ended carries on when it is next asked something.
+ * before a question asked in it reached its channel, so it is not left in the list empty. A
+ * question still on its way as the person leaves is waited for: the conversation is kept if it
+ * lands, and deleted if it fails. A conversation from the list is followed again by its id, and one
+ * that ended carries on when it is next asked something.
  *
  * It lives as long as the activity, so turning the phone keeps the conversation, and picking
  * another one closes the last.
@@ -100,7 +107,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private var isAnnounced = false
 
     // A new conversation's session, opened as it showed and not used yet. Leaving without using it
-    // deletes it, so it is not left in the list.
+    // deletes it, once a question on its way failed, so it is not left in the list.
     private var unused: String? = null
 
     /**
@@ -408,9 +415,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             val session = state.session.filterNotNull().first()
             // An incognito session keeps nothing, so there is nothing to delete if it goes unused.
             if (sessionId == null && keepsNothing == null) unused = session.id
-            // The first message sent tells the list about a new conversation.
-            state.hasMessages.first { it }
-            markUsed(session)
+            // The first question to reach the channel tells the list about a new conversation: one
+            // that could not be sent, such as while the backend is down, leaves it unused.
+            state.messages.first { messages ->
+                messages.any { it.role == MessageRole.User && !it.isPending }
+            }
+            // One left while its question was on its way is no longer on screen: leaving keeps it.
+            if (states.value === state) markUsed(session)
         }
         return state
     }
@@ -418,16 +429,39 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * Closes the conversation on screen, and deletes a new one's session if it was never used.
      * Closing tells the router the conversation is over.
+     *
+     * A new conversation's question still on its way is waited for first, with the screen's scope,
+     * which is sending it, kept until then: cancelling it would cancel the send. The conversation
+     * is kept once the question lands, and deleted if it fails.
      */
     private fun leave() {
         val abandoned = unused
-        // Cancelling the screen's scope closes its session.
-        screenScope.cancel()
-        if (abandoned == null) return
+        val state = states.value
+        val scope = screenScope
+        if (abandoned == null) {
+            // Cancelling the screen's scope closes its session.
+            scope.cancel()
+            return
+        }
+        // Not the view model's scope: the question is waited for even as the activity goes.
+        CoroutineScope(Dispatchers.Main.immediate).launch {
+            // Still on its way after all that time: kept, as deleting it could lose it.
+            val landed =
+                withTimeoutOrNull(LANDING_WAIT) {
+                    combine(state.messages, state.status, state.connection, ::questionLanded)
+                        .filterNotNull()
+                        .first()
+                } ?: true
+            scope.cancel()
+            if (!landed) delete(abandoned)
+        }
+    }
+
+    private fun delete(sessionId: String) {
         CoroutineScope(Dispatchers.IO).launch {
             withContext(NonCancellable) {
                 try {
-                    Assistant.sessions.delete(abandoned)
+                    Assistant.sessions.delete(sessionId)
                 } catch (_: AgentsException) {
                     // Left in the list, untitled, which the person can delete there.
                 }
@@ -435,8 +469,32 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // Apart from the view model's scope, which goes with the activity before onCleared runs:
+    // leave()
+    // cancels it, once a question on its way has landed or failed.
     private fun newScreenScope(): CoroutineScope =
-        CoroutineScope(
-            viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job])
-        )
+        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private companion object {
+        /** How long leaving waits for a new conversation's question to land or fail. */
+        val LANDING_WAIT = 60.seconds
+    }
+}
+
+/**
+ * Whether the question asked in a new conversation reached its channel: true once it has, false
+ * once it failed or when nothing is on its way, and null while it still is.
+ */
+internal fun questionLanded(
+    messages: List<AIMessage>,
+    status: ThinkingStatus,
+    connection: SessionConnectionState,
+): Boolean? {
+    val asked = messages.filter { it.role == MessageRole.User }
+    return when {
+        asked.any { !it.isPending } -> true
+        asked.none { it.isPending } -> false
+        status is ThinkingStatus.Error || connection is SessionConnectionState.Failed -> false
+        else -> null
+    }
 }

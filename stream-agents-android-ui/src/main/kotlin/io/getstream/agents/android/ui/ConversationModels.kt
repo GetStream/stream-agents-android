@@ -244,4 +244,11 @@ public data class AIMessage(
     public val isGenerating: Boolean = false,
     public val parts: List<MessagePart> = emptyList(),
     public val attachments: List<MessageAttachment> = emptyList(),
-)
+) {
+    /**
+     * Whether it is the person's question on its way, shown before the conversation has it, or one
+     * that could not be sent.
+     */
+    public val isPending: Boolean
+        get() = id.startsWith(PENDING_MESSAGE_ID)
+}

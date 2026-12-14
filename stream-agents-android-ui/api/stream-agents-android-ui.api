@@ -18,6 +18,7 @@ public final class io/getstream/agents/android/ui/AIMessage {
 	public final fun getText ()Ljava/lang/String;
 	public fun hashCode ()I
 	public final fun isGenerating ()Z
+	public final fun isPending ()Z
 	public fun toString ()Ljava/lang/String;
 }
 
