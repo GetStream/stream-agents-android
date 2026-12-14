@@ -67,6 +67,11 @@ internal object StreamAIType {
         @Composable @ReadOnlyComposable get() = MaterialTheme.typography.bodySmall.sized(12, 16)
 }
 
-/** Copies [this] with the given size and line height in sp, and [weight] when set. */
+/** Copies [this] with the given size and line height in sp, [weight] if set, and zero tracking. */
 private fun TextStyle.sized(fontSize: Int, lineHeight: Int, weight: FontWeight? = null): TextStyle =
-    copy(fontSize = fontSize.sp, lineHeight = lineHeight.sp, fontWeight = weight ?: fontWeight)
+    copy(
+        fontSize = fontSize.sp,
+        lineHeight = lineHeight.sp,
+        letterSpacing = 0.sp,
+        fontWeight = weight ?: fontWeight,
+    )
