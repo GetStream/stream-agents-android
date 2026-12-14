@@ -41,6 +41,20 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.offset
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,12 +79,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -187,6 +199,7 @@ private fun MessageListContent(
     val status by state.status.collectAsStateWithLifecycle()
     val hasOlderMessages by state.hasOlderMessages.collectAsStateWithLifecycle()
     val isLoadingOlder by state.isLoadingOlderMessages.collectAsStateWithLifecycle()
+    val composerInset = LocalComposerInset.current
 
     // The rows show only the replies on screen, so the host takes every reply's UI first, and a
     // streamed card grows from its first piece to the whole document.
@@ -195,7 +208,7 @@ private fun MessageListContent(
     val thinking = status as? ThinkingStatus.Thinking
 
     if (messages.isEmpty() && thinking == null) {
-        Column(modifier = modifier.fillMaxSize()) {
+        Column(modifier = modifier.fillMaxSize().composerInsetPadding(composerInset)) {
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center,
@@ -299,6 +312,18 @@ private fun MessageListContent(
             }
     }
 
+    // Keep the latest message in view above the composer as it grows, or the keyboard opens.
+    LaunchedEffect(listState) {
+        snapshotFlow { composerInset() }
+            .collect {
+                if (autoScrollEnabled) {
+                    listState.requestScrollToItem(
+                        (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                    )
+                }
+            }
+    }
+
     // Load older pages when scrolling to the top.
     val shouldLoadOlder by
         remember(listState, hasOlderMessages, messages.size) {
@@ -317,12 +342,15 @@ private fun MessageListContent(
     }
 
     val showScrollToLatest by remember(listState) { derivedStateOf { listState.canScrollForward } }
+    val density = LocalDensity.current
+    val contentPadding =
+        remember(density, composerInset) { ComposerInsetPaddingValues(density, composerInset) }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             itemsIndexed(
@@ -402,9 +430,12 @@ private fun MessageListContent(
                 } else {
                     ExitTransition.None
                 },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            modifier =
+                Modifier.align(Alignment.BottomCenter).offset {
+                    IntOffset(0, -(composerInset() + 8.dp.roundToPx()))
+                },
         ) {
-            SmallFloatingActionButton(
+            ScrollToLatestButton(
                 onClick = {
                     autoScrollEnabled = true
                     val target = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
@@ -415,17 +446,70 @@ private fun MessageListContent(
                             listState.scrollToItem(target)
                         }
                     }
-                },
-                shape = CircleShape,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = stringResource(R.string.stream_ai_scroll_to_latest),
-                )
-            }
+                }
+            )
         }
+    }
+}
+
+/** A round button over the list that scrolls it back to the latest message. */
+@Composable
+private fun ScrollToLatestButton(onClick: () -> Unit) {
+    val tokens = streamAITokens()
+    Box(
+        modifier =
+            Modifier.size(40.dp)
+                .dropShadow(
+                    shape = CircleShape,
+                    shadow =
+                        Shadow(
+                            radius = 6.dp,
+                            color = tokens.shadowElevation2,
+                            offset = DpOffset(0.dp, 2.dp),
+                        ),
+                )
+                .clip(CircleShape)
+                .background(tokens.backgroundElevation1)
+                .border(1.dp, tokens.borderDefault, CircleShape)
+                .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.ArrowDownward,
+            contentDescription = stringResource(R.string.stream_ai_scroll_to_latest),
+            tint = tokens.textPrimary,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+/**
+ * The list's padding: [EdgePadding] on every side, and [inset] more at the bottom, read while the
+ * list measures so the list follows the composer without recomposing.
+ */
+private class ComposerInsetPaddingValues(
+    private val density: Density,
+    private val inset: () -> Int,
+) : PaddingValues {
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = EdgePadding
+
+    override fun calculateTopPadding(): Dp = EdgePadding
+
+    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = EdgePadding
+
+    override fun calculateBottomPadding(): Dp = EdgePadding + with(density) { inset().toDp() }
+
+    private companion object {
+        val EdgePadding = 16.dp
+    }
+}
+
+/** Pads the bottom by [inset] pixels, read while measuring. */
+private fun Modifier.composerInsetPadding(inset: () -> Int): Modifier = layout { measurable, constraints ->
+    val bottom = inset().coerceAtLeast(0)
+    val placeable = measurable.measure(constraints.offset(vertical = -bottom))
+    layout(placeable.width, constraints.constrainHeight(placeable.height + bottom)) {
+        placeable.place(0, 0)
     }
 }
 

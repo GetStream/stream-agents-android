@@ -17,6 +17,13 @@
 package io.getstream.agents.android.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -87,52 +94,84 @@ public fun AgentSessionScreen(
     CompositionLocalProvider(LocalShowToolCalls provides showToolCalls, LocalAIUIHost provides ui) {
         WithAgentSessionComponentFactory(componentFactory) {
             val factory = LocalAgentSessionComponentFactory.current
+            val showsConversation = showsConversation(connection, hasMessages)
+            val composerInsetPx = remember { mutableIntStateOf(0) }
+            val composerInset = remember { { composerInsetPx.intValue } }
             Scaffold(
                 modifier = modifier,
                 containerColor = containerColor,
-                contentWindowInsets = contentWindowInsets,
+                contentWindowInsets =
+                    contentWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 topBar = { factory.TopBar(TopBarParams(state = state, hasMessages = hasMessages)) },
-                bottomBar = {
-                    if (showsConversation(connection, hasMessages)) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
+            ) { innerPadding ->
+                CompositionLocalProvider(LocalComposerInset provides composerInset) {
+                    Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                        Box(
+                            modifier =
+                                Modifier.fillMaxSize()
+                                    .then(
+                                        if (showsConversation) Modifier
+                                        else
+                                            Modifier.windowInsetsPadding(
+                                                contentWindowInsets.only(WindowInsetsSides.Bottom)
+                                            )
+                                    ),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            if (suggestions.isNotEmpty() && !hasMessages) {
-                                val onSuggestionClick =
-                                    remember(state) {
-                                        { text: String -> state.createResponse(text) }
-                                    }
-                                factory.Suggestions(
-                                    SuggestionsParams(
-                                        suggestions = suggestions,
-                                        onSuggestionClick = onSuggestionClick,
-                                    )
+                            SessionPhaseContent(
+                                connection = connection,
+                                isOffline = isOffline,
+                                onRetry = onRetry,
+                                factory = factory,
+                                hasMessages = hasMessages,
+                            ) {
+                                SessionMessages(
+                                    state = state,
+                                    showToolCalls = showToolCalls,
+                                    isOffline = isOffline,
+                                    onRetry = onRetry,
+                                    ui = ui,
+                                    factory = factory,
                                 )
                             }
-                            factory.MessageComposer(MessageComposerParams(state = state))
                         }
-                    }
-                },
-            ) { innerPadding ->
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(innerPadding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    SessionPhaseContent(
-                        connection = connection,
-                        isOffline = isOffline,
-                        onRetry = onRetry,
-                        factory = factory,
-                        hasMessages = hasMessages,
-                    ) {
-                        SessionMessages(
-                            state = state,
-                            showToolCalls = showToolCalls,
-                            isOffline = isOffline,
-                            onRetry = onRetry,
-                            ui = ui,
-                            factory = factory,
-                        )
+                        if (showsConversation) {
+                            // The composer floats over the conversation, which scrolls on beneath
+                            // it and fades out under its gradient.
+                            val fade =
+                                if (containerColor.alpha == 0f) Modifier
+                                else
+                                    Modifier.background(
+                                        Brush.verticalGradient(
+                                            0f to containerColor.copy(alpha = 0f),
+                                            0.5f to containerColor,
+                                            1f to containerColor,
+                                        )
+                                    )
+                            Column(
+                                modifier =
+                                    Modifier.align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .onSizeChanged { composerInsetPx.intValue = it.height }
+                                        .then(fade)
+                                        .navigationBarsPadding()
+                                        .imePadding()
+                            ) {
+                                if (suggestions.isNotEmpty() && !hasMessages) {
+                                    val onSuggestionClick =
+                                        remember(state) {
+                                            { text: String -> state.createResponse(text) }
+                                        }
+                                    factory.Suggestions(
+                                        SuggestionsParams(
+                                            suggestions = suggestions,
+                                            onSuggestionClick = onSuggestionClick,
+                                        )
+                                    )
+                                }
+                                factory.MessageComposer(MessageComposerParams(state = state))
+                            }
+                        }
                     }
                 }
             }
@@ -214,6 +253,12 @@ internal fun SessionPhaseContent(
         SessionConnectionState.Ready -> Unit
     }
 }
+
+/**
+ * The height in pixels of the composer floating over the bottom of the conversation, so the
+ * message list keeps its last message clear of it. Read it only while measuring or drawing.
+ */
+internal val LocalComposerInset = staticCompositionLocalOf<() -> Int> { { 0 } }
 
 private val LocalSessionFactoryProvided = staticCompositionLocalOf { false }
 
