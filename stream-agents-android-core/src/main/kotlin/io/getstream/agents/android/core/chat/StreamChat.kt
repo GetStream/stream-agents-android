@@ -198,7 +198,16 @@ private class CoreSocket(private val client: StreamClient, scope: CoroutineScope
             )
 
     override suspend fun connect() {
-        client.connect().getOrThrow()
+        client.connect().onFailure { error ->
+            if (error is CancellationException) throw error
+            val said = (error as? StreamEndpointException)?.apiError
+            val status = said?.statusCode ?: throw error
+            val refusal = ChatRefusal(status, said.code, said.message ?: "status $status")
+            throw AgentsException.ChatFailed(
+                "Stream Chat refused the socket (${refusal.message})",
+                refusal,
+            )
+        }
     }
 
     override fun listen(onFrame: (String) -> Unit): AutoCloseable {

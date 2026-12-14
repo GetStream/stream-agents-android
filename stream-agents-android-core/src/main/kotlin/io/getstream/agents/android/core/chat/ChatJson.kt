@@ -71,6 +71,10 @@ internal class ChatEvent(
      * it names no time, and then they all went.
      */
     val truncatedAt: Instant? = null,
+    /** The user it is about, as whose messages a `user.messages.deleted` deleted, or empty. */
+    val userId: String = "",
+    /** When Stream sent it, or null when it does not say. */
+    val createdAt: Instant? = null,
 ) {
     companion object {
         /** Null for a frame that is not a JSON object with a type. */
@@ -85,6 +89,8 @@ internal class ChatEvent(
                 truncatedAt =
                     timestamp((fields["channel"] as? JsonObject)?.get("truncated_at"))
                         ?: timestamp(fields["truncated_at"]),
+                userId = (fields["user"] as? JsonObject)?.text("id").orEmpty(),
+                createdAt = timestamp(fields["created_at"]),
             )
         }
     }
@@ -127,13 +133,18 @@ internal class ChatRefusal(val status: Int, val code: Int?, reason: String) : Ex
     }
 }
 
-/** The messages of a channel query's answer, oldest first, as Stream lists them. */
+/**
+ * The messages of a channel query's answer, oldest first, as Stream lists them. Throws
+ * [AgentsException.ChatFailed] for an answer that is not JSON or lists no messages, which would
+ * otherwise read as a channel with none.
+ */
 internal fun chatPage(body: String): List<ChatMessage> {
     val answer =
         parse(body) ?: throw AgentsException.ChatFailed("Stream Chat's channel is not JSON")
-    return (answer["messages"] as? JsonArray).orEmpty().mapNotNull {
-        (it as? JsonObject)?.let(::chatMessage)
-    }
+    val messages =
+        answer["messages"] as? JsonArray
+            ?: throw AgentsException.ChatFailed("Stream Chat sent a channel without its messages")
+    return messages.mapNotNull { (it as? JsonObject)?.let(::chatMessage) }
 }
 
 /**
