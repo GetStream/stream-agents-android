@@ -378,7 +378,6 @@ public fun MessageComposer(
     val focusRequester = remember { FocusRequester() }
     var isFocused by remember { mutableStateOf(false) }
     // Hiding the keyboard (Back) leaves the field; showing it never does.
-    val focusManager = LocalFocusManager.current
     val imeVisible by rememberUpdatedState(WindowInsets.isImeVisible)
     LaunchedEffect(focusManager) {
         var wasVisible = imeVisible
@@ -621,7 +620,10 @@ public fun MessageComposer(
                         DictationMode.Listening -> {
                             ComposerIconButton(
                                 onClick = ::stopDictation,
-                                icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_recording_stop_fill),
+                                icon =
+                                    ImageVector.vectorResource(
+                                        R.drawable.stream_ai_ic_recording_stop_fill
+                                    ),
                                 contentDescription =
                                     stringResource(R.string.stream_ai_composer_stop_dictation),
                                 containerColor = tokens.buttonSecondaryBackground,
@@ -630,7 +632,10 @@ public fun MessageComposer(
                             if (isBusy) {
                                 ComposerIconButton(
                                     onClick = { state.interrupt() },
-                                    icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_recording_stop_fill),
+                                    icon =
+                                        ImageVector.vectorResource(
+                                            R.drawable.stream_ai_ic_recording_stop_fill
+                                        ),
                                     contentDescription =
                                         stringResource(R.string.stream_ai_composer_stop_generating),
                                     containerColor = tokens.accent,
@@ -639,7 +644,10 @@ public fun MessageComposer(
                             } else {
                                 ComposerIconButton(
                                     onClick = ::sendWhileDictating,
-                                    icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_arrow_up),
+                                    icon =
+                                        ImageVector.vectorResource(
+                                            R.drawable.stream_ai_ic_arrow_up
+                                        ),
                                     contentDescription =
                                         stringResource(R.string.stream_ai_composer_send_message),
                                     containerColor = tokens.accent,
@@ -651,7 +659,8 @@ public fun MessageComposer(
                             if (enableVoiceDictation && dictationAvailable) {
                                 ComposerIconButton(
                                     onClick = ::toggleDictation,
-                                    icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_voice),
+                                    icon =
+                                        ImageVector.vectorResource(R.drawable.stream_ai_ic_voice),
                                     contentDescription =
                                         stringResource(R.string.stream_ai_composer_voice_dictation),
                                     containerColor = Color.Transparent,
@@ -663,7 +672,10 @@ public fun MessageComposer(
                                 isBusy ->
                                     ComposerIconButton(
                                         onClick = { state.interrupt() },
-                                        icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_recording_stop_fill),
+                                        icon =
+                                            ImageVector.vectorResource(
+                                                R.drawable.stream_ai_ic_recording_stop_fill
+                                            ),
                                         contentDescription =
                                             stringResource(
                                                 R.string.stream_ai_composer_stop_generating
@@ -674,7 +686,10 @@ public fun MessageComposer(
                                 canSend ->
                                     ComposerIconButton(
                                         onClick = ::submit,
-                                        icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_arrow_up),
+                                        icon =
+                                            ImageVector.vectorResource(
+                                                R.drawable.stream_ai_ic_arrow_up
+                                            ),
                                         contentDescription =
                                             stringResource(
                                                 R.string.stream_ai_composer_send_message
