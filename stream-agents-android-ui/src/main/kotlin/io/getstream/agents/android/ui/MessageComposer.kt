@@ -71,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -80,12 +81,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -115,6 +118,7 @@ import androidx.compose.ui.unit.offset
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
+import kotlin.math.min
 
 /**
  * AI message composer drawn as one rounded field: queued photos at its top, the text, and the
@@ -336,6 +340,12 @@ public fun MessageComposer(
     }
     val stacked = isFocused || draft.isNotEmpty() || attachedUris.isNotEmpty()
     val contentScroll = rememberScrollState()
+    // New photos scroll a long draft back to the top, where they show.
+    var photoCount by remember { mutableIntStateOf(attachedUris.size) }
+    LaunchedEffect(attachedUris.size) {
+        if (attachedUris.size > photoCount) contentScroll.animateScrollTo(0)
+        photoCount = attachedUris.size
+    }
     // The field edits a value with a selection, so the caret can be kept in view; text set
     // elsewhere (dictation, sending) puts the caret at its end.
     var fieldValue by remember { mutableStateOf(TextFieldValue(draft)) }
@@ -436,6 +446,19 @@ public fun MessageComposer(
                                         else -> 14.dp
                                     },
                                 bottom = if (stacked) 2.dp else 0.dp,
+                            )
+                            .then(
+                                // Scrolled photos clip where the text does, 6dp further in.
+                                if (hasPhotos) {
+                                    Modifier.drawWithContent {
+                                        val inset = min(contentScroll.value.toFloat(), 6.dp.toPx())
+                                        clipRect(top = inset) {
+                                            this@drawWithContent.drawContent()
+                                        }
+                                    }
+                                } else {
+                                    Modifier
+                                }
                             )
                             .verticalScroll(contentScroll)
                 ) {

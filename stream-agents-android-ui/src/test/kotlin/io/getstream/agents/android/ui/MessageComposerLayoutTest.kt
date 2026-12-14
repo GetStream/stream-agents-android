@@ -16,10 +16,16 @@
 
 package io.getstream.agents.android.ui
 
+import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -33,6 +39,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityOptionsCompat
 import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -135,9 +142,48 @@ class MessageComposerLayoutTest {
         assertTrue(bounds.top >= 0.dp && bounds.bottom <= 60.dp, "field bounds $bounds")
     }
 
+    @Test
+    fun newPhotosScrollALongDraftBackToThem() {
+        val state =
+            AgentSessionState.preview(
+                messages = emptyList(),
+                status = ThinkingStatus.Idle,
+                reply = null,
+            )
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides PickedPhotos) {
+                StreamAITheme { MessageComposer(state = state) }
+            }
+        }
+
+        val field = compose.onNode(hasSetTextAction())
+        field.performClick()
+        // Far taller than the composer's cap, with the caret, and so the scroll, at its end.
+        field.performTextInput(List(20) { "Line $it" }.joinToString("\n"))
+        compose.onNodeWithContentDescription(AttachPhoto).performClick()
+
+        compose.onNodeWithContentDescription(AttachedPhoto).assertIsDisplayed()
+    }
+
+    /** Answers every photo pick with one photo. */
+    private object PickedPhotos : ActivityResultRegistryOwner {
+        override val activityResultRegistry: ActivityResultRegistry =
+            object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    dispatchResult(requestCode, listOf(Uri.parse("content://photos/1")))
+                }
+            }
+    }
+
     private companion object {
         const val SendMessage = "Send message"
         const val AttachPhoto = "Attach photo"
+        const val AttachedPhoto = "Attached photo"
         const val StopGenerating = "Stop generating"
         const val TrailingTag = "trailing"
     }
