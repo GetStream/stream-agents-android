@@ -110,6 +110,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.core.content.ContextCompat
@@ -631,7 +633,8 @@ private fun MeasureScope.measureComposerRows(
         }
     } else {
         val textWidth = (width - leadingSpan - actionsSpan).coerceAtLeast(0)
-        val textPlaceable = text.measure(Constraints(textWidth, textWidth, 0, constraints.maxHeight))
+        val textPlaceable =
+            text.measure(Constraints(textWidth, textWidth, 0, constraints.maxHeight))
         val height = maxOf(rowHeight, textPlaceable.height, leading.height, actions.height)
         layout(width, height) {
             leading.placeRelative(gutter, (height - leading.height) / 2)
