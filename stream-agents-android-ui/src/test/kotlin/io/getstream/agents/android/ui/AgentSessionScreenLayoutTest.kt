@@ -26,8 +26,10 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.dp
 import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -82,6 +84,25 @@ class AgentSessionScreenLayoutTest {
         compose.onNode(hasSetTextAction()).assertIsDisplayed()
     }
 
+    @Test
+    fun theComposerKeepsClearOfTheSideInsets() {
+        compose.setContent {
+            AgentSessionScreen(
+                state = longConversation(),
+                contentWindowInsets = WindowInsets(left = SIDE_INSET, right = SIDE_INSET),
+            )
+        }
+        compose.waitForIdle()
+
+        val root = compose.onRoot().getBoundsInRoot()
+        val composer = compose.onNode(hasSetTextAction()).getBoundsInRoot()
+        assertTrue(composer.left >= SIDE_INSET, "the composer starts at ${composer.left}")
+        assertTrue(
+            composer.right <= root.right - SIDE_INSET,
+            "the composer ends at ${composer.right} of ${root.right}",
+        )
+    }
+
     private fun scrollToLatestButtons(): Int =
         compose.onAllNodesWithContentDescription(SCROLL_TO_LATEST).fetchSemanticsNodes().size
 
@@ -101,5 +122,6 @@ class AgentSessionScreenLayoutTest {
         const val LAST_MESSAGE = "The last message"
         const val SCROLL_TO_LATEST = "Scroll to latest message"
         const val TIMEOUT_MS = 5_000L
+        val SIDE_INSET = 40.dp
     }
 }
