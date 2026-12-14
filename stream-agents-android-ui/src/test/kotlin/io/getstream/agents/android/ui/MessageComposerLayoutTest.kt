@@ -18,12 +18,14 @@ package io.getstream.agents.android.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -36,6 +38,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.test.assertTrue
 
 /** Which controls the composer field shows as it is idle, typed into, and busy. */
 @RunWith(RobolectricTestRunner::class)
@@ -108,6 +111,28 @@ class MessageComposerLayoutTest {
         field.performTextInput("h")
 
         field.assertIsFocused()
+    }
+
+    @Test
+    fun aShortSpaceKeepsTheFocusedTextVisible() {
+        val state =
+            AgentSessionState.preview(
+                messages = emptyList(),
+                status = ThinkingStatus.Idle,
+                reply = null,
+            )
+        compose.setContent {
+            StreamAITheme { Box(Modifier.height(60.dp)) { MessageComposer(state = state) } }
+        }
+
+        val field = compose.onNode(hasSetTextAction())
+        field.performClick()
+        field.performTextInput("hello")
+
+        field.assertIsDisplayed()
+        val bounds = field.getBoundsInRoot()
+        assertTrue(bounds.height > 0.dp, "field height ${bounds.height}")
+        assertTrue(bounds.top >= 0.dp && bounds.bottom <= 60.dp, "field bounds $bounds")
     }
 
     private companion object {
