@@ -60,13 +60,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -102,7 +98,9 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -407,7 +405,7 @@ public fun MessageComposer(
                             contentColor = tokens.textPrimary,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Add,
+                                imageVector = ImageVector.vectorResource(R.drawable.stream_ai_ic_plus),
                                 contentDescription =
                                     stringResource(R.string.stream_ai_composer_attach_photo),
                                 tint =
@@ -533,7 +531,11 @@ public fun MessageComposer(
                         ) {
                             Icon(
                                 imageVector =
-                                    if (isListening) Icons.Rounded.GraphicEq else Icons.Rounded.Mic,
+                                    if (isListening) {
+                                        Icons.Rounded.GraphicEq
+                                    } else {
+                                        ImageVector.vectorResource(R.drawable.stream_ai_ic_voice)
+                                    },
                                 contentDescription =
                                     stringResource(
                                         if (isListening) {
@@ -555,7 +557,10 @@ public fun MessageComposer(
                                 contentColor = tokens.textOnAccent,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.StopCircle,
+                                    imageVector =
+                                        ImageVector.vectorResource(
+                                            R.drawable.stream_ai_ic_recording_stop_fill
+                                        ),
                                     contentDescription =
                                         stringResource(R.string.stream_ai_composer_stop_generating),
                                     modifier = Modifier.size(20.dp),
@@ -569,7 +574,8 @@ public fun MessageComposer(
                                 contentColor = tokens.textOnAccent,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.ArrowUpward,
+                                    imageVector =
+                                        ImageVector.vectorResource(R.drawable.stream_ai_ic_arrow_up),
                                     contentDescription =
                                         stringResource(R.string.stream_ai_composer_send_message),
                                     modifier = Modifier.size(20.dp),
