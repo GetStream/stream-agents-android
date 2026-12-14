@@ -41,12 +41,14 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertTrue
 
 /** Which controls the composer field shows as it is idle, typed into, and busy. */
 @RunWith(RobolectricTestRunner::class)
@@ -124,11 +126,18 @@ class MessageComposerLayoutTest {
     @OptIn(ExperimentalLayoutApi::class)
     @Test
     fun hidingTheKeyboardLeavesTheFieldAndKeepsTheDraft() {
+        // A device is in touch mode after a tap; without it, clearing focus can hand it back.
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
         compose.runOnUiThread {
             WindowCompat.setDecorFitsSystemWindows(compose.activity.window, false)
         }
         var imeVisible = false
-        val state = AgentSessionState.preview(messages = emptyList(), status = ThinkingStatus.Idle, reply = null)
+        val state =
+            AgentSessionState.preview(
+                messages = emptyList(),
+                status = ThinkingStatus.Idle,
+                reply = null,
+            )
         compose.setContent {
             imeVisible = WindowInsets.isImeVisible
             StreamAITheme { MessageComposer(state = state) }
@@ -142,6 +151,7 @@ class MessageComposerLayoutTest {
         field.assertIsFocused()
 
         setKeyboardVisible(false)
+        assertFalse(imeVisible, "the hidden keyboard reaches the composition")
 
         field.assertIsNotFocused()
         field.assertTextContains("draft")
