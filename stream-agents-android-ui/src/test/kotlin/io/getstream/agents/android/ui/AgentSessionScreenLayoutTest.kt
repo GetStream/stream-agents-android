@@ -23,6 +23,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -60,10 +61,12 @@ class AgentSessionScreenLayoutTest {
         compose.waitForIdle()
 
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        compose.waitUntil(TIMEOUT_MS) { scrollToLatestButtons() == 1 }
         compose.onNodeWithContentDescription(SCROLL_TO_LATEST).assertIsDisplayed()
 
         compose.onNodeWithContentDescription(SCROLL_TO_LATEST).performClick()
-        compose.waitForIdle()
+        // The list scrolls back, then the button fades out.
+        compose.waitUntil(TIMEOUT_MS) { scrollToLatestButtons() == 0 }
         compose.onNodeWithContentDescription(SCROLL_TO_LATEST).assertDoesNotExist()
     }
 
@@ -76,6 +79,9 @@ class AgentSessionScreenLayoutTest {
 
         compose.onNode(hasSetTextAction()).assertIsDisplayed()
     }
+
+    private fun scrollToLatestButtons(): Int =
+        compose.onAllNodesWithContentDescription(SCROLL_TO_LATEST).fetchSemanticsNodes().size
 
     private fun longConversation(): AgentSessionState =
         AgentSessionState.preview(
@@ -92,5 +98,6 @@ class AgentSessionScreenLayoutTest {
         const val MESSAGE_COUNT = 20
         const val LAST_MESSAGE = "The last message"
         const val SCROLL_TO_LATEST = "Scroll to latest message"
+        const val TIMEOUT_MS = 5_000L
     }
 }
