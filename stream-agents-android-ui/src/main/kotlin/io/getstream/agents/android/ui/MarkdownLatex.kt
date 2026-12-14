@@ -577,7 +577,8 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(
     while (i < line.length) {
         val span = if (depth < MaxInlineDepth) inlineSpanAt(line, i) else null
         if (span == null) {
-            i++
+            // A backtick run nothing closes is text, all of it: its last backtick opens nothing.
+            i = if (line[i] == '`') backtickRunEnd(line, i) else i + 1
             continue
         }
         append(line, plainStart, i)
@@ -610,16 +611,24 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(
 
 private fun inlineSpanAt(line: String, i: Int): InlineSpan? =
     when (val c = line[i]) {
-        '`' -> {
-            val close = line.indexOf('`', i + 1)
-            if (close > i + 1) InlineSpan(close + 1, line.substring(i + 1, close), InlineKind.Code)
-            else null
-        }
+        '`' -> codeSpanAt(line, i)
         '*',
         '_' -> emphasisAt(line, i, c)
         '[' -> linkAt(line, i)
         else -> null
     }
+
+/** Inline code opened by the backtick run at [i]: up to the next run of the same length. */
+private fun codeSpanAt(line: String, i: Int): InlineSpan? {
+    val open = backtickRunEnd(line, i) - i
+    val close = codeSpanClose(line, i + open, open)
+    if (close < 0) return null
+    return InlineSpan(
+        close + open,
+        codeSpanContent(line.substring(i + open, close)),
+        InlineKind.Code,
+    )
+}
 
 private fun emphasisAt(line: String, i: Int, marker: Char): InlineSpan? {
     // An underscore inside a word, as in snake_case, is not emphasis.
@@ -1013,30 +1022,26 @@ internal fun parseMarkdownWithLatex(input: String): List<MarkdownSegment> {
         }
     }
 
+    // Code as CommonMark reads it is kept verbatim, and math never reaches into it.
+    val code = codeRanges(input)
+    var nextCode = 0
+    fun nextCodeStart(): Int = if (nextCode < code.size) code[nextCode].first else n
+
     while (i < n) {
-        // 1. Preserve fenced code blocks ```...``` verbatim
-        if (input.startsWith("```", i)) {
-            val end = input.indexOf("```", i + 3)
-            val closeEnd = if (end >= 0) end + 3 else n
-            md.append(input, i, closeEnd)
-            i = closeEnd
+        // 1-2. Preserve fenced, indented, and inline code verbatim
+        if (i == nextCodeStart()) {
+            val end = code[nextCode].last + 1
+            md.append(input, i, end)
+            i = end
+            nextCode++
             continue
         }
-
-        // 2. Preserve inline code spans `...` verbatim
-        if (input[i] == '`') {
-            val end = input.indexOf('`', i + 1)
-            if (end > i) {
-                md.append(input, i, end + 1)
-                i = end + 1
-                continue
-            }
-        }
+        val limit = nextCodeStart()
 
         // 3. Display math: $$ ... $$
         if (input.startsWith("$$", i) && !isEscaped(input, i)) {
             val end = findClosingDelimiter(input, i + 2, "$$")
-            if (end > i + 2) {
+            if (end > i + 2 && end + 2 <= limit) {
                 val expr = input.substring(i + 2, end).trim()
                 if (expr.isNotEmpty()) {
                     flushMarkdown()
@@ -1050,7 +1055,7 @@ internal fun parseMarkdownWithLatex(input: String): List<MarkdownSegment> {
         // 4. Display math: \[ ... \]
         if (input.startsWith("\\[", i) && !isEscaped(input, i)) {
             val end = findClosingDelimiter(input, i + 2, "\\]")
-            if (end > i + 2) {
+            if (end > i + 2 && end + 2 <= limit) {
                 val expr = input.substring(i + 2, end).trim()
                 if (expr.isNotEmpty()) {
                     flushMarkdown()
@@ -1064,7 +1069,7 @@ internal fun parseMarkdownWithLatex(input: String): List<MarkdownSegment> {
         // 5. Inline math: \( ... \)
         if (input.startsWith("\\(", i) && !isEscaped(input, i)) {
             val end = findClosingDelimiter(input, i + 2, "\\)")
-            if (end > i + 2) {
+            if (end > i + 2 && end + 2 <= limit) {
                 val expr = input.substring(i + 2, end).trim()
                 md.append(formatInlineLatex(expr))
                 i = end + 2
@@ -1075,7 +1080,7 @@ internal fun parseMarkdownWithLatex(input: String): List<MarkdownSegment> {
         // 6. Inline math: $ ... $ (skip currency like "$5" or "$19.99 and $20")
         if (input[i] == '$' && !isEscaped(input, i) && i + 1 < n && !input[i + 1].isWhitespace()) {
             val end = findInlineDollarEnd(input, i + 1)
-            if (end > i + 1) {
+            if (end > i + 1 && end + 1 <= limit) {
                 val expr = input.substring(i + 1, end)
                 if (looksLikeLatex(expr)) {
                     md.append(formatInlineLatex(expr))
@@ -1092,6 +1097,181 @@ internal fun parseMarkdownWithLatex(input: String): List<MarkdownSegment> {
     flushMarkdown()
     return out.ifEmpty { listOf(MarkdownSegment.Markdown("")) }
 }
+
+/**
+ * Where [text] holds code, in order: fences opened at the start of a line with three or more
+ * backticks or tildes (up to three spaces in), to a closing fence of the same character at least as
+ * long or, still streaming in, to the end; indented code, four spaces or a tab in at the start or
+ * after a blank line, outside a list; and inline code, from a backtick run to the next run of the
+ * same length within its paragraph. A backtick run nothing closes is text.
+ */
+private fun codeRanges(text: String): List<IntRange> {
+    val out = mutableListOf<IntRange>()
+    var i = 0
+    var previousBlank = true
+    var previousIndentedCode = false
+    var inList = false
+    while (i < text.length) {
+        if (i == 0 || text[i - 1] == '\n') {
+            val lineEnd = text.indexOf('\n', i).let { if (it < 0) text.length else it }
+            val blank = (i until lineEnd).all { text[it] == ' ' || text[it] == '\t' }
+            val indent = indentColumns(text, i, lineEnd)
+            // In a list a fence may sit as deep as its item's content.
+            val fenceIndent = if (inList) Int.MAX_VALUE else 3
+            val fence = fenceAt(text, i, lineEnd, fenceIndent)
+            when {
+                fence != null -> {
+                    val end = fenceEnd(text, lineEnd, fence, minOf(fenceIndent, fence.indent + 3))
+                    out += i until end
+                    i = end
+                    previousBlank = false
+                    previousIndentedCode = false
+                    continue
+                }
+                !blank && indent >= 4 && (previousBlank || previousIndentedCode) && !inList -> {
+                    out += i until lineEnd
+                    i = lineEnd
+                    previousBlank = false
+                    previousIndentedCode = true
+                    continue
+                }
+                blank -> Unit
+                // A list goes on through its lazy lines and its indented ones, and ends at a line
+                // after a blank one that is neither.
+                indent < 4 -> inList = isListItem(text, i, lineEnd) || (inList && !previousBlank)
+            }
+            previousBlank = blank
+            previousIndentedCode = false
+        }
+        if (text[i] == '`') {
+            val run = backtickRunEnd(text, i) - i
+            val close = codeSpanClose(text, i + run, run, if (inList) Int.MAX_VALUE else 3)
+            if (close >= 0) {
+                out += i until close + run
+                i = close + run
+            } else {
+                i += run
+            }
+            continue
+        }
+        i++
+    }
+    return out
+}
+
+private class Fence(val marker: Char, val length: Int, val indent: Int)
+
+/** The fence opening the line at [start], at most [maxIndent] in, or null when none does. */
+private fun fenceAt(text: String, start: Int, lineEnd: Int, maxIndent: Int): Fence? {
+    var i = start
+    while (i < lineEnd && i - start < maxIndent && isIndent(text[i], maxIndent)) i++
+    if (i >= lineEnd || (text[i] != '`' && text[i] != '~')) return null
+    val marker = text[i]
+    var end = i
+    while (end < lineEnd && text[end] == marker) end++
+    if (end - i < 3) return null
+    // A backtick in the info string makes the line inline code, not a fence.
+    if (marker == '`' && text.indexOf('`', end).let { it in 0 until lineEnd }) return null
+    return Fence(marker, end - i, i - start)
+}
+
+// Past three columns a tab indents as well as spaces do.
+private fun isIndent(c: Char, maxIndent: Int): Boolean = c == ' ' || (maxIndent > 3 && c == '\t')
+
+/**
+ * Where [fence], its opening line ending at [openLineEnd], ends: at the end of its closing line, at
+ * most [maxIndent] in, or at the end of [text] while it is still streaming in.
+ */
+private fun fenceEnd(text: String, openLineEnd: Int, fence: Fence, maxIndent: Int): Int {
+    var lineStart = openLineEnd + 1
+    while (lineStart < text.length) {
+        val lineEnd = text.indexOf('\n', lineStart).let { if (it < 0) text.length else it }
+        var i = lineStart
+        while (i < lineEnd && i - lineStart < maxIndent && isIndent(text[i], maxIndent)) i++
+        var run = i
+        while (run < lineEnd && text[run] == fence.marker) run++
+        if (
+            run - i >= fence.length &&
+                (run until lineEnd).all { text[it] == ' ' || text[it] == '\t' }
+        ) {
+            return lineEnd
+        }
+        lineStart = lineEnd + 1
+    }
+    return text.length
+}
+
+private fun indentColumns(text: String, start: Int, lineEnd: Int): Int {
+    var columns = 0
+    var i = start
+    while (i < lineEnd && columns < 4) {
+        when (text[i]) {
+            ' ' -> columns++
+            '\t' -> columns += 4 - columns % 4
+            else -> return columns
+        }
+        i++
+    }
+    return columns
+}
+
+private fun isListItem(text: String, start: Int, lineEnd: Int): Boolean {
+    var i = start
+    while (i < lineEnd && text[i] == ' ') i++
+    if (i >= lineEnd) return false
+    if (text[i] == '-' || text[i] == '*' || text[i] == '+') {
+        i++
+    } else {
+        val digits = i
+        while (i < lineEnd && text[i].isDigit()) i++
+        if (i == digits || i - digits > 9 || i >= lineEnd || (text[i] != '.' && text[i] != ')')) {
+            return false
+        }
+        i++
+    }
+    return i == lineEnd || text[i] == ' ' || text[i] == '\t'
+}
+
+private fun backtickRunEnd(text: String, start: Int): Int {
+    var end = start
+    while (end < text.length && text[end] == '`') end++
+    return end
+}
+
+/**
+ * Where the backtick run of [length] closing inline code opened before [from] starts, or -1 when
+ * the paragraph ends first: at a blank line, a line opening a fence, or the end of [text].
+ */
+private fun codeSpanClose(text: String, from: Int, length: Int, fenceIndent: Int = 3): Int {
+    var i = from
+    while (i < text.length) {
+        when (text[i]) {
+            '`' -> {
+                val end = backtickRunEnd(text, i)
+                if (end - i == length) return i
+                i = end
+            }
+            '\n' -> {
+                val lineEnd = text.indexOf('\n', i + 1).let { if (it < 0) text.length else it }
+                val blank = (i + 1 until lineEnd).all { text[it] == ' ' || text[it] == '\t' }
+                if (blank || fenceAt(text, i + 1, lineEnd, fenceIndent) != null) return -1
+                i++
+            }
+            else -> i++
+        }
+    }
+    return -1
+}
+
+/**
+ * Inline code's content: one space on each side goes, when both have one and it isn't all spaces.
+ */
+private fun codeSpanContent(raw: String): String =
+    if (raw.length >= 2 && raw.first() == ' ' && raw.last() == ' ' && raw.isNotBlank()) {
+        raw.substring(1, raw.length - 1)
+    } else {
+        raw
+    }
 
 private fun isEscaped(text: String, index: Int): Boolean {
     var backslashes = 0
