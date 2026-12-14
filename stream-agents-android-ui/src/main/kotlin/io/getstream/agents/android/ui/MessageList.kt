@@ -85,6 +85,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -243,7 +244,7 @@ private fun MessageListContent(
     val showThinking = thinking != null && !isStreamingAssistantText
     val activeThinking = thinking?.takeIf { !isStreamingAssistantText }
 
-    var autoScrollEnabled by remember { mutableStateOf(true) }
+    var autoScrollEnabled by rememberSaveable { mutableStateOf(true) }
 
     // When the latest turn began thinking, so its clock counts on into the reply's first reasoning.
     var thinkingSince by remember(latestUserId) { mutableStateOf<Long?>(null) }
@@ -320,6 +321,18 @@ private fun MessageListContent(
                 // A scroll already on its way to the latest message lands clear of the composer.
                 val last = listState.layoutInfo.totalItemsCount - 1
                 if (autoScrollEnabled && last > 0 && !listState.isScrollInProgress) {
+                    listState.requestScrollToItem(last)
+                }
+            }
+    }
+
+    // A rotation keeps the scroll offset but not the pin, so return to the latest message.
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.layoutInfo.viewportSize }
+            .distinctUntilChanged()
+            .collect {
+                val last = listState.layoutInfo.totalItemsCount - 1
+                if (autoScrollEnabled && last > 0 && listState.canScrollForward) {
                     listState.requestScrollToItem(last)
                 }
             }
