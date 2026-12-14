@@ -26,9 +26,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Functions
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +55,7 @@ import io.getstream.agents.android.ui.AgentSessionComponentFactory
 import io.getstream.agents.android.ui.AgentSessionScreen
 import io.getstream.agents.android.ui.AgentSessionState
 import io.getstream.agents.android.ui.StreamAITheme
+import io.getstream.agents.android.ui.Suggestion
 import io.getstream.agents.android.ui.TopBarParams
 import io.getstream.agents.android.ui.rememberAgentSessionState
 import io.getstream.agents.android.voice.CallConnectionState
@@ -140,13 +146,7 @@ private fun DefaultAgentApp(
     } else {
         AgentSessionScreen(
             state = state,
-            suggestions =
-                listOf(
-                    "What's the weather in Amsterdam?",
-                    "Derive the quadratic formula in LaTeX",
-                    "Search my portfolio projects",
-                    "Compare REST vs GraphQL in a table",
-                ),
+            suggestions = demoSuggestions,
             componentFactory =
                 remember(darkTheme, onToggleTheme) {
                     DemoComponentFactory(
@@ -159,7 +159,42 @@ private fun DefaultAgentApp(
     }
 }
 
-/** Puts the theme toggle and the voice button in the screen's top bar. */
+private val demoSuggestions =
+    listOf(
+        Suggestion(
+            title = "Check the weather",
+            description = "Live conditions in Amsterdam right now.",
+            icon = Icons.Outlined.WbSunny,
+            prompt = "What's the weather in Amsterdam?",
+            actionLabel = "Check it",
+        ),
+        Suggestion(
+            title = "Derive a formula",
+            description = "The quadratic formula, step by step in LaTeX.",
+            icon = Icons.Outlined.Functions,
+            prompt = "Derive the quadratic formula in LaTeX",
+            actionLabel = "Derive it",
+        ),
+        Suggestion(
+            title = "Search my portfolio",
+            description = "Find projects, case studies and their impact.",
+            icon = Icons.Outlined.Search,
+            prompt = "Search my portfolio projects",
+            actionLabel = "Search",
+        ),
+        Suggestion(
+            title = "Compare REST and GraphQL",
+            description = "The trade-offs side by side in a table.",
+            icon = Icons.Outlined.TableChart,
+            prompt = "Compare REST vs GraphQL in a table",
+            actionLabel = "Compare",
+        ),
+    )
+
+/**
+ * Puts the theme toggle and the voice button in the screen's top bar, and a close button while the
+ * suggestions show as a list.
+ */
 private class DemoComponentFactory(
     private val darkTheme: Boolean,
     private val onToggleTheme: () -> Unit,
@@ -170,6 +205,13 @@ private class DemoComponentFactory(
     override fun TopBar(params: TopBarParams) {
         TopAppBar(
             title = { Text("Stream Agent") },
+            navigationIcon = {
+                params.onCloseSuggestions?.let { onClose ->
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Close suggestions")
+                    }
+                }
+            },
             actions = {
                 IconButton(onClick = onToggleTheme) {
                     Icon(
