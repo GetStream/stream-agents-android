@@ -152,6 +152,10 @@ public data class TurnMessage(
                             if (waiting != null) {
                                 put("target_user_id", userId)
                                 put("approval", approval(waiting))
+                                // What the call will send, so nothing is allowed blind.
+                                waiting.call.arguments
+                                    .takeIf { it.isNotBlank() }
+                                    ?.let { put("arguments", it) }
                             }
                         }
                         steps += Step("ai_tool_call", fields)

@@ -135,7 +135,13 @@ public enum class ToolCallStatus {
     }
 }
 
-/** Interactive approval prompt shown by [ToolApprovalCard] in chat and voice. */
+/**
+ * Interactive approval prompt shown by [ToolApprovalCard] in chat and voice.
+ *
+ * @property arguments What the call will send, as the JSON the agent wrote, so nothing is allowed
+ *   blind; null when it shows none. The router shows arguments of up to 512 bytes on a reply and
+ *   sums up longer ones in [message] instead.
+ */
 @Immutable
 public data class ToolApproval(
     public val id: String = "",
@@ -146,6 +152,7 @@ public data class ToolApproval(
     public val declineTitle: String = "",
     public val isSending: Boolean = false,
     public val failed: Boolean = false,
+    public val arguments: String? = null,
 )
 
 /** Interactive OAuth / connector sign-in prompt shown by [ToolAuthorizationCard]. */

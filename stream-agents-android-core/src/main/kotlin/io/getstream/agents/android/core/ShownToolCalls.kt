@@ -76,16 +76,21 @@ public fun AgentSession.shownToolCall(
 
 /**
  * A value Stream Chat read from JSON, as JSON again: keys sorted, as the conversation's cards write
- * them, and a whole number Stream Chat read as a `Double` written whole.
+ * them (or in the order read, when not [sortKeys]), and a whole number Stream Chat read as a
+ * `Double` written whole.
  */
-private fun Any?.asJson(): JsonElement =
+internal fun Any?.asJson(sortKeys: Boolean = true): JsonElement =
     when (this) {
         null -> JsonNull
+        is JsonElement -> this
         is Map<*, *> ->
             JsonObject(
-                entries.map { it.key.toString() to it.value.asJson() }.sortedBy { it.first }.toMap()
+                entries
+                    .map { it.key.toString() to it.value.asJson(sortKeys) }
+                    .let { pairs -> if (sortKeys) pairs.sortedBy { it.first } else pairs }
+                    .toMap()
             )
-        is List<*> -> JsonArray(map { it.asJson() })
+        is List<*> -> JsonArray(map { it.asJson(sortKeys) })
         is Double,
         is Float ->
             (this as Number).toDouble().let { number ->

@@ -73,7 +73,12 @@ public enum class VoiceVisual {
     Wave,
 }
 
-/** Interactive approval prompt shown during a voice call by [VoiceToolApprovalCard]. */
+/**
+ * Interactive approval prompt shown during a voice call by [VoiceToolApprovalCard].
+ *
+ * @property arguments What the call will send, as the JSON the agent wrote, so nothing is allowed
+ *   blind; null when it sends none.
+ */
 @Immutable
 public data class VoiceToolApproval(
     public val id: String = "",
@@ -84,6 +89,7 @@ public data class VoiceToolApproval(
     public val declineTitle: String = "",
     public val isSending: Boolean = false,
     public val failed: Boolean = false,
+    public val arguments: String? = null,
 )
 
 /** High-level voice session phase with debounced transitions. */
@@ -780,6 +786,7 @@ private fun ToolApprovalRequest.toVoiceToolApproval(
         declineTitle = approval.declineTitle?.takeIf { it.isNotBlank() }.orEmpty(),
         isSending = existing?.isSending == true,
         failed = existing?.failed == true,
+        arguments = call.arguments.ifBlank { null },
     )
 
 private fun isVoiceOfflineError(error: Throwable?): Boolean {

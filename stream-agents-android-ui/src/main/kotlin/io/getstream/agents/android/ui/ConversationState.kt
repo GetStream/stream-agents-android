@@ -43,6 +43,7 @@ import io.getstream.agents.android.core.conversationChannel
 import io.getstream.agents.android.core.overlay
 import io.getstream.agents.android.core.read
 import io.getstream.agents.android.core.shownToolCall
+import io.getstream.agents.android.core.toolArgumentsJson
 import io.getstream.agents.android.core.turnMessages
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -1107,6 +1108,7 @@ private fun parseToolApproval(
             reason = (map["reason"] as? String)?.takeIf { it.isNotBlank() },
             allowTitle = (map["allow_title"] as? String)?.takeIf { it.isNotBlank() }.orEmpty(),
             declineTitle = (map["decline_title"] as? String)?.takeIf { it.isNotBlank() }.orEmpty(),
+            arguments = toolArgumentsJson(fields["arguments"]),
         )
     }
     if (status == ToolCallStatus.AwaitingApproval) {
@@ -1114,6 +1116,7 @@ private fun parseToolApproval(
             id = id,
             title = displayTitle ?: humanizeToolName(name),
             message = summary.orEmpty(),
+            arguments = toolArgumentsJson(fields["arguments"]),
         )
     }
     return null

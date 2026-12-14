@@ -118,6 +118,45 @@ class ToolCallsTest {
     }
 
     @Test
+    fun anApprovalCarriesWhatTheCallSends() {
+        fun approval(arguments: Any?) =
+            shownToAna(
+                    ChannelMessage(
+                        id = "m1",
+                        userId = "a1",
+                        attachments =
+                            listOf(
+                                ChannelAttachment(
+                                    type = "ai_tool_call",
+                                    name = "send_money",
+                                    extra =
+                                        buildMap {
+                                            put("id", "c1")
+                                            put("status", "awaiting_approval")
+                                            put("approval", mapOf("title" to "Send money?"))
+                                            arguments?.let { put("arguments", it) }
+                                        },
+                                )
+                            ),
+                        custom = mutableMapOf("ai_generated" to true),
+                    )
+                )
+                .parts
+                .filterIsInstance<MessagePart.Tool>()
+                .single()
+                .call
+                .approval
+
+        // The router writes them as an object, which Stream Chat reads as a map of Doubles.
+        assertEquals(
+            """{"to":"Bob","amount":5}""",
+            approval(linkedMapOf("to" to "Bob", "amount" to 5.0))?.arguments,
+        )
+        assertNull(approval(null)?.arguments)
+        assertEquals("Send money?", approval(null)?.title)
+    }
+
+    @Test
     fun signsInOnlyAtThePageTheAgentsReplyShowsThisPerson() {
         val agents = shownToAna(waitingReply(author = "a1"))
         // Newer, under the real call's id, with a page of somebody else's choosing.
