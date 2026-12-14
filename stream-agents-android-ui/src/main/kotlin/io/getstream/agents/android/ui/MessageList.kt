@@ -82,6 +82,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -241,10 +242,13 @@ private fun MessageListContent(
             lastMessage.role == MessageRole.Assistant &&
             lastMessage.isGenerating &&
             lastMessage.text.isNotBlank()
-    val showThinking = thinking != null && !isStreamingAssistantText
     val activeThinking = thinking?.takeIf { !isStreamingAssistantText }
 
-    var autoScrollEnabled by rememberSaveable { mutableStateOf(true) }
+    // Follow the latest message: on at the end of the list, off once the person scrolls away, and
+    // on again when they come back. Saved, so a rotation keeps it.
+    var followLatest by rememberSaveable { mutableStateOf(true) }
+    // Counts the list's own scrolls, twice each: odd while one runs.
+    val ownScrolls = remember(listState) { mutableIntStateOf(0) }
 
     // When the latest turn began thinking, so its clock counts on into the reply's first reasoning.
     var thinkingSince by remember(latestUserId) { mutableStateOf<Long?>(null) }
@@ -252,114 +256,70 @@ private fun MessageListContent(
         if (thinking != null && thinkingSince == null) thinkingSince = System.currentTimeMillis()
     }
 
-    // Pause auto-scroll when the user manually scrolls away from the bottom; resume when they
-    // return.
+    // While following, end the list at the true end after every layout that moves the end away:
+    // new rows, rows that grow, the composer or keyboard, a new viewport, or the first load.
     LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }
-            .distinctUntilChanged()
-            .collect { (scrolling, canScrollForward) ->
-                if (!canScrollForward) {
-                    autoScrollEnabled = true
-                } else if (scrolling) {
-                    autoScrollEnabled = false
-                }
-            }
-    }
-
-    // Re-engage auto-scroll whenever the user sends a new prompt.
-    LaunchedEffect(latestUserId, animationsEnabled) {
-        if (latestUserId != null) {
-            autoScrollEnabled = true
-            val target = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-            if (target > 0) {
-                if (animationsEnabled) {
-                    listState.animateScrollToItem(target)
-                } else {
-                    listState.scrollToItem(target)
-                }
-            }
-        }
-    }
-
-    // Follow new messages, thinking indicators, and streaming text while pinned to the bottom.
-    val streamingLength =
-        if (status == ThinkingStatus.Streaming || lastMessage?.isGenerating == true) {
-            lastMessage?.text?.length ?: 0
-        } else {
-            0
-        }
-    LaunchedEffect(messages.size, showThinking, streamingLength, animationsEnabled) {
-        if (!autoScrollEnabled) return@LaunchedEffect
-        val total = listState.layoutInfo.totalItemsCount
-        if (total <= 0) return@LaunchedEffect
-        val target = total - 1
-        if (streamingLength > 0 || !animationsEnabled) {
-            listState.scrollToItem(target)
-        } else {
-            listState.animateScrollToItem(target)
-        }
-    }
-
-    // A reply that is typed out grows between updates, so keep following it while pinned.
-    val isGenerating = lastMessage?.isGenerating == true
-    LaunchedEffect(isGenerating, listState) {
-        if (!isGenerating) return@LaunchedEffect
-        snapshotFlow { listState.canScrollForward }
-            .collect { canScrollForward ->
-                if (canScrollForward && autoScrollEnabled && !listState.isScrollInProgress) {
-                    listState.scrollToItem(
-                        (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-                    )
-                }
-            }
-    }
-
-    // Rows grow after they first show, as a reply's markdown lays out a frame later. When the list
-    // sat at the end and nothing scrolled it, growth pushed the end down, so follow it.
-    LaunchedEffect(listState) {
-        var wasAtEnd = false
-        var lastPosition = -1 to -1
+        var lastPosition: Pair<Int, Int>? = null
+        var lastOwnScrolls = ownScrolls.intValue
+        var requested = false
         snapshotFlow {
-                Triple(
-                    listState.canScrollForward,
-                    listState.firstVisibleItemIndex,
-                    listState.firstVisibleItemScrollOffset,
+                FollowFrame(
+                    position =
+                        listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset,
+                    canScrollForward = listState.canScrollForward,
+                    scrolling = listState.isScrollInProgress,
+                    ownScrolls = ownScrolls.intValue,
+                    measured = listState.layoutInfo.totalItemsCount > 0,
                 )
             }
-            .collect { (canScrollForward, index, offset) ->
-                val position = index to offset
-                val last = listState.layoutInfo.totalItemsCount - 1
-                val grewBelow = wasAtEnd && canScrollForward && position == lastPosition
-                if (grewBelow && autoScrollEnabled && last > 0 && !listState.isScrollInProgress) {
-                    listState.requestScrollToItem(last)
-                }
-                wasAtEnd = !canScrollForward
-                lastPosition = position
-            }
-    }
-
-    // Keep the latest message in view above the composer as it grows, or the keyboard opens.
-    LaunchedEffect(listState) {
-        snapshotFlow { composerInset() }
-            .collect {
-                // A scroll already on its way to the latest message lands clear of the composer.
-                val last = listState.layoutInfo.totalItemsCount - 1
-                if (autoScrollEnabled && last > 0 && !listState.isScrollInProgress) {
-                    listState.requestScrollToItem(last)
-                }
-            }
-    }
-
-    // A rotation keeps the scroll offset but not the pin, so return to the latest message.
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.layoutInfo.viewportSize }
             .distinctUntilChanged()
-            .collect {
-                val last = listState.layoutInfo.totalItemsCount - 1
-                if (autoScrollEnabled && last > 0 && listState.canScrollForward) {
-                    listState.requestScrollToItem(last)
+            .collect { frame ->
+                // Before the first layout the list cannot scroll either way, so wait for it.
+                if (!frame.measured) return@collect
+                // Growth keeps the first visible row where it was; a scroll moves it.
+                val own =
+                    requested || frame.ownScrolls != lastOwnScrolls || frame.ownScrolls % 2 == 1
+                val movedByPerson = lastPosition != null && frame.position != lastPosition && !own
+                lastPosition = frame.position
+                lastOwnScrolls = frame.ownScrolls
+                requested = false
+                when {
+                    !frame.canScrollForward -> followLatest = true
+                    movedByPerson -> followLatest = false
+                    followLatest && !frame.scrolling -> {
+                        // Clamped to the end once measured.
+                        listState.requestScrollToItem(listState.layoutInfo.totalItemsCount - 1)
+                        requested = true
+                    }
                 }
             }
+    }
+
+    // Goes to the true end in one go: animated when close, a jump otherwise, as an animation
+    // over rows not yet measured stops short.
+    suspend fun scrollToLatest() {
+        val last = listState.layoutInfo.totalItemsCount - 1
+        if (last < 0) return
+        val lastShown = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        ownScrolls.intValue++
+        try {
+            if (animationsEnabled && last - lastShown <= ANIMATED_SCROLL_ROWS) {
+                listState.animateScrollToItem(last)
+            } else {
+                listState.scrollToItem(last)
+            }
+        } finally {
+            ownScrolls.intValue++
+        }
+    }
+
+    // Follow again whenever the person sends a new prompt, but not when the list comes back.
+    var followedUserId by rememberSaveable { mutableStateOf(latestUserId) }
+    LaunchedEffect(latestUserId) {
+        if (latestUserId == null || latestUserId == followedUserId) return@LaunchedEffect
+        followedUserId = latestUserId
+        followLatest = true
+        scrollToLatest()
     }
 
     // Load older pages when scrolling to the top.
@@ -379,7 +339,8 @@ private fun MessageListContent(
         }
     }
 
-    val showScrollToLatest by remember(listState) { derivedStateOf { listState.canScrollForward } }
+    val showScrollToLatest by
+        remember(listState) { derivedStateOf { !followLatest && listState.canScrollForward } }
     val density = LocalDensity.current
     val contentPadding =
         remember(density, composerInset) { ComposerInsetPaddingValues(density, composerInset) }
@@ -492,20 +453,25 @@ private fun MessageListContent(
         ) {
             ScrollToLatestButton(
                 onClick = {
-                    autoScrollEnabled = true
-                    val target = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-                    coroutineScope.launch {
-                        if (animationsEnabled) {
-                            listState.animateScrollToItem(target)
-                        } else {
-                            listState.scrollToItem(target)
-                        }
-                    }
+                    followLatest = true
+                    coroutineScope.launch { scrollToLatest() }
                 }
             )
         }
     }
 }
+
+/** What the list follows the latest message by, read after each layout. */
+private data class FollowFrame(
+    val position: Pair<Int, Int>,
+    val canScrollForward: Boolean,
+    val scrolling: Boolean,
+    val ownScrolls: Int,
+    val measured: Boolean,
+)
+
+/** How many rows below the screen scroll-to-latest still animates over. */
+private const val ANIMATED_SCROLL_ROWS = 3
 
 /** A round button over the list that scrolls it back to the latest message. */
 @Composable
