@@ -28,17 +28,24 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 
-/** Semantic colours the AI components draw with, resolved from the active colour scheme. */
+/**
+ * Semantic colours the AI components draw with, resolved from the active colour scheme.
+ *
+ * Elevation 3 is two shadow layers: [shadowElevation3] (y 4, blur 12) under
+ * [shadowElevation3Ambient] (y 2, blur 6). [reasoningRule] is the same colour as [textDisabled].
+ */
 @Immutable
 internal data class StreamAITokens(
     val textPrimary: Color,
     val textSecondary: Color,
     val textTertiary: Color,
+    val textDisabled: Color,
     val accent: Color,
     val textOnAccent: Color,
     val backgroundApp: Color,
     val backgroundElevation1: Color,
     val buttonSecondaryBackground: Color,
+    val disabledBackground: Color,
     val surfaceCard: Color,
     val borderDefault: Color,
     val borderSubtle: Color,
@@ -48,9 +55,12 @@ internal data class StreamAITokens(
     val userMessageBackground: Color,
     val userMessageText: Color,
     val suggestionIconTile: Color,
+    val reasoningRule: Color,
+    val spinnerArc: Color,
     val error: Color,
     val shadowElevation2: Color,
     val shadowElevation3: Color,
+    val shadowElevation3Ambient: Color,
 )
 
 /** Token sets for the default schemes, and a derivation for any other scheme. */
@@ -60,11 +70,13 @@ internal object StreamAITokenDefaults {
             textPrimary = Color(0xFF1A1B25),
             textSecondary = Color(0xFF414552),
             textTertiary = Color(0xFF687385),
+            textDisabled = Color(0xFFA3ACBA),
             accent = Color(0xFF005FFF),
             textOnAccent = Color(0xFFFFFFFF),
             backgroundApp = Color(0xFFFFFFFF),
             backgroundElevation1 = Color(0xFFFFFFFF),
             buttonSecondaryBackground = Color(0xFFEBEEF1),
+            disabledBackground = Color(0xFFEBEEF1),
             surfaceCard = Color(0xFFF6F8FA),
             borderDefault = Color(0xFFD5DBE1),
             borderSubtle = Color(0xFF1A1B25).copy(alpha = 0.1f),
@@ -74,9 +86,12 @@ internal object StreamAITokenDefaults {
             userMessageBackground = Color(0xFFE3EDFF),
             userMessageText = Color(0xFF091A3B),
             suggestionIconTile = Color(0xFFF3F7FF),
+            reasoningRule = Color(0xFFA3ACBA),
+            spinnerArc = Color(0xFF005FFF),
             error = Color(0xFFD90D10),
             shadowElevation2 = Color.Black.copy(alpha = 0.14f),
-            shadowElevation3 = Color.Black.copy(alpha = 0.16f),
+            shadowElevation3 = Color.Black.copy(alpha = 0.24f),
+            shadowElevation3Ambient = Color.Black.copy(alpha = 0.16f),
         )
 
     val Dark: StreamAITokens =
@@ -84,11 +99,13 @@ internal object StreamAITokenDefaults {
             textPrimary = Color(0xFFF8F8F8),
             textSecondary = Color(0xFFD8D8D8),
             textTertiary = Color(0xFFABABAB),
+            textDisabled = Color(0xFF6A6A6A),
             accent = Color(0xFF4586FF),
             textOnAccent = Color(0xFFFFFFFF),
             backgroundApp = Color(0xFF000000),
             backgroundElevation1 = Color(0xFF1C1C1C),
             buttonSecondaryBackground = Color(0xFF323232),
+            disabledBackground = Color(0xFF323232),
             surfaceCard = Color(0xFF323232),
             borderDefault = Color(0xFF565656),
             borderSubtle = Color(0xFFFFFFFF).copy(alpha = 0.2f),
@@ -98,23 +115,29 @@ internal object StreamAITokenDefaults {
             userMessageBackground = Color(0xFF142F63),
             userMessageText = Color(0xFFF3F7FF),
             suggestionIconTile = Color(0xFF142F63),
+            reasoningRule = Color(0xFF6A6A6A),
+            spinnerArc = Color(0xFFFFFFFF),
             error = Color(0xFFFC526A),
             shadowElevation2 = Color.Black.copy(alpha = 0.22f),
-            shadowElevation3 = Color.Black.copy(alpha = 0.24f),
+            shadowElevation3 = Color.Black.copy(alpha = 0.32f),
+            shadowElevation3Ambient = Color.Black.copy(alpha = 0.22f),
         )
 
     /** Derives tokens from [scheme] so a custom brand keeps its own colours. */
     fun from(scheme: ColorScheme): StreamAITokens {
         val dark = scheme.background.luminance() < 0.5f
+        val textDisabled = scheme.onSurface.copy(alpha = 0.38f)
         return StreamAITokens(
             textPrimary = scheme.onSurface,
             textSecondary = scheme.onSurfaceVariant,
             textTertiary = scheme.onSurfaceVariant.copy(alpha = 0.7f),
+            textDisabled = textDisabled,
             accent = scheme.primary,
             textOnAccent = scheme.onPrimary,
             backgroundApp = scheme.background,
             backgroundElevation1 = scheme.surfaceContainerLow,
             buttonSecondaryBackground = scheme.surfaceContainer,
+            disabledBackground = scheme.surfaceContainer,
             surfaceCard = scheme.surfaceContainerLow,
             borderDefault = scheme.outline,
             borderSubtle = scheme.outlineVariant,
@@ -124,9 +147,12 @@ internal object StreamAITokenDefaults {
             userMessageBackground = scheme.secondaryContainer,
             userMessageText = scheme.onSecondaryContainer,
             suggestionIconTile = scheme.primary.copy(alpha = 0.08f),
+            reasoningRule = textDisabled,
+            spinnerArc = if (dark) scheme.onSurface else scheme.primary,
             error = scheme.error,
             shadowElevation2 = Color.Black.copy(alpha = if (dark) 0.22f else 0.14f),
-            shadowElevation3 = Color.Black.copy(alpha = if (dark) 0.24f else 0.16f),
+            shadowElevation3 = Color.Black.copy(alpha = if (dark) 0.32f else 0.24f),
+            shadowElevation3Ambient = Color.Black.copy(alpha = if (dark) 0.22f else 0.16f),
         )
     }
 }
