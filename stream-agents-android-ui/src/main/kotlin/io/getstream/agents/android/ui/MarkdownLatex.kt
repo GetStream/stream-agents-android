@@ -272,9 +272,7 @@ public fun AIMessageItem(
             return@MaterialTheme
         }
 
-        Column(
-            modifier = liveRegionModifier.fillMaxWidth(),
-        ) {
+        Column(modifier = liveRegionModifier.fillMaxWidth()) {
             val turnThinkingSince = LocalThinkingSince.current
             partitioned.reasoning.forEachIndexed { index, step ->
                 key(step.id) {
