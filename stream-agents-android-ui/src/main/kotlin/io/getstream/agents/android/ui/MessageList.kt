@@ -314,6 +314,30 @@ private fun MessageListContent(
             }
     }
 
+    // Rows grow after they first show, as a reply's markdown lays out a frame later. When the list
+    // sat at the end and nothing scrolled it, growth pushed the end down, so follow it.
+    LaunchedEffect(listState) {
+        var wasAtEnd = false
+        var lastPosition = -1 to -1
+        snapshotFlow {
+                Triple(
+                    listState.canScrollForward,
+                    listState.firstVisibleItemIndex,
+                    listState.firstVisibleItemScrollOffset,
+                )
+            }
+            .collect { (canScrollForward, index, offset) ->
+                val position = index to offset
+                val last = listState.layoutInfo.totalItemsCount - 1
+                val grewBelow = wasAtEnd && canScrollForward && position == lastPosition
+                if (grewBelow && autoScrollEnabled && last > 0 && !listState.isScrollInProgress) {
+                    listState.requestScrollToItem(last)
+                }
+                wasAtEnd = !canScrollForward
+                lastPosition = position
+            }
+    }
+
     // Keep the latest message in view above the composer as it grows, or the keyboard opens.
     LaunchedEffect(listState) {
         snapshotFlow { composerInset() }
