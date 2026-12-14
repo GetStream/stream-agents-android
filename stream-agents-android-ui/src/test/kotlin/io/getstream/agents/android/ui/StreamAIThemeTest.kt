@@ -59,7 +59,11 @@ class StreamAIThemeTest {
         assertEquals(bubble, tokens.userMessageBackground)
         assertEquals(border, tokens.borderDefault)
         assertEquals(primary, tokens.accent)
+        assertEquals(primary, tokens.spinnerArc)
+        assertEquals(tokens.textDisabled, tokens.reasoningRule)
         assertEquals(Color.Black.copy(alpha = 0.14f), tokens.shadowElevation2)
+        assertEquals(Color.Black.copy(alpha = 0.24f), tokens.shadowElevation3)
+        assertEquals(Color.Black.copy(alpha = 0.16f), tokens.shadowElevation3Ambient)
     }
 
     @Test
@@ -67,6 +71,22 @@ class StreamAIThemeTest {
         val tokens = tokensFor(darkColorScheme(background = Color(0xFF101010)))
 
         assertEquals(Color.Black.copy(alpha = 0.22f), tokens.shadowElevation2)
-        assertEquals(Color.Black.copy(alpha = 0.24f), tokens.shadowElevation3)
+        assertEquals(Color.Black.copy(alpha = 0.32f), tokens.shadowElevation3)
+        assertEquals(Color.Black.copy(alpha = 0.22f), tokens.shadowElevation3Ambient)
+    }
+
+    @Test
+    fun theDefaultTokensUseTheDisabledAndSpinnerColours() {
+        val light = StreamAITokenDefaults.Light
+        val dark = StreamAITokenDefaults.Dark
+
+        assertEquals(Color(0xFFA3ACBA), light.textDisabled)
+        assertEquals(light.textDisabled, light.reasoningRule)
+        assertEquals(Color(0xFFEBEEF1), light.disabledBackground)
+        assertEquals(Color(0xFF005FFF), light.spinnerArc)
+        assertEquals(Color(0xFF6A6A6A), dark.textDisabled)
+        assertEquals(dark.textDisabled, dark.reasoningRule)
+        assertEquals(Color(0xFF323232), dark.disabledBackground)
+        assertEquals(Color.White, dark.spinnerArc)
     }
 }
