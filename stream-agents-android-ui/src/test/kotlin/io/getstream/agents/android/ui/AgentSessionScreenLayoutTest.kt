@@ -47,6 +47,8 @@ class AgentSessionScreenLayoutTest {
         compose.setContent { AgentSessionScreen(state = longConversation()) }
         compose.waitForIdle()
 
+        // Off screen, the message has empty bounds that would pass the check below.
+        compose.onNodeWithText(LAST_MESSAGE).assertIsDisplayed()
         val lastMessage = compose.onNodeWithText(LAST_MESSAGE).getBoundsInRoot()
         val composer = compose.onNode(hasSetTextAction()).getBoundsInRoot()
         assertTrue(
