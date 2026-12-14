@@ -260,8 +260,8 @@ public interface AgentSessionComponentFactory {
     }
 
     /**
-     * The screen's composer. Picking a suggestion fills [MessageComposer] and focuses it; a composer
-     * that doesn't use it gets the suggestion's prompt sent instead.
+     * The screen's composer. Picking a suggestion fills [MessageComposer] and focuses it; a
+     * composer that doesn't use it gets the suggestion's prompt sent instead.
      */
     @Composable
     public fun MessageComposer(params: MessageComposerParams) {
