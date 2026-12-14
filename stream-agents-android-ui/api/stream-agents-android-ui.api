@@ -425,12 +425,6 @@ public final class io/getstream/agents/android/ui/AttachmentParams {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/getstream/agents/android/ui/ComposableSingletons$MessageListKt {
-	public static final field INSTANCE Lio/getstream/agents/android/ui/ComposableSingletons$MessageListKt;
-	public fun <init> ()V
-	public final fun getLambda$-1786346527$stream_agents_android_ui_release ()Lkotlin/jvm/functions/Function3;
-}
-
 public final class io/getstream/agents/android/ui/ComposableSingletons$OfflineStateKt {
 	public static final field INSTANCE Lio/getstream/agents/android/ui/ComposableSingletons$OfflineStateKt;
 	public fun <init> ()V

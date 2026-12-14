@@ -86,6 +86,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -243,7 +244,7 @@ private fun MessageListContent(
     val showThinking = thinking != null && !isStreamingAssistantText
     val activeThinking = thinking?.takeIf { !isStreamingAssistantText }
 
-    var autoScrollEnabled by remember { mutableStateOf(true) }
+    var autoScrollEnabled by rememberSaveable { mutableStateOf(true) }
 
     // When the latest turn began thinking, so its clock counts on into the reply's first reasoning.
     var thinkingSince by remember(latestUserId) { mutableStateOf<Long?>(null) }
@@ -325,6 +326,18 @@ private fun MessageListContent(
             }
     }
 
+    // A rotation keeps the scroll offset but not the pin, so return to the latest message.
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.layoutInfo.viewportSize }
+            .distinctUntilChanged()
+            .collect {
+                val last = listState.layoutInfo.totalItemsCount - 1
+                if (autoScrollEnabled && last > 0 && listState.canScrollForward) {
+                    listState.requestScrollToItem(last)
+                }
+            }
+    }
+
     // Load older pages when scrolling to the top.
     val shouldLoadOlder by
         remember(listState, hasOlderMessages, messages.size) {
@@ -352,7 +365,6 @@ private fun MessageListContent(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             itemsIndexed(
                 items = messages,
@@ -362,13 +374,15 @@ private fun MessageListContent(
                 when (msg.role) {
                     MessageRole.User -> {
                         // A new turn sits further from the previous one than parts of a turn.
-                        Box(modifier = Modifier.padding(top = if (index > 0) 8.dp else 0.dp)) {
+                        Box(modifier = Modifier.padding(top = if (index > 0) 24.dp else 0.dp)) {
                             factory.UserMessage(UserMessageParams(message = msg))
                         }
                     }
                     MessageRole.Assistant -> {
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .padding(top = if (index > 0) 16.dp else 0.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             CompositionLocalProvider(LocalThinkingSince provides thinkingSince) {
@@ -395,14 +409,28 @@ private fun MessageListContent(
 
             if (activeThinking != null) {
                 item(key = "__agent_thinking__", contentType = "thinking") {
-                    AgentThinkingIndicator(thinking = activeThinking, since = thinkingSince)
+                    Box(Modifier.padding(top = if (messages.isNotEmpty()) 16.dp else 0.dp)) {
+                        AgentThinkingIndicator(thinking = activeThinking, since = thinkingSince)
+                    }
                 }
             }
 
-            item(key = "__conversation_footer__", contentType = "footer") { footer() }
-
-            item(key = "__bottom_anchor__", contentType = "anchor") {
-                Spacer(Modifier.height(1.dp))
+            // The footer and the 1dp anchor share one item, and an empty footer adds no gap.
+            item(key = "__conversation_footer__", contentType = "footer") {
+                Column {
+                    Box(
+                        Modifier.layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val top = if (placeable.height > 0) 16.dp.roundToPx() else 0
+                            layout(placeable.width, placeable.height + top) {
+                                placeable.place(0, top)
+                            }
+                        }
+                    ) {
+                        footer()
+                    }
+                    Spacer(Modifier.height(1.dp))
+                }
             }
         }
 
