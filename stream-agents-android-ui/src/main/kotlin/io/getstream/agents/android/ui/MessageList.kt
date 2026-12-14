@@ -439,7 +439,7 @@ internal fun DefaultUserMessage(params: UserMessageParams) {
     val message = params.message
     val tokens = streamAITokens()
     Column(
-        modifier = params.modifier.fillMaxWidth().padding(start = 40.dp),
+        modifier = params.modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -470,7 +470,8 @@ internal fun DefaultUserMessage(params: UserMessageParams) {
                 shape = LocalStreamAIShapes.current.userBubble,
                 color = tokens.userMessageBackground,
                 modifier =
-                    Modifier.pointerInput(copy) {
+                    Modifier.widthIn(max = 264.dp)
+                        .pointerInput(copy) {
                             detectTapGestures(
                                 onLongPress = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -487,9 +488,9 @@ internal fun DefaultUserMessage(params: UserMessageParams) {
             ) {
                 Text(
                     text = message.text,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = StreamAIType.body,
                     color = tokens.userMessageText,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
         }
