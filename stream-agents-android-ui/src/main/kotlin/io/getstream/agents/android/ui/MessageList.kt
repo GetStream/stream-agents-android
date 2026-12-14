@@ -59,7 +59,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -196,7 +196,10 @@ private fun MessageListContent(
 
     if (messages.isEmpty() && thinking == null) {
         Column(modifier = modifier.fillMaxSize()) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
                 factory.EmptyContent(EmptyContentParams(state = state))
             }
             footer()
@@ -319,13 +322,18 @@ private fun MessageListContent(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            items(items = messages, key = { it.id }, contentType = { it.role }) { msg ->
+            itemsIndexed(items = messages, key = { _, msg -> msg.id }, contentType = { _, msg -> msg.role }) {
+                index,
+                msg ->
                 when (msg.role) {
                     MessageRole.User -> {
-                        factory.UserMessage(UserMessageParams(message = msg))
+                        // A new turn sits further from the previous one than parts of a turn.
+                        Box(modifier = Modifier.padding(top = if (index > 0) 8.dp else 0.dp)) {
+                            factory.UserMessage(UserMessageParams(message = msg))
+                        }
                     }
                     MessageRole.Assistant -> {
                         Column(
@@ -427,10 +435,11 @@ private fun MessageListContent(
 internal fun DefaultUserMessage(params: UserMessageParams) {
     val factory = LocalAgentSessionComponentFactory.current
     val message = params.message
+    val tokens = streamAITokens()
     Column(
-        modifier = params.modifier.fillMaxWidth(),
+        modifier = params.modifier.fillMaxWidth().padding(start = 40.dp),
         horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (message.attachments.isNotEmpty()) {
             message.attachments.forEachIndexed { index, attachment ->
@@ -457,10 +466,9 @@ internal fun DefaultUserMessage(params: UserMessageParams) {
                 }
             Surface(
                 shape = LocalStreamAIShapes.current.userBubble,
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = tokens.userMessageBackground,
                 modifier =
-                    Modifier.widthIn(max = 312.dp)
-                        .pointerInput(copy) {
+                    Modifier.pointerInput(copy) {
                             detectTapGestures(
                                 onLongPress = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -478,8 +486,8 @@ internal fun DefaultUserMessage(params: UserMessageParams) {
                 Text(
                     text = message.text,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    color = tokens.userMessageText,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }
         }
