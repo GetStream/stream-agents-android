@@ -47,13 +47,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -403,53 +403,55 @@ public fun MessageComposer(
                             }
                         }
                     }
-                BasicTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .then(
-                                if (stacked) {
-                                    Modifier.padding(
-                                        start = 16.dp,
-                                        end = 16.dp,
-                                        top = 14.dp,
-                                        bottom = 2.dp,
-                                    )
-                                } else {
-                                    Modifier
-                                }
-                            )
-                            .focusRequester(focusRequester)
-                            .onFocusChanged { isFocused = it.isFocused },
-                    textStyle = textStyle,
-                    cursorBrush = SolidColor(tokens.accent),
-                    keyboardOptions =
-                        KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                            imeAction = ImeAction.Send,
-                        ),
-                    keyboardActions =
-                        KeyboardActions(onSend = { if (!isBusy && canSend) submit() }),
-                    decorationBox = { innerTextField ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (draft.isEmpty()) {
-                                Text(
-                                    text =
-                                        if (isListening) {
-                                            stringResource(R.string.stream_ai_composer_listening)
-                                        } else {
-                                            placeholder
-                                        },
-                                    style = placeholderStyle,
-                                    color = tokens.textTertiary,
-                                    maxLines = 1,
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .then(
+                                    if (stacked) {
+                                        Modifier.padding(
+                                            start = 16.dp,
+                                            end = 16.dp,
+                                            top = 14.dp,
+                                            bottom = 2.dp,
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
                                 )
+                                .focusRequester(focusRequester)
+                                .onFocusChanged { isFocused = it.isFocused },
+                        textStyle = textStyle,
+                        cursorBrush = SolidColor(tokens.accent),
+                        keyboardOptions =
+                            KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = ImeAction.Send,
+                            ),
+                        keyboardActions =
+                            KeyboardActions(onSend = { if (!isBusy && canSend) submit() }),
+                        decorationBox = { innerTextField ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (draft.isEmpty()) {
+                                    Text(
+                                        text =
+                                            if (isListening) {
+                                                stringResource(
+                                                    R.string.stream_ai_composer_listening
+                                                )
+                                            } else {
+                                                placeholder
+                                            },
+                                        style = placeholderStyle,
+                                        color = tokens.textTertiary,
+                                        maxLines = 1,
+                                    )
+                                }
+                                innerTextField()
                             }
-                            innerTextField()
-                        }
-                    },
-                )
+                        },
+                    )
                 }
 
                 Row(
@@ -537,8 +539,8 @@ private enum class ComposerSlot {
 
 /**
  * One row while [stacked] is false: leading, text, actions. Otherwise the content (photos and text,
- * which pads itself) spans the field above a row holding the leading and the actions. The text field
- * is the same child in both, so it keeps focus and the keyboard.
+ * which pads itself) spans the field above a row holding the leading and the actions. The text
+ * field is the same child in both, so it keeps focus and the keyboard.
  */
 private fun MeasureScope.measureComposerRows(
     measurables: List<Measurable>,
