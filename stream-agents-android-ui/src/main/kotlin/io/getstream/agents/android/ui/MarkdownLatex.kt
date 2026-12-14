@@ -471,9 +471,7 @@ private val bulletList: MarkdownComponent = {
         node = it.node,
         style = it.typography.bullet,
         depth = it.listDepth,
-        markerModifier = {
-            Modifier.widthIn(min = ListMarkerWidth).wrapContentWidth(Alignment.End)
-        },
+        markerModifier = { Modifier.widthIn(min = ListMarkerWidth).wrapContentWidth(Alignment.End) },
     )
 }
 
@@ -777,140 +775,129 @@ private fun ReasoningPanel(
                     }
                 )
     ) {
-            Row(
+        Row(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .then(
+                        if (hasProse) {
+                            Modifier.clickable { choice = !expanded }
+                        } else {
+                            Modifier
+                        }
+                    ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = tokens.textSecondary,
+                modifier = Modifier.size(16.dp).alpha(shimmerAlpha),
+            )
+            Text(
+                text = headerLabel,
+                style =
+                    MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                    ),
+                color = tokens.textSecondary,
                 modifier =
-                    Modifier.fillMaxWidth()
+                    Modifier.weight(1f)
+                        .alpha(shimmerAlpha)
                         .then(
-                            if (hasProse) {
-                                Modifier.clickable { choice = !expanded }
+                            // The ticking seconds are left out of what is announced.
+                            if (part.isStreaming) {
+                                Modifier.clearAndSetSemantics { contentDescription = thinkingLabel }
                             } else {
                                 Modifier
                             }
                         ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            )
+            if (hasProse) {
                 Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = tokens.textSecondary,
-                    modifier = Modifier.size(16.dp).alpha(shimmerAlpha),
-                )
-                Text(
-                    text = headerLabel,
-                    style =
-                        MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                        ),
-                    color = tokens.textSecondary,
-                    modifier =
-                        Modifier.weight(1f)
-                            .alpha(shimmerAlpha)
-                            .then(
-                                // The ticking seconds are left out of what is announced.
-                                if (part.isStreaming) {
-                                    Modifier.clearAndSetSemantics {
-                                        contentDescription = thinkingLabel
-                                    }
-                                } else {
-                                    Modifier
-                                }
-                            ),
-                )
-                if (hasProse) {
-                    Icon(
-                        imageVector =
+                    imageVector =
+                        if (expanded) {
+                            Icons.Rounded.KeyboardArrowDown
+                        } else {
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight
+                        },
+                    contentDescription =
+                        stringResource(
                             if (expanded) {
-                                Icons.Rounded.KeyboardArrowDown
+                                R.string.stream_ai_reasoning_collapse
                             } else {
-                                Icons.AutoMirrored.Rounded.KeyboardArrowRight
-                            },
-                        contentDescription =
-                            stringResource(
-                                if (expanded) {
-                                    R.string.stream_ai_reasoning_collapse
-                                } else {
-                                    R.string.stream_ai_reasoning_expand
-                                }
-                            ),
-                        tint = tokens.textTertiary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-
-            AnimatedVisibility(
-                visible = expanded && hasProse,
-                enter =
-                    if (animationsEnabled) expandVertically() + fadeIn() else EnterTransition.None,
-                exit =
-                    if (animationsEnabled) shrinkVertically() + fadeOut() else ExitTransition.None,
-            ) {
-                val proseScroll = rememberScrollState()
-                // Live thoughts that arrive in bursts read as a steady stream.
-                val shownProse by
-                    rememberRevealedText(
-                        text = prose.orEmpty().trim(),
-                        animated = part.isStreaming && animationsEnabled,
-                    )
-                // Live reasoning keeps its newest lines in view, unless the reader scrolled up
-                // from them; scrolling back to the end follows again.
-                var following by remember { mutableStateOf(true) }
-                val followSlop = with(LocalDensity.current) { ReasoningFollowSlop.roundToPx() }
-                LaunchedEffect(proseScroll, followSlop) {
-                    snapshotFlow { proseScroll.isScrollInProgress }
-                        .drop(1)
-                        .collect { scrolling ->
-                            if (!scrolling) {
-                                following =
-                                    isAtScrollEnd(
-                                        proseScroll.value,
-                                        proseScroll.maxValue,
-                                        followSlop,
-                                    )
+                                R.string.stream_ai_reasoning_expand
                             }
-                        }
-                }
-                LaunchedEffect(shownProse, part.isStreaming) {
-                    if (part.isStreaming && following) proseScroll.scrollTo(proseScroll.maxValue)
-                }
-                val codeBackground = MaterialTheme.colorScheme.surfaceContainerHigh
-                val linkColor = MaterialTheme.colorScheme.primary
-                val styledProse =
-                    remember(shownProse, codeBackground, linkColor) {
-                        inlineMarkdown(
-                            text = shownProse,
-                            codeStyle =
-                                SpanStyle(
-                                    fontFamily = FontFamily.Monospace,
-                                    background = codeBackground,
-                                ),
-                            linkStyle =
-                                SpanStyle(
-                                    color = linkColor,
-                                    textDecoration = TextDecoration.Underline,
-                                ),
-                        )
-                    }
-                // A rule runs beside the open reasoning only, so the folded header lines up with
-                // the reply below it.
-                val ruleColor = if (part.isStreaming) tokens.textPrimary else tokens.borderDefault
-                Text(
-                    text = styledProse,
-                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
-                    color = tokens.textSecondary,
-                    modifier =
-                        Modifier.padding(top = 8.dp)
-                            .fillMaxWidth()
-                            .drawBehind { drawLeadingRule(ruleColor) }
-                            .padding(start = 12.dp)
-                            .heightIn(max = ReasoningMaxHeight)
-                            .verticalScroll(proseScroll),
+                        ),
+                    tint = tokens.textTertiary,
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
+
+        AnimatedVisibility(
+            visible = expanded && hasProse,
+            enter = if (animationsEnabled) expandVertically() + fadeIn() else EnterTransition.None,
+            exit = if (animationsEnabled) shrinkVertically() + fadeOut() else ExitTransition.None,
+        ) {
+            val proseScroll = rememberScrollState()
+            // Live thoughts that arrive in bursts read as a steady stream.
+            val shownProse by
+                rememberRevealedText(
+                    text = prose.orEmpty().trim(),
+                    animated = part.isStreaming && animationsEnabled,
+                )
+            // Live reasoning keeps its newest lines in view, unless the reader scrolled up
+            // from them; scrolling back to the end follows again.
+            var following by remember { mutableStateOf(true) }
+            val followSlop = with(LocalDensity.current) { ReasoningFollowSlop.roundToPx() }
+            LaunchedEffect(proseScroll, followSlop) {
+                snapshotFlow { proseScroll.isScrollInProgress }
+                    .drop(1)
+                    .collect { scrolling ->
+                        if (!scrolling) {
+                            following =
+                                isAtScrollEnd(proseScroll.value, proseScroll.maxValue, followSlop)
+                        }
+                    }
+            }
+            LaunchedEffect(shownProse, part.isStreaming) {
+                if (part.isStreaming && following) proseScroll.scrollTo(proseScroll.maxValue)
+            }
+            val codeBackground = MaterialTheme.colorScheme.surfaceContainerHigh
+            val linkColor = MaterialTheme.colorScheme.primary
+            val styledProse =
+                remember(shownProse, codeBackground, linkColor) {
+                    inlineMarkdown(
+                        text = shownProse,
+                        codeStyle =
+                            SpanStyle(
+                                fontFamily = FontFamily.Monospace,
+                                background = codeBackground,
+                            ),
+                        linkStyle =
+                            SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+                    )
+                }
+            // A rule runs beside the open reasoning only, so the folded header lines up with
+            // the reply below it.
+            val ruleColor = if (part.isStreaming) tokens.textPrimary else tokens.borderDefault
+            Text(
+                text = styledProse,
+                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                color = tokens.textSecondary,
+                modifier =
+                    Modifier.padding(top = 8.dp)
+                        .fillMaxWidth()
+                        .drawBehind { drawLeadingRule(ruleColor) }
+                        .padding(start = 12.dp)
+                        .heightIn(max = ReasoningMaxHeight)
+                        .verticalScroll(proseScroll),
+            )
+        }
+    }
 }
 
 /** A 2 dp rounded rule along the leading edge, the full height of what it is drawn behind. */
