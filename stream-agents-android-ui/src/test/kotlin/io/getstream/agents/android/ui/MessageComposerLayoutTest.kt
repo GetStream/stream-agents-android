@@ -49,8 +49,7 @@ class MessageComposerLayoutTest {
         status: ThinkingStatus = ThinkingStatus.Idle,
         trailing: Boolean = false,
     ) {
-        val state =
-            AgentSessionState.preview(messages = emptyList(), status = status, reply = null)
+        val state = AgentSessionState.preview(messages = emptyList(), status = status, reply = null)
         compose.setContent {
             StreamAITheme {
                 MessageComposer(

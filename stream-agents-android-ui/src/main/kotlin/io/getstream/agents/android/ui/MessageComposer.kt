@@ -286,7 +286,6 @@ public fun MessageComposer(
         }
     }
 
-
     fun submit() {
         // Sending also ends a dictation, even with nothing heard yet.
         if (isListening) stopDictation()
@@ -340,15 +339,16 @@ public fun MessageComposer(
 
         Layout(
             modifier =
-                Modifier.fillMaxWidth().then(
-                    if (stacked) {
-                        Modifier
-                    } else {
-                        Modifier.pointerInput(Unit) {
-                            detectTapGestures { focusRequester.requestFocus() }
+                Modifier.fillMaxWidth()
+                    .then(
+                        if (stacked) {
+                            Modifier
+                        } else {
+                            Modifier.pointerInput(Unit) {
+                                detectTapGestures { focusRequester.requestFocus() }
+                            }
                         }
-                    }
-                ),
+                    ),
             content = {
                 Row(
                     modifier = Modifier.layoutId(ComposerSlot.Leading),
@@ -502,8 +502,8 @@ private enum class ComposerSlot {
 
 /**
  * One row while [stacked] is false: leading, text, actions. Otherwise the text gets a row of its
- * own above a row holding the leading and the actions. The text field is the same child in both,
- * so it keeps focus and the keyboard.
+ * own above a row holding the leading and the actions. The text field is the same child in both, so
+ * it keeps focus and the keyboard.
  */
 private fun MeasureScope.measureComposerRows(
     measurables: List<Measurable>,
