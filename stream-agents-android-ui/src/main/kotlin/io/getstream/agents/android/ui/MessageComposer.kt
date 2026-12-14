@@ -60,18 +60,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.StopCircle
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -93,8 +94,10 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
@@ -108,11 +111,13 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /**
  * AI message composer drawn as one rounded field: queued photos at its top, the text, and the
  * attach, dictation and send/stop controls. It is one row while idle and gives the text a row of
- * its own once focused or filled.
+ * its own once focused or filled. While dictating it is one row with a live waveform of the voice,
+ * then a transcribing state until the final text lands.
  *
  * [trailingActions] show only while there is no send or stop button: once there is something to
  * send, or while a reply is generating, that button takes their place.
@@ -134,7 +139,13 @@ public fun MessageComposer(
 
     var draft by rememberSaveable { mutableStateOf("") }
     var attachedUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
-    var isListening by remember { mutableStateOf(false) }
+    var dictation by remember { mutableStateOf(DictationMode.Off) }
+    val isListening = dictation == DictationMode.Listening
+    val dictating = dictation != DictationMode.Off
+    val dictationLevels = remember { DictationLevels(DictationLevelCapacity) }
+    var latestLevel by remember { mutableFloatStateOf(0f) }
+    val levelTick = remember { mutableIntStateOf(0) }
+    val focusManager = LocalFocusManager.current
     var dictationPrefix by remember { mutableStateOf("") }
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
 
@@ -175,9 +186,17 @@ public fun MessageComposer(
         }
     }
 
+    // Stops hearing; what was said still lands as the final result, after the transcribing state.
     fun stopDictation() {
-        isListening = false
+        if (dictation == DictationMode.Listening) dictation = DictationMode.Transcribing
         runCatching { speechRecognizer?.stopListening() }
+    }
+
+    // Drops the dictation and puts back the text from before it.
+    fun cancelDictation() {
+        runCatching { speechRecognizer?.cancel() }
+        dictation = DictationMode.Off
+        draft = dictationPrefix
     }
 
     fun appendDictated(prefix: String, spoken: String): String {
@@ -199,22 +218,24 @@ public fun MessageComposer(
                     ?.also { created ->
                         created.setRecognitionListener(
                             object : RecognitionListener {
-                                override fun onReadyForSpeech(params: Bundle?) {
-                                    isListening = true
-                                }
+                                override fun onReadyForSpeech(params: Bundle?) = Unit
 
                                 override fun onBeginningOfSpeech() = Unit
 
-                                override fun onRmsChanged(rmsdB: Float) = Unit
+                                override fun onRmsChanged(rmsdB: Float) {
+                                    latestLevel = dictationLevel(rmsdB)
+                                }
 
                                 override fun onBufferReceived(buffer: ByteArray?) = Unit
 
                                 override fun onEndOfSpeech() {
-                                    isListening = false
+                                    if (dictation == DictationMode.Listening) {
+                                        dictation = DictationMode.Transcribing
+                                    }
                                 }
 
                                 override fun onError(error: Int) {
-                                    isListening = false
+                                    dictation = DictationMode.Off
                                 }
 
                                 override fun onPartialResults(partialResults: Bundle?) {
@@ -231,7 +252,7 @@ public fun MessageComposer(
                                 }
 
                                 override fun onResults(results: Bundle?) {
-                                    isListening = false
+                                    dictation = DictationMode.Off
                                     val spoken =
                                         results
                                             ?.getStringArrayList(
@@ -267,7 +288,12 @@ public fun MessageComposer(
                     true
                 }
                 .getOrDefault(false)
-        isListening = started
+        dictation = if (started) DictationMode.Listening else DictationMode.Off
+        if (started) {
+            dictationLevels.clear()
+            latestLevel = 0f
+            focusManager.clearFocus()
+        }
     }
 
     val requestAudioPermission =
@@ -277,7 +303,7 @@ public fun MessageComposer(
         }
 
     fun toggleDictation() {
-        if (isListening) {
+        if (dictation != DictationMode.Off) {
             stopDictation()
             return
         }
@@ -291,6 +317,24 @@ public fun MessageComposer(
         }
     }
 
+    // One bar per tick, whatever pace the recognizer reports levels at.
+    LaunchedEffect(isListening) {
+        if (!isListening) return@LaunchedEffect
+        while (true) {
+            delay(DictationBarMillis)
+            dictationLevels.push(latestLevel)
+            levelTick.intValue++
+        }
+    }
+
+    // Some recognizers never deliver a final result after stopping; give up waiting for it.
+    LaunchedEffect(dictation) {
+        if (dictation != DictationMode.Transcribing) return@LaunchedEffect
+        delay(TranscribingTimeoutMillis)
+        runCatching { speechRecognizer?.cancel() }
+        dictation = DictationMode.Off
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             runCatching { speechRecognizer?.destroy() }
@@ -299,8 +343,11 @@ public fun MessageComposer(
     }
 
     fun submit() {
-        // Sending also ends a dictation, even with nothing heard yet.
-        if (isListening) stopDictation()
+        // Sending ends a dictation with what it heard so far.
+        if (dictation != DictationMode.Off) {
+            runCatching { speechRecognizer?.cancel() }
+            dictation = DictationMode.Off
+        }
         val textToSend = draft.trim()
         val attachmentsToSend = attachedUris
         if (textToSend.isEmpty() && attachmentsToSend.isEmpty()) return
@@ -309,13 +356,18 @@ public fun MessageComposer(
         state.createResponse(textToSend, attachmentsToSend)
     }
 
+    // Send while listening: sends what was heard so far, or with nothing yet just stops listening.
+    fun sendWhileDictating() {
+        if (draft.isNotBlank()) submit() else stopDictation()
+    }
+
     val tokens = streamAITokens()
     val shape = LocalStreamAIShapes.current.composer
     val textStyle = StreamAIType.body.copy(color = tokens.textPrimary)
     val placeholderStyle = StreamAIType.body
     val focusRequester = remember { FocusRequester() }
     var isFocused by remember { mutableStateOf(false) }
-    val stacked = isFocused || draft.isNotEmpty() || attachedUris.isNotEmpty()
+    val stacked = !dictating && (isFocused || draft.isNotEmpty() || attachedUris.isNotEmpty())
     val contentScroll = rememberScrollState()
     // The field edits a value with a selection, so the caret can be kept in view; text set
     // elsewhere (dictation, sending) puts the caret at its end.
@@ -363,7 +415,7 @@ public fun MessageComposer(
             modifier =
                 Modifier.fillMaxWidth()
                     .then(
-                        if (stacked) {
+                        if (stacked || dictating) {
                             Modifier
                         } else {
                             Modifier.pointerInput(Unit) {
@@ -376,7 +428,20 @@ public fun MessageComposer(
                     modifier = Modifier.layoutId(ComposerSlot.Leading),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (leadingActions != null) {
+                    if (dictating) {
+                        ComposerActionCircle(
+                            onClick = ::cancelDictation,
+                            containerColor = tokens.buttonSecondaryBackground,
+                            contentColor = tokens.textPrimary,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription =
+                                    stringResource(R.string.stream_ai_composer_cancel_dictation),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    } else if (leadingActions != null) {
                         leadingActions()
                     } else if (enableAttachments) {
                         ComposerActionCircle(
@@ -460,14 +525,7 @@ public fun MessageComposer(
                             Box(contentAlignment = Alignment.CenterStart) {
                                 if (draft.isEmpty()) {
                                     Text(
-                                        text =
-                                            if (isListening) {
-                                                stringResource(
-                                                    R.string.stream_ai_composer_listening
-                                                )
-                                            } else {
-                                                placeholder
-                                            },
+                                        text = placeholder,
                                         style = placeholderStyle,
                                         color = tokens.textTertiary,
                                         maxLines = 1,
@@ -479,78 +537,119 @@ public fun MessageComposer(
                     )
                 }
 
-                Row(
-                    modifier = Modifier.layoutId(ComposerSlot.Actions),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (enableVoiceDictation && dictationAvailable) {
-                        ComposerActionCircle(
-                            onClick = ::toggleDictation,
-                            containerColor =
-                                if (isListening) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    Color.Transparent
-                                },
-                            contentColor =
-                                if (isListening) {
-                                    MaterialTheme.colorScheme.onError
-                                } else {
-                                    tokens.textPrimary
-                                },
-                        ) {
-                            Icon(
-                                imageVector =
-                                    if (isListening) Icons.Rounded.GraphicEq else Icons.Rounded.Mic,
+                if (dictating) {
+                    Box(
+                        modifier = Modifier.layoutId(ComposerSlot.Dictation),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isListening) {
+                            DictationWaveform(
+                                levels = dictationLevels,
+                                tick = { levelTick.intValue },
                                 contentDescription =
-                                    stringResource(
-                                        if (isListening) {
-                                            R.string.stream_ai_composer_stop_dictation
-                                        } else {
-                                            R.string.stream_ai_composer_voice_dictation
-                                        }
-                                    ),
-                                modifier = Modifier.size(20.dp),
+                                    stringResource(R.string.stream_ai_composer_listening),
+                                modifier = Modifier.fillMaxWidth(),
                             )
+                        } else {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = tokens.spinnerArc,
+                                    strokeWidth = 2.dp,
+                                    trackColor = Color.Transparent,
+                                )
+                                Text(
+                                    text = stringResource(R.string.stream_ai_composer_transcribing),
+                                    style = StreamAIType.body,
+                                    color = tokens.textTertiary,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
+                }
 
-                    when {
-                        isBusy -> {
+                Row(
+                    modifier = Modifier.layoutId(ComposerSlot.Actions),
+                    horizontalArrangement =
+                        Arrangement.spacedBy(if (dictating) DictationGap else 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    when (dictation) {
+                        DictationMode.Transcribing -> {
+                            // Nothing to send until the final result lands.
                             ComposerActionCircle(
-                                onClick = { state.interrupt() },
-                                containerColor = tokens.accent,
-                                contentColor = tokens.textOnAccent,
+                                onClick = {},
+                                enabled = false,
+                                containerColor = tokens.disabledBackground,
+                                contentColor = tokens.textDisabled,
+                            ) {
+                                SendIcon()
+                            }
+                        }
+                        DictationMode.Listening -> {
+                            ComposerActionCircle(
+                                onClick = ::stopDictation,
+                                containerColor = tokens.buttonSecondaryBackground,
+                                contentColor = tokens.textPrimary,
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.StopCircle,
                                     contentDescription =
-                                        stringResource(R.string.stream_ai_composer_stop_generating),
+                                        stringResource(R.string.stream_ai_composer_stop_dictation),
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
-                        }
-                        canSend || isListening -> {
-                            ComposerActionCircle(
-                                onClick = ::submit,
-                                containerColor = tokens.accent,
-                                contentColor = tokens.textOnAccent,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ArrowUpward,
-                                    contentDescription =
-                                        stringResource(R.string.stream_ai_composer_send_message),
-                                    modifier = Modifier.size(20.dp),
-                                )
+                            if (isBusy) {
+                                StopGeneratingButton(onClick = { state.interrupt() })
+                            } else {
+                                ComposerActionCircle(
+                                    onClick = ::sendWhileDictating,
+                                    containerColor = tokens.accent,
+                                    contentColor = tokens.textOnAccent,
+                                ) {
+                                    SendIcon()
+                                }
                             }
                         }
-                        else -> trailingActions?.invoke(this)
+                        DictationMode.Off -> {
+                            if (enableVoiceDictation && dictationAvailable) {
+                                ComposerActionCircle(
+                                    onClick = ::toggleDictation,
+                                    containerColor = Color.Transparent,
+                                    contentColor = tokens.textPrimary,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Mic,
+                                        contentDescription =
+                                            stringResource(
+                                                R.string.stream_ai_composer_voice_dictation
+                                            ),
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            when {
+                                isBusy -> StopGeneratingButton(onClick = { state.interrupt() })
+                                canSend ->
+                                    ComposerActionCircle(
+                                        onClick = ::submit,
+                                        containerColor = tokens.accent,
+                                        contentColor = tokens.textOnAccent,
+                                    ) {
+                                        SendIcon()
+                                    }
+                                else -> trailingActions?.invoke(this)
+                            }
+                        }
                     }
                 }
             },
         ) { measurables, constraints ->
-            measureComposerRows(measurables, constraints, stacked)
+            measureComposerRows(measurables, constraints, stacked, dictating)
         }
     }
 }
@@ -559,7 +658,40 @@ public fun MessageComposer(
 private enum class ComposerSlot {
     Leading,
     Content,
+    Dictation,
     Actions,
+}
+
+/** Where a dictation is: off, hearing the voice, or waiting for the final text after it. */
+private enum class DictationMode {
+    Off,
+    Listening,
+    Transcribing,
+}
+
+@Composable
+private fun StopGeneratingButton(onClick: () -> Unit) {
+    val tokens = streamAITokens()
+    ComposerActionCircle(
+        onClick = onClick,
+        containerColor = tokens.accent,
+        contentColor = tokens.textOnAccent,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.StopCircle,
+            contentDescription = stringResource(R.string.stream_ai_composer_stop_generating),
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun SendIcon() {
+    Icon(
+        imageVector = Icons.Rounded.ArrowUpward,
+        contentDescription = stringResource(R.string.stream_ai_composer_send_message),
+        modifier = Modifier.size(20.dp),
+    )
 }
 
 /**
@@ -571,6 +703,7 @@ private fun MeasureScope.measureComposerRows(
     measurables: List<Measurable>,
     constraints: Constraints,
     stacked: Boolean,
+    dictating: Boolean,
 ): MeasureResult {
     val width = constraints.maxWidth
     val gutter = 8.dp.roundToPx()
@@ -585,6 +718,8 @@ private fun MeasureScope.measureComposerRows(
     // An empty slot still leaves the text's inset from the edge.
     val leadingSpan = if (leading.width == 0) textInset else gutter + leading.width + gutter
     val actionsSpan = if (actions.width == 0) textInset else actions.width + gutter
+
+    if (dictating) return measureDictationRow(measurables, width, leading, actions)
 
     return if (stacked) {
         val textPlaceable = text.measure(Constraints.fixedWidth(width))
@@ -608,6 +743,42 @@ private fun MeasureScope.measureComposerRows(
         }
     }
 }
+
+/**
+ * The one row shown while dictating: cancel, the waveform or transcribing state filling the middle,
+ * then the actions. The text isn't placed, though it stays composed.
+ */
+private fun MeasureScope.measureDictationRow(
+    measurables: List<Measurable>,
+    width: Int,
+    leading: Placeable,
+    actions: Placeable,
+): MeasureResult {
+    val gutter = 8.dp.roundToPx()
+    val gap = DictationGap.roundToPx()
+    val rowHeight = 48.dp.roundToPx()
+    val start = if (leading.width == 0) gutter else gutter + leading.width + gap
+    val end = if (actions.width == 0) gutter else actions.width + gutter + gap
+    val middleWidth = (width - start - end).coerceAtLeast(0)
+    val middle =
+        measurables
+            .firstOrNull { it.layoutId == ComposerSlot.Dictation }
+            ?.measure(Constraints(minWidth = middleWidth, maxWidth = middleWidth, maxHeight = rowHeight))
+    return layout(width, rowHeight) {
+        leading.placeRelative(gutter, (rowHeight - leading.height) / 2)
+        middle?.placeRelative(start, (rowHeight - middle.height) / 2)
+        actions.placeRelative(width - gutter - actions.width, (rowHeight - actions.height) / 2)
+    }
+}
+
+/** The space between the controls of the dictation row. */
+private val DictationGap = 12.dp
+
+/** How often the waveform takes a new bar. */
+private const val DictationBarMillis = 50L
+
+/** How long to wait for the final text after the voice stops. */
+private const val TranscribingTimeoutMillis = 5_000L
 
 @Composable
 private fun ComposerActionCircle(

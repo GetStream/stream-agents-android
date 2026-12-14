@@ -37,6 +37,8 @@
     <string name="stream_ai_composer_send_message">Send message</string>
     <string name="stream_ai_composer_stop_dictation">Stop dictation</string>
     <string name="stream_ai_composer_voice_dictation">Voice dictation</string>
+    <string name="stream_ai_composer_cancel_dictation">Cancel dictation</string>
+    <string name="stream_ai_composer_transcribing">Transcribing…</string>
     <string name="stream_ai_composer_attached_photo">Attached photo</string>
     <string name="stream_ai_composer_remove_attachment">Remove attachment</string>
 
