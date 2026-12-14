@@ -646,7 +646,9 @@ public fun MessageComposer(
                                         onClick = ::submit,
                                         icon = Icons.Rounded.ArrowUpward,
                                         contentDescription =
-                                            stringResource(R.string.stream_ai_composer_send_message),
+                                            stringResource(
+                                                R.string.stream_ai_composer_send_message
+                                            ),
                                         containerColor = tokens.accent,
                                         contentColor = tokens.textOnAccent,
                                     )
