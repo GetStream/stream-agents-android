@@ -1,0 +1,79 @@
+/*
+ * Copyright (c) 2014-2026 Stream.io Inc. All rights reserved.
+ *
+ * Licensed under the Stream License;
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *    https://github.com/GetStream/stream-agents-android/blob/main/LICENSE
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+@file:Suppress("MagicNumber")
+
+package io.getstream.agents.android.ui
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertSame
+
+class StreamAIThemeTest {
+
+    @Test
+    fun theDefaultSchemesUseStreamColours() {
+        assertEquals(Color(0xFF005FFF), StreamAIThemeDefaults.lightColorScheme().primary)
+        assertEquals(Color.Black, StreamAIThemeDefaults.darkColorScheme().background)
+    }
+
+    @Test
+    fun theComposerHasA24dpCorner() {
+        assertEquals(RoundedCornerShape(24.dp), StreamAIShapes().composer)
+    }
+
+    @Test
+    fun theDefaultSchemesGetTheStreamTokens() {
+        assertSame(
+            StreamAITokenDefaults.Light,
+            tokensFor(StreamAIThemeDefaults.lightColorScheme()),
+        )
+        assertSame(StreamAITokenDefaults.Dark, tokensFor(StreamAIThemeDefaults.darkColorScheme()))
+    }
+
+    @Test
+    fun aCustomSchemeGetsTokensFromItsOwnColours() {
+        val bubble = Color(0xFF123456)
+        val border = Color(0xFF654321)
+        val primary = Color(0xFF0A66C2)
+        val tokens =
+            tokensFor(
+                lightColorScheme(
+                    primary = primary,
+                    secondaryContainer = bubble,
+                    outline = border,
+                )
+            )
+
+        assertEquals(bubble, tokens.userMessageBackground)
+        assertEquals(border, tokens.borderDefault)
+        assertEquals(primary, tokens.accent)
+        assertEquals(Color.Black.copy(alpha = 0.14f), tokens.shadowElevation2)
+    }
+
+    @Test
+    fun aCustomDarkSchemeGetsDarkShadows() {
+        val tokens = tokensFor(darkColorScheme(background = Color(0xFF101010)))
+
+        assertEquals(Color.Black.copy(alpha = 0.22f), tokens.shadowElevation2)
+        assertEquals(Color.Black.copy(alpha = 0.24f), tokens.shadowElevation3)
+    }
+}
