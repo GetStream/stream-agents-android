@@ -67,7 +67,8 @@ private const val MAX_ERROR_BODY = 512
  * would be taken for its own. The drop is then [AgentsException.Transport].
  *
  * [leaving] hears `true` just before a request goes out, once its token is in hand, and `false`
- * when the router refused it for its token, which it then acted on no more than on one never sent.
+ * when the router refused it for its token or its region, which it then acted on no more than on
+ * one never sent.
  */
 internal suspend fun <T> Backend.send(
     method: HttpMethod,
@@ -82,19 +83,7 @@ internal suspend fun <T> Backend.send(
     // Read once, before the token is: both attempts go as this user, so a refusal is tried again
     // only for whoever it was refused for, and never as somebody set in between.
     val who = acting
-    val base = routerUrl
-    var response = attempt(method, path, query, body, anonymously, once, leaving, who, base)
-    // An app kept in one geography whose request came in through another is refused before the
-    // router does anything, naming the app's region: the request is sent there once, and the
-    // region kept for every request and socket after it once it takes one. Only from the nearest
-    // region, and only to a region's URL, since the request carries the user's token.
-    if (base == Backend.DEFAULT_URL && wrongRegion(response)) {
-        Backend.regionNamed(response.headers["Stream-Region-URL"])?.let { named ->
-            leaving(false)
-            response = attempt(method, path, query, body, anonymously, once, leaving, who, named)
-            if (!wrongRegion(response)) region = named
-        }
-    }
+    var response = inRegion(method, path, query, body, anonymously, once, leaving, who)
     if (anonymously && (response.status.value == 401 || response.status.value == 501)) {
         throw AgentsException.Configuration(ANONYMOUS_GUEST_REFUSED)
     }
@@ -110,7 +99,7 @@ internal suspend fun <T> Backend.send(
         // the answer, rather than a token asked of the user signed out.
         val again = againAs(who)
         if (again != null)
-            response = attempt(method, path, query, body, anonymously, once, leaving, again)
+            response = inRegion(method, path, query, body, anonymously, once, leaving, again)
     }
 
     val text =
@@ -191,6 +180,36 @@ private suspend fun Backend.attempt(
     } catch (e: IOException) {
         throw AgentsException.Transport(e)
     }
+}
+
+/**
+ * [attempt], sent once more to the app's region when the hosted router refuses it with a 403
+ * `wrong_region`.
+ *
+ * An app kept in one geography whose request came in through another is refused before the router
+ * does anything, naming the app's region: the request is sent there once, and the region kept for
+ * every request and socket after it once it takes one. Only from the nearest region, and only to a
+ * region's URL, since the request carries the user's token. A request tried again with a fresh
+ * token goes through here too, so it is followed whichever the router checks first.
+ */
+private suspend fun Backend.inRegion(
+    method: HttpMethod,
+    path: List<String>,
+    query: List<Pair<String, String>>,
+    body: String?,
+    anonymously: Boolean,
+    once: Boolean,
+    leaving: (Boolean) -> Unit,
+    who: Backend.Identity?,
+): HttpResponse {
+    val base = routerUrl
+    val response = attempt(method, path, query, body, anonymously, once, leaving, who, base)
+    if (base != Backend.DEFAULT_URL || !wrongRegion(response)) return response
+    val named = Backend.regionNamed(response.headers["Stream-Region-URL"]) ?: return response
+    leaving(false)
+    val moved = attempt(method, path, query, body, anonymously, once, leaving, who, named)
+    if (!wrongRegion(moved)) region = named
+    return moved
 }
 
 /** Whether [response] is the router's 403 `wrong_region`. */
