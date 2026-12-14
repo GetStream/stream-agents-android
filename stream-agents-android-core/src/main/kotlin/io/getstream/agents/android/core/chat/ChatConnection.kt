@@ -170,7 +170,9 @@ internal class ChatConnection(
                 throw e
             } catch (e: Exception) {
                 if (e is AgentsException && refusedForGood(e)) {
-                    warn("Stream Chat refused the socket, so it is not opened again (${described(e)})")
+                    warn(
+                        "Stream Chat refused the socket, so it is not opened again (${described(e)})"
+                    )
                     refused.value = e
                     return
                 }

@@ -203,7 +203,10 @@ private class CoreSocket(private val client: StreamClient, scope: CoroutineScope
             val said = (error as? StreamEndpointException)?.apiError
             val status = said?.statusCode ?: throw error
             val refusal = ChatRefusal(status, said.code, said.message ?: "status $status")
-            throw AgentsException.ChatFailed("Stream Chat refused the socket (${refusal.message})", refusal)
+            throw AgentsException.ChatFailed(
+                "Stream Chat refused the socket (${refusal.message})",
+                refusal,
+            )
         }
     }
 

@@ -138,7 +138,8 @@ internal class WatchedChannel(
         }
         scope.launch {
             while (true) {
-                val signal = pending.removeFirstOrNull() ?: signals.receiveCatching().getOrNull() ?: break
+                val signal =
+                    pending.removeFirstOrNull() ?: signals.receiveCatching().getOrNull() ?: break
                 if (!gone) take(signal)
             }
         }
@@ -194,7 +195,9 @@ internal class WatchedChannel(
         }
     }
 
-    /** Hands on a message update, each one, as each carries its own window of a reply's thinking. */
+    /**
+     * Hands on a message update, each one, as each carries its own window of a reply's thinking.
+     */
     private fun handOn(event: ChatEvent) {
         val message = event.message ?: return
         if (event.type == "message.updated" && !message.isShadowed && !message.isThreadReply) {
@@ -252,7 +255,8 @@ internal class WatchedChannel(
         connection.stopped(cid, id)
         val page = connection.query(cid, latestPage(), connectionId = id)
         watched = id
-        // Shown once, with what came while it was read taken in, so nothing shows the page without it.
+        // Shown once, with what came while it was read taken in, so nothing shows the page without
+        // it.
         val meanwhile = queuedEvents()
         lock.withLock {
             held.loadLatest(page, pageSize)

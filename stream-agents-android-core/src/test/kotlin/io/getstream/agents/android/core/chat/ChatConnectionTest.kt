@@ -33,7 +33,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -122,7 +121,10 @@ class ChatConnectionTest {
                         WatchedChannel(ChannelId.of("agent:c1"), connection, scope, 25).start()
                     }
                 }
-            assertEquals(403, assertIs<ChatRefusal>(failure.cause).status)
+            // Rethrown across coroutines, the refusal can be a cause or two down.
+            val refusal =
+                generateSequence<Throwable>(failure) { it.cause }.filterIsInstance<ChatRefusal>()
+            assertEquals(403, refusal.first().status)
 
             // Opened some other way, as when the app comes back, it is opened again here after.
             socket.refusals.set(0)

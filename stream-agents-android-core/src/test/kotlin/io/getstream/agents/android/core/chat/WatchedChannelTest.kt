@@ -472,7 +472,9 @@ class WatchedChannelTest {
                 """{"type": "user.messages.deleted", "user": {"id": "u2"},
                     "created_at": "2026-12-10T11:00:00Z"}"""
             )
-            until { channel.messages.value.map { it.deletedAt != null } == listOf(false, true, true) }
+            until {
+                channel.messages.value.map { it.deletedAt != null } == listOf(false, true, true)
+            }
             assertEquals(emptyList(), channel.messages.value[1].attachments)
 
             socket.send(
@@ -494,14 +496,24 @@ class WatchedChannelTest {
             }
             val channel = watch()
             socket.send(
-                event("message.deleted", message("m1", createdAt = "2026-12-10T09:01:00Z"),
-                    extra = """, "hard_delete": true""")
+                event(
+                    "message.deleted",
+                    message("m1", createdAt = "2026-12-10T09:01:00Z"),
+                    extra = """, "hard_delete": true""",
+                )
             )
             until { channel.texts == listOf("m2") }
 
             socket.send(
-                event("message.undeleted", message("m1", "back", "2026-12-10T10:00:09Z",
-                    createdAt = "2026-12-10T09:01:00Z"))
+                event(
+                    "message.undeleted",
+                    message(
+                        "m1",
+                        "back",
+                        "2026-12-10T10:00:09Z",
+                        createdAt = "2026-12-10T09:01:00Z",
+                    ),
+                )
             )
 
             until { channel.texts == listOf("back", "m2") }

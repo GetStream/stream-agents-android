@@ -106,10 +106,9 @@ internal class ChannelMessages {
      * marked deleted is replaced. A restored message replaces the one held, or, when it is no
      * longer held, comes back where it was written if that is among the messages loaded. A user's
      * messages deleted at once go when deleted for good, and are marked deleted otherwise. A
-     * message older than what the last watch read of it, as an update
-     * that came while the channel was read and is already in what was read, does not replace it.
-     * After the first that does, events replace it in the order they come, which is Stream's,
-     * whatever their timestamps say.
+     * message older than what the last watch read of it, as an update that came while the channel
+     * was read and is already in what was read, does not replace it. After the first that does,
+     * events replace it in the order they come, which is Stream's, whatever their timestamps say.
      */
     fun apply(event: ChatEvent): Boolean {
         if (event.type == "user.messages.deleted") return deleteUserMessages(event)
@@ -142,8 +141,11 @@ internal class ChannelMessages {
                 val oldest = all.firstOrNull()?.shown?.createdAt
                 // Back only among the messages loaded: one before them is read with its page.
                 if (!endOfOlder && (at == null || oldest == null || at < oldest)) return false
-                val after = if (at == null) -1 else all.indexOfFirst { it.shown.createdAt.isAfter(at) }
-                all = if (after < 0) all + message else all.toMutableList().apply { add(after, message) }
+                val after =
+                    if (at == null) -1 else all.indexOfFirst { it.shown.createdAt.isAfter(at) }
+                all =
+                    if (after < 0) all + message
+                    else all.toMutableList().apply { add(after, message) }
                 true
             }
             "message.deleted" -> {
