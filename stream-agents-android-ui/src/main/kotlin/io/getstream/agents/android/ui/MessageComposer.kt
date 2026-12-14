@@ -87,6 +87,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -429,18 +430,14 @@ public fun MessageComposer(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (dictating) {
-                        ComposerActionCircle(
+                        ComposerIconButton(
                             onClick = ::cancelDictation,
+                            icon = Icons.Rounded.Close,
+                            contentDescription =
+                                stringResource(R.string.stream_ai_composer_cancel_dictation),
                             containerColor = tokens.buttonSecondaryBackground,
                             contentColor = tokens.textPrimary,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription =
-                                    stringResource(R.string.stream_ai_composer_cancel_dictation),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        )
                     } else if (leadingActions != null) {
                         leadingActions()
                     } else if (enableAttachments) {
@@ -581,67 +578,90 @@ public fun MessageComposer(
                     when (dictation) {
                         DictationMode.Transcribing -> {
                             // Nothing to send until the final result lands.
-                            ComposerActionCircle(
+                            ComposerIconButton(
                                 onClick = {},
-                                enabled = false,
+                                icon = Icons.Rounded.ArrowUpward,
+                                contentDescription =
+                                    stringResource(R.string.stream_ai_composer_send_message),
                                 containerColor = tokens.disabledBackground,
                                 contentColor = tokens.textDisabled,
-                            ) {
-                                SendIcon()
-                            }
+                                enabled = false,
+                            )
                         }
                         DictationMode.Listening -> {
-                            ComposerActionCircle(
+                            ComposerIconButton(
                                 onClick = ::stopDictation,
+                                icon = Icons.Rounded.StopCircle,
+                                contentDescription =
+                                    stringResource(R.string.stream_ai_composer_stop_dictation),
                                 containerColor = tokens.buttonSecondaryBackground,
                                 contentColor = tokens.textPrimary,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.StopCircle,
-                                    contentDescription =
-                                        stringResource(R.string.stream_ai_composer_stop_dictation),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
+                            )
                             if (isBusy) {
-                                StopGeneratingButton(onClick = { state.interrupt() })
-                            } else {
-                                ComposerActionCircle(
-                                    onClick = ::sendWhileDictating,
+                                ComposerIconButton(
+                                    onClick = { state.interrupt() },
+                                    icon = Icons.Rounded.StopCircle,
+                                    contentDescription =
+                                        stringResource(R.string.stream_ai_composer_stop_generating),
                                     containerColor = tokens.accent,
                                     contentColor = tokens.textOnAccent,
-                                ) {
-                                    SendIcon()
-                                }
+                                )
+                            } else {
+                                ComposerIconButton(
+                                    onClick = ::sendWhileDictating,
+                                    icon = Icons.Rounded.ArrowUpward,
+                                    contentDescription =
+                                        stringResource(R.string.stream_ai_composer_send_message),
+                                    containerColor = tokens.accent,
+                                    contentColor = tokens.textOnAccent,
+                                )
                             }
                         }
                         DictationMode.Off -> {
                             if (enableVoiceDictation && dictationAvailable) {
-                                ComposerActionCircle(
+                                ComposerIconButton(
                                     onClick = ::toggleDictation,
+                                    icon = Icons.Rounded.Mic,
+                                    contentDescription =
+                                        stringResource(R.string.stream_ai_composer_voice_dictation),
                                     containerColor = Color.Transparent,
                                     contentColor = tokens.textPrimary,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Mic,
-                                        contentDescription =
-                                            stringResource(
-                                                R.string.stream_ai_composer_voice_dictation
-                                            ),
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
+                                )
                             }
+
                             when {
-                                isBusy -> StopGeneratingButton(onClick = { state.interrupt() })
-                                canSend ->
+                                isBusy -> {
+                                    ComposerActionCircle(
+                                        onClick = { state.interrupt() },
+                                        containerColor = tokens.accent,
+                                        contentColor = tokens.textOnAccent,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.StopCircle,
+                                            contentDescription =
+                                                stringResource(
+                                                    R.string.stream_ai_composer_stop_generating
+                                                ),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                                canSend -> {
                                     ComposerActionCircle(
                                         onClick = ::submit,
                                         containerColor = tokens.accent,
                                         contentColor = tokens.textOnAccent,
                                     ) {
-                                        SendIcon()
+                                        Icon(
+                                            imageVector = Icons.Rounded.ArrowUpward,
+                                            contentDescription =
+                                                stringResource(
+                                                    R.string.stream_ai_composer_send_message
+                                                ),
+                                            modifier = Modifier.size(20.dp),
+                                        )
                                     }
+                                }
                                 else -> trailingActions?.invoke(this)
                             }
                         }
@@ -669,29 +689,28 @@ private enum class DictationMode {
     Transcribing,
 }
 
+/** A [ComposerActionCircle] holding one 20 dp icon. */
 @Composable
-private fun StopGeneratingButton(onClick: () -> Unit) {
-    val tokens = streamAITokens()
+private fun ComposerIconButton(
+    onClick: () -> Unit,
+    icon: ImageVector,
+    contentDescription: String,
+    containerColor: Color,
+    contentColor: Color,
+    enabled: Boolean = true,
+) {
     ComposerActionCircle(
         onClick = onClick,
-        containerColor = tokens.accent,
-        contentColor = tokens.textOnAccent,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        enabled = enabled,
     ) {
         Icon(
-            imageVector = Icons.Rounded.StopCircle,
-            contentDescription = stringResource(R.string.stream_ai_composer_stop_generating),
+            imageVector = icon,
+            contentDescription = contentDescription,
             modifier = Modifier.size(20.dp),
         )
     }
-}
-
-@Composable
-private fun SendIcon() {
-    Icon(
-        imageVector = Icons.Rounded.ArrowUpward,
-        contentDescription = stringResource(R.string.stream_ai_composer_send_message),
-        modifier = Modifier.size(20.dp),
-    )
 }
 
 /**
@@ -763,7 +782,9 @@ private fun MeasureScope.measureDictationRow(
     val middle =
         measurables
             .firstOrNull { it.layoutId == ComposerSlot.Dictation }
-            ?.measure(Constraints(minWidth = middleWidth, maxWidth = middleWidth, maxHeight = rowHeight))
+            ?.measure(
+                Constraints(minWidth = middleWidth, maxWidth = middleWidth, maxHeight = rowHeight)
+            )
     return layout(width, rowHeight) {
         leading.placeRelative(gutter, (rowHeight - leading.height) / 2)
         middle?.placeRelative(start, (rowHeight - middle.height) / 2)
