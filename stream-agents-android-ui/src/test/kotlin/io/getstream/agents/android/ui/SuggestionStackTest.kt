@@ -14,13 +14,13 @@
  * limitations under the License.
  */
 
-
 package io.getstream.agents.android.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
@@ -73,7 +73,12 @@ class SuggestionStackTest {
     private fun composerHolds(text: String) {
         compose
             .onNode(hasSetTextAction())
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(text)))
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.EditableText,
+                    AnnotatedString(text),
+                )
+            )
     }
 
     @Test

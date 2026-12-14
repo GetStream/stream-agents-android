@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-
 @file:Suppress("MagicNumber")
 
 package io.getstream.agents.android.ui
@@ -83,19 +82,19 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 
 /**
  * The suggestions of an empty conversation, under [header]: a stack of cards, the front one with
  * the next two peeking out beneath it. A tap on the stack calls [onOpen] (a lone card is picked
  * instead); while [open], every card shows in full in a list that scrolls under the composer.
  * [picked] is the index of the card whose prompt is in the composer: it moves above the composer
- * and the others fade. While [composerFocused] with nothing picked, the cards fade out and
- * [header] stays. Back calls [onClose] while [open].
+ * and the others fade. While [composerFocused] with nothing picked, the cards fade out and [header]
+ * stays. Back calls [onClose] while [open].
  */
 @Composable
 internal fun SuggestionStack(
@@ -218,14 +217,14 @@ internal fun SuggestionStack(
             val listWidth = max(0, width - 2 * side)
             val headerPlaceable = measurables[0].measure(Constraints(maxWidth = width))
             val cards = measurables.drop(1).map { it.measure(Constraints(maxWidth = listWidth)) }
-            val expanded = cards.map { card ->
-                card[ExpandedHeight].takeIf { it != AlignmentLine.Unspecified } ?: card.height
-            }
+            val expanded =
+                cards.map { card ->
+                    card[ExpandedHeight].takeIf { it != AlignmentLine.Unspecified } ?: card.height
+                }
             val gap = ListGap.roundToPx()
             val padding = ListPadding.roundToPx()
             val bottomInset = inset()
-            val listHeight =
-                2 * padding + expanded.sum() + gap * (cards.size - 1) + bottomInset
+            val listHeight = 2 * padding + expanded.sum() + gap * (cards.size - 1) + bottomInset
             val block = headerPlaceable.height + StackGap.roundToPx() + StackFrame.roundToPx()
             val restTop = ((viewport - bottomInset - block) / 2).coerceAtLeast(0)
             val stackTop = restTop + headerPlaceable.height + StackGap.roundToPx()
@@ -368,10 +367,7 @@ private fun ExpandedCardContent(
     modifier: Modifier = Modifier,
 ) {
     val tokens = streamAITokens()
-    Column(
-        modifier = modifier.padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    Column(modifier = modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -435,7 +431,9 @@ private fun SuggestionIconTile(icon: androidx.compose.ui.graphics.vector.ImageVe
     }
 }
 
-/** A rounded rectangle whose corners grow from the compact to the full card's as [progress] does. */
+/**
+ * A rounded rectangle whose corners grow from the compact to the full card's as [progress] does.
+ */
 @Stable
 private class CardShape(private val progress: () -> Float) : Shape {
     override fun createOutline(

@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-
 package io.getstream.agents.android.ui
 
 import androidx.compose.runtime.Composable
