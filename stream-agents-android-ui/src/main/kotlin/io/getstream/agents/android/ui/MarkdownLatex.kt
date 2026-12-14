@@ -45,19 +45,22 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -74,11 +77,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -101,22 +109,28 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mikepenz.markdown.compose.LocalBulletListHandler
 import com.mikepenz.markdown.compose.LocalMarkdownColors
 import com.mikepenz.markdown.compose.LocalMarkdownDimens
 import com.mikepenz.markdown.compose.LocalMarkdownPadding
 import com.mikepenz.markdown.compose.components.MarkdownComponent
 import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.compose.elements.MarkdownBulletList
 import com.mikepenz.markdown.compose.elements.MarkdownCodeBackground
 import com.mikepenz.markdown.compose.elements.MarkdownCodeBlock
 import com.mikepenz.markdown.compose.elements.MarkdownCodeFence
 import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCode
+import com.mikepenz.markdown.compose.elements.listDepth
 import com.mikepenz.markdown.compose.elements.material.MarkdownBasicText
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.BulletHandler
+import com.mikepenz.markdown.model.markdownPadding
 import com.mikepenz.markdown.model.rememberMarkdownState
 import io.getstream.agents.android.ui.internal.DefaultLinkSchemes
 import io.getstream.agents.android.ui.internal.isOpenableLink
@@ -259,7 +273,7 @@ public fun AIMessageItem(
 
         Column(
             modifier = liveRegionModifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             val turnThinkingSince = LocalThinkingSince.current
             partitioned.reasoning.forEachIndexed { index, step ->
@@ -418,15 +432,48 @@ private fun MarkdownBody(text: String, modifier: Modifier = Modifier) {
         markdownComponents(
             codeBlock = codeBlock(MaxHighlightedCodeLength),
             codeFence = codeFence(MaxHighlightedCodeLength),
+            unorderedList = bulletList,
         )
     }
+    val padding = markdownPadding(block = MarkdownBlockSpacing)
     val markdownState = rememberMarkdownState(content = text, retainState = true)
-    Markdown(
-        markdownState = markdownState,
-        colors = colors,
-        typography = typography,
-        components = components,
-        modifier = modifier.fillMaxWidth(),
+    CompositionLocalProvider(LocalBulletListHandler provides ChatBulletHandler) {
+        Markdown(
+            markdownState = markdownState,
+            colors = colors,
+            typography = typography,
+            padding = padding,
+            components = components,
+            modifier = modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** The space between a reply's paragraphs, headings and lists. */
+private val MarkdownBlockSpacing = 12.dp
+
+/** The width of the column a list item's bullet sits at the end of. */
+private val ListMarkerWidth = 16.dp
+
+private val ChatBulletHandler = BulletHandler { _, _, _, _, depth -> listBullet(depth) }
+
+/** The bullet of a list item nested [depth] lists deep: `•`, then `◦`, then `⁃`. */
+internal fun listBullet(depth: Int): String =
+    when {
+        depth <= 0 -> "\u2022 "
+        depth == 1 -> "\u25E6 "
+        else -> "\u2043 "
+    }
+
+private val bulletList: MarkdownComponent = {
+    MarkdownBulletList(
+        content = it.content,
+        node = it.node,
+        style = it.typography.bullet,
+        depth = it.listDepth,
+        markerModifier = {
+            Modifier.widthIn(min = ListMarkerWidth).wrapContentWidth(Alignment.End)
+        },
     )
 }
 
@@ -678,9 +725,7 @@ private fun ReasoningPanel(
     val hasProse = prose != null
     var choice by rememberSaveable(part.id) { mutableStateOf<Boolean?>(null) }
     val expanded = reasoningOpens(choice, part.isStreaming)
-
-    val outlineColor = MaterialTheme.colorScheme.outlineVariant
-    val border = remember(outlineColor) { BorderStroke(1.dp, outlineColor) }
+    val tokens = streamAITokens()
 
     val animationsEnabled = rememberAnimationsEnabled()
     val shimmerAlpha =
@@ -720,7 +765,7 @@ private fun ReasoningPanel(
             else -> stringResource(R.string.stream_ai_reasoning_thought)
         }
 
-    Surface(
+    Column(
         modifier =
             modifier
                 .fillMaxWidth()
@@ -730,12 +775,8 @@ private fun ReasoningPanel(
                     } else {
                         Modifier
                     }
-                ),
-        shape = LocalStreamAIShapes.current.reasoningCard,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = border,
+                )
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier =
                     Modifier.fillMaxWidth()
@@ -745,25 +786,25 @@ private fun ReasoningPanel(
                             } else {
                                 Modifier
                             }
-                        )
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                        ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.AutoAwesome,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = tokens.textSecondary,
                     modifier = Modifier.size(16.dp).alpha(shimmerAlpha),
                 )
                 Text(
                     text = headerLabel,
                     style =
-                        MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 13.sp,
+                        MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
                         ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = tokens.textSecondary,
                     modifier =
                         Modifier.weight(1f)
                             .alpha(shimmerAlpha)
@@ -782,9 +823,9 @@ private fun ReasoningPanel(
                     Icon(
                         imageVector =
                             if (expanded) {
-                                Icons.Rounded.KeyboardArrowUp
-                            } else {
                                 Icons.Rounded.KeyboardArrowDown
+                            } else {
+                                Icons.AutoMirrored.Rounded.KeyboardArrowRight
                             },
                         contentDescription =
                             stringResource(
@@ -794,8 +835,8 @@ private fun ReasoningPanel(
                                     R.string.stream_ai_reasoning_expand
                                 }
                             ),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
+                        tint = tokens.textTertiary,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
@@ -853,20 +894,38 @@ private fun ReasoningPanel(
                                 ),
                         )
                     }
+                // A rule runs beside the open reasoning only, so the folded header lines up with
+                // the reply below it.
+                val ruleColor = if (part.isStreaming) tokens.textPrimary else tokens.borderDefault
                 Text(
                     text = styledProse,
                     style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = tokens.textSecondary,
                     modifier =
-                        Modifier.fillMaxWidth()
+                        Modifier.padding(top = 8.dp)
+                            .fillMaxWidth()
+                            .drawBehind { drawLeadingRule(ruleColor) }
+                            .padding(start = 12.dp)
                             .heightIn(max = ReasoningMaxHeight)
-                            .verticalScroll(proseScroll)
-                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                            .verticalScroll(proseScroll),
                 )
             }
         }
-    }
 }
+
+/** A 2 dp rounded rule along the leading edge, the full height of what it is drawn behind. */
+private fun DrawScope.drawLeadingRule(color: Color) {
+    val width = ReasoningRuleWidth.toPx()
+    val x = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(x, 0f),
+        size = Size(width, size.height),
+        cornerRadius = CornerRadius(width / 2f),
+    )
+}
+
+private val ReasoningRuleWidth = 2.dp
 
 /** Renders inline approval and OAuth authorization cards for tool calls requiring user action. */
 @Composable
@@ -914,50 +973,24 @@ private fun ActionRequiredToolCalls(
 }
 
 /**
- * Scales Material 3 display/headline slots to chat-appropriate heading proportions for
- * `multiplatform-markdown-renderer-m3` (`h1`..`h6` map to `displayLarge`..`titleLarge`).
+ * Chat heading sizes for `multiplatform-markdown-renderer-m3`, where `h1`..`h6` map to
+ * `displayLarge`..`titleLarge`: the first level semibold at the size of the text, the others
+ * semibold and a step smaller.
  */
-internal fun chatMarkdownTypography(base: Typography): Typography =
-    base.copy(
-        displayLarge =
-            base.titleLarge.copy(
-                fontSize = 20.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.Bold,
-            ),
-        displayMedium =
-            base.titleMedium.copy(
-                fontSize = 17.5.sp,
-                lineHeight = 24.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
-        displaySmall =
-            base.titleMedium.copy(
-                fontSize = 16.sp,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
-        headlineMedium =
-            base.titleSmall.copy(
-                fontSize = 15.sp,
-                lineHeight = 21.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
-        headlineSmall =
-            base.titleSmall.copy(
-                fontSize = 14.5.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
-        titleLarge =
-            base.titleSmall.copy(
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
+internal fun chatMarkdownTypography(base: Typography): Typography {
+    val heading = base.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+    val subheading = heading.copy(fontSize = 14.sp, lineHeight = 20.sp)
+    return base.copy(
+        displayLarge = heading.copy(fontSize = 15.sp, lineHeight = 22.sp),
+        displayMedium = subheading,
+        displaySmall = subheading,
+        headlineMedium = subheading,
+        headlineSmall = subheading,
+        titleLarge = subheading,
         bodyLarge = base.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp),
         bodyMedium = base.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
     )
+}
 
 /**
  * Renders a standalone display LaTeX expression (`$$...$$` or `\[...\]`) with structured math
