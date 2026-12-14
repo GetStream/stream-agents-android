@@ -316,10 +316,10 @@ private fun MessageListContent(
     LaunchedEffect(listState) {
         snapshotFlow { composerInset() }
             .collect {
-                if (autoScrollEnabled) {
-                    listState.requestScrollToItem(
-                        (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-                    )
+                // A scroll already on its way to the latest message lands clear of the composer.
+                val last = listState.layoutInfo.totalItemsCount - 1
+                if (autoScrollEnabled && last > 0 && !listState.isScrollInProgress) {
+                    listState.requestScrollToItem(last)
                 }
             }
     }
