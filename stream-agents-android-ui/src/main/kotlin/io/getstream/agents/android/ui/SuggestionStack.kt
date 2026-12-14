@@ -44,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -53,6 +54,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,7 +87,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 /**
@@ -474,38 +476,57 @@ private val FoldSpring = spring<Float>(dampingRatio = 0.95f, stiffness = 195f)
 
 /**
  * Lets the screen fill the composer it shows and hears whether that composer has focus. The
- * composer reports through [ComposerLinkEffect].
+ * composer attaches and reports through [ComposerLinkEffect]. Only the latest edit is kept, so an
+ * edit nothing applied never replays later.
  */
 @Stable
 internal class ComposerLink {
     /** Whether the composer has focus. */
     var isFocused: Boolean by mutableStateOf(false)
 
-    internal val edits = Channel<ComposerEdit>(Channel.UNLIMITED)
+    private var attached by mutableIntStateOf(0)
+
+    /** Whether a composer applies this link's edits. */
+    val hasComposer: Boolean
+        get() = attached > 0
+
+    internal var pending: ComposerEdit? by mutableStateOf(null)
 
     /** Puts [text] in the composer and focuses it, raising the keyboard. */
     fun fill(text: String) {
-        edits.trySend(ComposerEdit.Fill(text))
+        pending = ComposerEdit.Fill(text)
     }
 
     /** Empties the composer, and lets go of its focus, while it still holds exactly [text]. */
     fun clearIfUnchanged(text: String) {
-        edits.trySend(ComposerEdit.ClearIf(text))
+        pending = ComposerEdit.ClearIf(text)
+    }
+
+    internal fun attach() {
+        attached++
+    }
+
+    internal fun detach() {
+        attached--
+        if (attached == 0) {
+            pending = null
+            isFocused = false
+        }
     }
 }
 
 internal sealed interface ComposerEdit {
-    data class Fill(val text: String) : ComposerEdit
+    class Fill(val text: String) : ComposerEdit
 
-    data class ClearIf(val text: String) : ComposerEdit
+    class ClearIf(val text: String) : ComposerEdit
 }
 
 /** The [ComposerLink] of the screen around a composer, if any. */
 internal val LocalComposerLink = staticCompositionLocalOf<ComposerLink?> { null }
 
 /**
- * Connects a composer to [link]: applies its fills to [setDraft] and [focusRequester], and reports
- * [isFocused].
+ * Connects a composer to [link] while in the composition: applies its edits to [setDraft] and
+ * [focusRequester], and reports [isFocused].
  */
 @Composable
 internal fun ComposerLinkEffect(
@@ -516,24 +537,31 @@ internal fun ComposerLinkEffect(
     isFocused: Boolean,
 ) {
     SideEffect { link.isFocused = isFocused }
+    DisposableEffect(link) {
+        link.attach()
+        onDispose { link.detach() }
+    }
     val currentDraft by rememberUpdatedState(draft)
     val currentSetDraft by rememberUpdatedState(setDraft)
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     LaunchedEffect(link) {
-        for (edit in link.edits) {
-            when (edit) {
-                is ComposerEdit.Fill -> {
-                    currentSetDraft(edit.text)
-                    runCatching { focusRequester.requestFocus() }
-                    keyboard?.show()
-                }
-                is ComposerEdit.ClearIf ->
-                    if (currentDraft == edit.text) {
-                        currentSetDraft("")
-                        focusManager.clearFocus()
+        snapshotFlow { link.pending }
+            .filterNotNull()
+            .collect { edit ->
+                if (link.pending === edit) link.pending = null
+                when (edit) {
+                    is ComposerEdit.Fill -> {
+                        currentSetDraft(edit.text)
+                        runCatching { focusRequester.requestFocus() }
+                        keyboard?.show()
                     }
+                    is ComposerEdit.ClearIf ->
+                        if (currentDraft == edit.text) {
+                            currentSetDraft("")
+                            focusManager.clearFocus()
+                        }
+                }
             }
-        }
     }
 }
