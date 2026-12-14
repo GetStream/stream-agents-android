@@ -56,6 +56,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -558,8 +559,12 @@ internal fun ComposerLinkEffect(
                     }
                     is ComposerEdit.ClearIf ->
                         if (currentDraft == edit.text) {
-                            currentSetDraft("")
+                            // Losing focus flushes the keyboard's composing text back into the
+                            // field, so the text is cleared only once that has happened.
+                            keyboard?.hide()
                             focusManager.clearFocus()
+                            withFrameNanos {}
+                            if (currentDraft == edit.text) currentSetDraft("")
                         }
                 }
             }
