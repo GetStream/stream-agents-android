@@ -347,9 +347,7 @@ class AgentSessionStateTest {
             withTimeout(5_000) { server.socketReady.await() }
             withTimeout(5_000) {
                 state.messages.first { messages ->
-                    messages.any {
-                        it.role == MessageRole.User && !it.id.startsWith(PENDING_MESSAGE_ID)
-                    }
+                    messages.any { it.role == MessageRole.User && !it.isPending }
                 }
             }
             // A frame that adds no turn, so the messages are read again with the first question
@@ -393,9 +391,8 @@ class AgentSessionStateTest {
             server.awaitResponseRequest()
             withTimeout(5_000) {
                 state.messages.first { messages ->
-                    messages.singleOrNull()?.let {
-                        it.role == MessageRole.User && it.id != PENDING_MESSAGE_ID
-                    } == true
+                    messages.singleOrNull()?.let { it.role == MessageRole.User && !it.isPending } ==
+                        true
                 }
             }
             withTimeout(5_000) { state.status.first { it is ThinkingStatus.Thinking } }
