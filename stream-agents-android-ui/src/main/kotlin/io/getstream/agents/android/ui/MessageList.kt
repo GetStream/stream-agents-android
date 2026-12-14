@@ -73,6 +73,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -432,7 +433,9 @@ private fun MessageListContent(
                 },
             modifier =
                 Modifier.align(Alignment.BottomCenter).offset {
-                    IntOffset(0, -(composerInset() + 8.dp.roundToPx()))
+                    // 8dp between the composer and the button's visible circle, inside its 48dp
+                    // touch target.
+                    IntOffset(0, -(composerInset() + 4.dp.roundToPx()))
                 },
         ) {
             ScrollToLatestButton(
@@ -458,7 +461,8 @@ private fun ScrollToLatestButton(onClick: () -> Unit) {
     val tokens = streamAITokens()
     Box(
         modifier =
-            Modifier.size(40.dp)
+            Modifier.minimumInteractiveComponentSize()
+                .size(40.dp)
                 .dropShadow(
                     shape = CircleShape,
                     shadow =
