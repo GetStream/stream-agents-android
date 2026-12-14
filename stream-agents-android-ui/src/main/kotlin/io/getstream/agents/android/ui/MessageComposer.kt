@@ -87,8 +87,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -630,38 +630,26 @@ public fun MessageComposer(
                             }
 
                             when {
-                                isBusy -> {
-                                    ComposerActionCircle(
+                                isBusy ->
+                                    ComposerIconButton(
                                         onClick = { state.interrupt() },
+                                        icon = Icons.Rounded.StopCircle,
+                                        contentDescription =
+                                            stringResource(
+                                                R.string.stream_ai_composer_stop_generating
+                                            ),
                                         containerColor = tokens.accent,
                                         contentColor = tokens.textOnAccent,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.StopCircle,
-                                            contentDescription =
-                                                stringResource(
-                                                    R.string.stream_ai_composer_stop_generating
-                                                ),
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
-                                canSend -> {
-                                    ComposerActionCircle(
+                                    )
+                                canSend ->
+                                    ComposerIconButton(
                                         onClick = ::submit,
+                                        icon = Icons.Rounded.ArrowUpward,
+                                        contentDescription =
+                                            stringResource(R.string.stream_ai_composer_send_message),
                                         containerColor = tokens.accent,
                                         contentColor = tokens.textOnAccent,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.ArrowUpward,
-                                            contentDescription =
-                                                stringResource(
-                                                    R.string.stream_ai_composer_send_message
-                                                ),
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
+                                    )
                                 else -> trailingActions?.invoke(this)
                             }
                         }
