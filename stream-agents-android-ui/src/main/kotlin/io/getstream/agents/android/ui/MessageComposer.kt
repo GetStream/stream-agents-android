@@ -36,12 +36,15 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -57,13 +60,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.StopCircle
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -79,6 +77,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,11 +96,13 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -109,7 +110,10 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
@@ -124,6 +128,7 @@ import kotlinx.coroutines.delay
  * [trailingActions] show only while there is no send or stop button: once there is something to
  * send, or while a reply is generating, that button takes their place.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 public fun MessageComposer(
     state: AgentSessionState,
@@ -372,6 +377,16 @@ public fun MessageComposer(
     val placeholderStyle = StreamAIType.body
     val focusRequester = remember { FocusRequester() }
     var isFocused by remember { mutableStateOf(false) }
+    // Hiding the keyboard (Back) leaves the field; showing it never does.
+    val imeVisible by rememberUpdatedState(WindowInsets.isImeVisible)
+    LaunchedEffect(focusManager) {
+        var wasVisible = imeVisible
+        snapshotFlow { imeVisible }
+            .collect { visible ->
+                if (wasVisible && !visible && isFocused) focusManager.clearFocus()
+                wasVisible = visible
+            }
+    }
     val stacked = !dictating && (isFocused || draft.isNotEmpty() || attachedUris.isNotEmpty())
     val contentScroll = rememberScrollState()
     // The field edits a value with a selection, so the caret can be kept in view; text set
@@ -396,7 +411,7 @@ public fun MessageComposer(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .composerOuterPadding()
                 .dropShadow(
                     shape = shape,
                     shadow =
@@ -439,7 +454,7 @@ public fun MessageComposer(
                     if (dictating) {
                         ComposerIconButton(
                             onClick = ::cancelDictation,
-                            icon = Icons.Rounded.Close,
+                            icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_xmark),
                             contentDescription =
                                 stringResource(R.string.stream_ai_composer_cancel_dictation),
                             containerColor = tokens.buttonSecondaryBackground,
@@ -455,7 +470,8 @@ public fun MessageComposer(
                             contentColor = tokens.textPrimary,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Add,
+                                imageVector =
+                                    ImageVector.vectorResource(R.drawable.stream_ai_ic_plus),
                                 contentDescription =
                                     stringResource(R.string.stream_ai_composer_attach_photo),
                                 tint =
@@ -470,17 +486,28 @@ public fun MessageComposer(
                     }
                 }
 
-                // The photos and the text scroll together once they outgrow the cap.
+                // The photos and the text scroll together once they outgrow the cap, clipped
+                // inside the vertical padding rather than at the field's edge.
+                val hasPhotos = attachedUris.isNotEmpty()
                 Column(
                     modifier =
                         Modifier.layoutId(ComposerSlot.Content)
                             .heightIn(max = 124.dp)
+                            .padding(
+                                top =
+                                    when {
+                                        !stacked -> 0.dp
+                                        hasPhotos -> 8.dp
+                                        else -> 14.dp
+                                    },
+                                bottom = if (stacked) 2.dp else 0.dp,
+                            )
                             .verticalScroll(contentScroll)
                 ) {
-                    if (attachedUris.isNotEmpty()) {
+                    if (hasPhotos) {
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp),
+                            contentPadding = PaddingValues(start = 8.dp, end = 8.dp),
                         ) {
                             items(items = attachedUris, key = { it.toString() }) { uri ->
                                 QueuedAttachmentThumbnail(
@@ -506,8 +533,7 @@ public fun MessageComposer(
                                         Modifier.padding(
                                             start = 16.dp,
                                             end = 16.dp,
-                                            top = 14.dp,
-                                            bottom = 2.dp,
+                                            top = if (hasPhotos) 14.dp else 0.dp,
                                         )
                                     } else {
                                         Modifier
@@ -586,7 +612,7 @@ public fun MessageComposer(
                             // Nothing to send until the final result lands.
                             ComposerIconButton(
                                 onClick = {},
-                                icon = Icons.Rounded.ArrowUpward,
+                                icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_arrow_up),
                                 contentDescription =
                                     stringResource(R.string.stream_ai_composer_send_message),
                                 containerColor = tokens.disabledBackground,
@@ -597,7 +623,10 @@ public fun MessageComposer(
                         DictationMode.Listening -> {
                             ComposerIconButton(
                                 onClick = ::stopDictation,
-                                icon = Icons.Outlined.StopCircle,
+                                icon =
+                                    ImageVector.vectorResource(
+                                        R.drawable.stream_ai_ic_recording_stop_fill
+                                    ),
                                 contentDescription =
                                     stringResource(R.string.stream_ai_composer_stop_dictation),
                                 containerColor = tokens.buttonSecondaryBackground,
@@ -606,7 +635,10 @@ public fun MessageComposer(
                             if (isBusy) {
                                 ComposerIconButton(
                                     onClick = { state.interrupt() },
-                                    icon = Icons.Rounded.StopCircle,
+                                    icon =
+                                        ImageVector.vectorResource(
+                                            R.drawable.stream_ai_ic_recording_stop_fill
+                                        ),
                                     contentDescription =
                                         stringResource(R.string.stream_ai_composer_stop_generating),
                                     containerColor = tokens.accent,
@@ -615,7 +647,10 @@ public fun MessageComposer(
                             } else {
                                 ComposerIconButton(
                                     onClick = ::sendWhileDictating,
-                                    icon = Icons.Rounded.ArrowUpward,
+                                    icon =
+                                        ImageVector.vectorResource(
+                                            R.drawable.stream_ai_ic_arrow_up
+                                        ),
                                     contentDescription =
                                         stringResource(R.string.stream_ai_composer_send_message),
                                     containerColor = tokens.accent,
@@ -627,7 +662,8 @@ public fun MessageComposer(
                             if (enableVoiceDictation && dictationAvailable) {
                                 ComposerIconButton(
                                     onClick = ::toggleDictation,
-                                    icon = Icons.Rounded.Mic,
+                                    icon =
+                                        ImageVector.vectorResource(R.drawable.stream_ai_ic_voice),
                                     contentDescription =
                                         stringResource(R.string.stream_ai_composer_voice_dictation),
                                     containerColor = Color.Transparent,
@@ -639,7 +675,10 @@ public fun MessageComposer(
                                 isBusy ->
                                     ComposerIconButton(
                                         onClick = { state.interrupt() },
-                                        icon = Icons.Rounded.StopCircle,
+                                        icon =
+                                            ImageVector.vectorResource(
+                                                R.drawable.stream_ai_ic_recording_stop_fill
+                                            ),
                                         contentDescription =
                                             stringResource(
                                                 R.string.stream_ai_composer_stop_generating
@@ -650,7 +689,10 @@ public fun MessageComposer(
                                 canSend ->
                                     ComposerIconButton(
                                         onClick = ::submit,
-                                        icon = Icons.Rounded.ArrowUpward,
+                                        icon =
+                                            ImageVector.vectorResource(
+                                                R.drawable.stream_ai_ic_arrow_up
+                                            ),
                                         contentDescription =
                                             stringResource(
                                                 R.string.stream_ai_composer_send_message
@@ -736,8 +778,11 @@ private fun MeasureScope.measureComposerRows(
 
     if (dictating) return measureDictationRow(measurables, width, leading, actions)
 
-    return if (stacked) {
-        val textPlaceable = text.measure(Constraints.fixedWidth(width))
+    // Too short for two rows (landscape with the keyboard up): stay on one row.
+    val bounded = constraints.hasBoundedHeight
+    return if (stacked && (!bounded || constraints.maxHeight >= 2 * rowHeight)) {
+        val textMax = if (bounded) constraints.maxHeight - rowHeight else Constraints.Infinity
+        val textPlaceable = text.measure(Constraints(width, width, 0, textMax))
         val rowTop = textPlaceable.height
         layout(width, rowTop + rowHeight) {
             textPlaceable.placeRelative(0, 0)
@@ -749,7 +794,8 @@ private fun MeasureScope.measureComposerRows(
         }
     } else {
         val textWidth = (width - leadingSpan - actionsSpan).coerceAtLeast(0)
-        val textPlaceable = text.measure(Constraints.fixedWidth(textWidth))
+        val textPlaceable =
+            text.measure(Constraints(textWidth, textWidth, 0, constraints.maxHeight))
         val height = maxOf(rowHeight, textPlaceable.height, leading.height, actions.height)
         layout(width, height) {
             leading.placeRelative(gutter, (height - leading.height) / 2)
@@ -797,6 +843,20 @@ private const val DictationBarMillis = 50L
 
 /** How long to wait for the final text after the voice stops. */
 private const val TranscribingTimeoutMillis = 5_000L
+
+/** 16 dp around the field, 4 dp above and below when the height can't spare 32 dp. */
+private fun Modifier.composerOuterPadding(): Modifier = layout { measurable, constraints ->
+    val horizontal = 16.dp.roundToPx()
+    val tight = constraints.hasBoundedHeight && constraints.maxHeight < 128.dp.roundToPx()
+    val vertical = if (tight) 4.dp.roundToPx() else horizontal
+    val placeable = measurable.measure(constraints.offset(-2 * horizontal, -2 * vertical))
+    layout(
+        constraints.constrainWidth(placeable.width + 2 * horizontal),
+        constraints.constrainHeight(placeable.height + 2 * vertical),
+    ) {
+        placeable.placeRelative(horizontal, vertical)
+    }
+}
 
 @Composable
 private fun ComposerActionCircle(

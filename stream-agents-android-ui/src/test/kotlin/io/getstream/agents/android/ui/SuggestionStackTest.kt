@@ -24,6 +24,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -132,6 +133,7 @@ class SuggestionStackTest {
         compose.waitForIdle()
 
         composerHolds("")
+        compose.onNode(hasSetTextAction()).assertIsNotFocused()
         compose.onNodeWithText(Cards[2].actionLabel!!).assertDoesNotExist()
         assertNull(topBar?.onCloseSuggestions)
     }
