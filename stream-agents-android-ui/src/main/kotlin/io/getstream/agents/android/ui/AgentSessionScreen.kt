@@ -20,9 +20,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -47,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -104,11 +108,22 @@ public fun AgentSessionScreen(
                     contentWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 topBar = { factory.TopBar(TopBarParams(state = state, hasMessages = hasMessages)) },
             ) { innerPadding ->
+                // The sides step in for the content, but the composer's fade runs edge to edge.
+                val layoutDirection = LocalLayoutDirection.current
+                val sidePadding =
+                    PaddingValues(
+                        start = innerPadding.calculateStartPadding(layoutDirection),
+                        end = innerPadding.calculateEndPadding(layoutDirection),
+                    )
                 CompositionLocalProvider(LocalComposerInset provides composerInset) {
-                    Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                    Box(
+                        modifier =
+                            Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())
+                    ) {
                         Box(
                             modifier =
                                 Modifier.fillMaxSize()
+                                    .padding(sidePadding)
                                     .then(
                                         if (showsConversation) Modifier
                                         else
@@ -157,6 +172,7 @@ public fun AgentSessionScreen(
                                         .then(fade)
                                         .navigationBarsPadding()
                                         .imePadding()
+                                        .padding(sidePadding)
                             ) {
                                 if (suggestions.isNotEmpty() && !hasMessages) {
                                     val onSuggestionClick =
