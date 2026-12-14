@@ -16,19 +16,21 @@
 
 package io.getstream.agents.androidassistant
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,6 +41,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -126,12 +130,38 @@ private class AssistantComponents(
             }
             MessageComposer(
                 state = params.state,
-                trailingActions = {
-                    FilledIconButton(onClick = viewModel::talk) {
-                        Icon(Icons.Rounded.GraphicEq, contentDescription = "Talk to Juno")
-                    }
-                },
+                trailingActions = { TalkButton(onClick = viewModel::talk) },
             )
+        }
+    }
+}
+
+/** A 32 dp filled circle into voice mode, with a 48 dp touch target. */
+@Composable
+private fun TalkButton(onClick: () -> Unit) {
+    Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = Color.Transparent,
+            modifier = Modifier.requiredSize(48.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier =
+                        Modifier.size(32.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.GraphicEq,
+                        contentDescription = "Talk to Juno",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
         }
     }
 }

@@ -29,9 +29,10 @@ import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -72,22 +74,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
 
 /**
- * Pill-styled AI message composer with send/stop controls, photo attachment picker, queued
- * attachment preview chips, and optional Android voice dictation.
+ * AI message composer drawn as one rounded field: queued photos at its top, the text, and the
+ * attach, dictation and send/stop controls. It is one row while idle and gives the text a row of
+ * its own once focused or filled.
  */
 @Composable
 public fun MessageComposer(
@@ -270,33 +286,51 @@ public fun MessageComposer(
         }
     }
 
+
     fun submit() {
+        // Sending also ends a dictation, even with nothing heard yet.
+        if (isListening) stopDictation()
         val textToSend = draft.trim()
         val attachmentsToSend = attachedUris
         if (textToSend.isEmpty() && attachmentsToSend.isEmpty()) return
-        if (isListening) stopDictation()
         draft = ""
         attachedUris = emptyList()
         state.createResponse(textToSend, attachmentsToSend)
     }
 
-    val outlineColor = MaterialTheme.colorScheme.outlineVariant
-    val pillBorder = remember(outlineColor) { BorderStroke(1.dp, outlineColor) }
-    val textStyle =
-        MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
+    val tokens = streamAITokens()
+    val shape = LocalStreamAIShapes.current.composer
+    val textStyle = MaterialTheme.typography.bodyLarge.copy(color = tokens.textPrimary)
+    val focusRequester = remember { FocusRequester() }
+    var isFocused by remember { mutableStateOf(false) }
+    val stacked = isFocused || draft.isNotEmpty() || attachedUris.isNotEmpty()
 
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .dropShadow(
+                    shape = shape,
+                    shadow =
+                        Shadow(
+                            radius = 12.dp,
+                            color = tokens.shadowElevation3,
+                            offset = DpOffset(0.dp, 4.dp),
+                        ),
+                )
+                .clip(shape)
+                .background(tokens.backgroundElevation1)
+                .border(1.dp, tokens.borderDefault, shape)
     ) {
         if (attachedUris.isNotEmpty()) {
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 4.dp),
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(items = attachedUris, key = { it.toString() }) { uri ->
-                    QueuedAttachmentChip(
+                    QueuedAttachmentThumbnail(
                         uri = uri,
                         onRemove = { attachedUris = attachedUris.filterNot { it == uri } },
                     )
@@ -304,94 +338,119 @@ public fun MessageComposer(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (leadingActions != null) {
-                leadingActions()
-            } else if (enableAttachments) {
-                Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                    Surface(
-                        onClick = { pickPhotos() },
-                        enabled = !isBusy && remainingAttachments > 0,
-                        shape = CircleShape,
-                        color = Color.Transparent,
-                        modifier = Modifier.requiredSize(48.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Box(
-                                modifier =
-                                    Modifier.size(44.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription =
-                                        stringResource(R.string.stream_ai_composer_attach_photo),
-                                    tint =
-                                        if (isBusy || remainingAttachments <= 0) {
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                                alpha = 0.4f
-                                            )
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
+        Layout(
+            modifier =
+                Modifier.fillMaxWidth().then(
+                    if (stacked) {
+                        Modifier
+                    } else {
+                        Modifier.pointerInput(Unit) {
+                            detectTapGestures { focusRequester.requestFocus() }
+                        }
+                    }
+                ),
+            content = {
+                Row(
+                    modifier = Modifier.layoutId(ComposerSlot.Leading),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (leadingActions != null) {
+                        leadingActions()
+                    } else if (enableAttachments) {
+                        ComposerActionCircle(
+                            onClick = { pickPhotos() },
+                            enabled = !isBusy && remainingAttachments > 0,
+                            containerColor = Color.Transparent,
+                            contentColor = tokens.textPrimary,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription =
+                                    stringResource(R.string.stream_ai_composer_attach_photo),
+                                tint =
+                                    if (isBusy || remainingAttachments <= 0) {
+                                        tokens.textPrimary.copy(alpha = 0.38f)
+                                    } else {
+                                        tokens.textPrimary
+                                    },
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
                 }
-            }
 
-            Surface(
-                modifier = Modifier.weight(1f),
-                shape = LocalStreamAIShapes.current.composer,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = pillBorder,
-            ) {
-                Row(
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
                     modifier =
-                        Modifier.fillMaxWidth()
-                            .padding(start = 16.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        Modifier.layoutId(ComposerSlot.Text)
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { isFocused = it.isFocused },
+                    textStyle = textStyle,
+                    cursorBrush = SolidColor(tokens.accent),
+                    maxLines = 6,
+                    keyboardOptions =
+                        KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Send,
+                        ),
+                    keyboardActions =
+                        KeyboardActions(onSend = { if (!isBusy && canSend) submit() }),
+                    decorationBox = { innerTextField ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (draft.isEmpty()) {
+                                Text(
+                                    text =
+                                        if (isListening) {
+                                            stringResource(R.string.stream_ai_composer_listening)
+                                        } else {
+                                            placeholder
+                                        },
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = tokens.textTertiary,
+                                    maxLines = 1,
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
+                )
+
+                Row(
+                    modifier = Modifier.layoutId(ComposerSlot.Actions),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier.weight(1f).padding(vertical = 7.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (draft.isEmpty()) {
-                            Text(
-                                text =
-                                    if (isListening) {
-                                        stringResource(R.string.stream_ai_composer_listening)
-                                    } else {
-                                        placeholder
-                                    },
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (enableVoiceDictation && dictationAvailable) {
+                        ComposerActionCircle(
+                            onClick = ::toggleDictation,
+                            containerColor =
+                                if (isListening) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    Color.Transparent
+                                },
+                            contentColor =
+                                if (isListening) {
+                                    MaterialTheme.colorScheme.onError
+                                } else {
+                                    tokens.textPrimary
+                                },
+                        ) {
+                            Icon(
+                                imageVector =
+                                    if (isListening) Icons.Rounded.GraphicEq else Icons.Rounded.Mic,
+                                contentDescription =
+                                    stringResource(
+                                        if (isListening) {
+                                            R.string.stream_ai_composer_stop_dictation
+                                        } else {
+                                            R.string.stream_ai_composer_voice_dictation
+                                        }
+                                    ),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
-                        BasicTextField(
-                            value = draft,
-                            onValueChange = { draft = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            textStyle = textStyle,
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            maxLines = 6,
-                            keyboardOptions =
-                                KeyboardOptions(
-                                    capitalization = KeyboardCapitalization.Sentences,
-                                    imeAction = ImeAction.Send,
-                                ),
-                            keyboardActions =
-                                KeyboardActions(onSend = { if (!isBusy && canSend) submit() }),
-                        )
                     }
 
                     trailingActions?.invoke(this)
@@ -400,70 +459,22 @@ public fun MessageComposer(
                         isBusy -> {
                             ComposerActionCircle(
                                 onClick = { state.interrupt() },
-                                containerColor = MaterialTheme.colorScheme.onSurface,
-                                contentColor = MaterialTheme.colorScheme.surface,
+                                containerColor = tokens.accent,
+                                contentColor = tokens.textOnAccent,
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Stop,
                                     contentDescription =
                                         stringResource(R.string.stream_ai_composer_stop_generating),
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
                         }
-                        canSend -> {
+                        canSend || isListening -> {
                             ComposerActionCircle(
                                 onClick = ::submit,
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ArrowUpward,
-                                    contentDescription =
-                                        stringResource(R.string.stream_ai_composer_send_message),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                        enableVoiceDictation && dictationAvailable -> {
-                            ComposerActionCircle(
-                                onClick = ::toggleDictation,
-                                containerColor =
-                                    if (isListening) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        Color.Transparent
-                                    },
-                                contentColor =
-                                    if (isListening) {
-                                        MaterialTheme.colorScheme.onError
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                            ) {
-                                Icon(
-                                    imageVector =
-                                        if (isListening) Icons.Rounded.GraphicEq
-                                        else Icons.Rounded.Mic,
-                                    contentDescription =
-                                        stringResource(
-                                            if (isListening) {
-                                                R.string.stream_ai_composer_stop_dictation
-                                            } else {
-                                                R.string.stream_ai_composer_voice_dictation
-                                            }
-                                        ),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                        else -> {
-                            ComposerActionCircle(
-                                onClick = {},
-                                enabled = false,
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor =
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                containerColor = tokens.accent,
+                                contentColor = tokens.textOnAccent,
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.ArrowUpward,
@@ -475,7 +486,65 @@ public fun MessageComposer(
                         }
                     }
                 }
-            }
+            },
+        ) { measurables, constraints ->
+            measureComposerRows(measurables, constraints, stacked)
+        }
+    }
+}
+
+/** The children of the composer field's [Layout]. */
+private enum class ComposerSlot {
+    Leading,
+    Text,
+    Actions,
+}
+
+/**
+ * One row while [stacked] is false: leading, text, actions. Otherwise the text gets a row of its
+ * own above a row holding the leading and the actions. The text field is the same child in both,
+ * so it keeps focus and the keyboard.
+ */
+private fun MeasureScope.measureComposerRows(
+    measurables: List<Measurable>,
+    constraints: Constraints,
+    stacked: Boolean,
+): MeasureResult {
+    val width = constraints.maxWidth
+    val gutter = 8.dp.roundToPx()
+    val textInset = 16.dp.roundToPx()
+    val rowHeight = 48.dp.roundToPx()
+    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+
+    val leading = measurables.first { it.layoutId == ComposerSlot.Leading }.measure(loose)
+    val actions = measurables.first { it.layoutId == ComposerSlot.Actions }.measure(loose)
+    val text = measurables.first { it.layoutId == ComposerSlot.Text }
+
+    // An empty slot still leaves the text's inset from the edge.
+    val leadingSpan = if (leading.width == 0) textInset else gutter + leading.width + gutter
+    val actionsSpan = if (actions.width == 0) textInset else actions.width + gutter
+
+    return if (stacked) {
+        val textWidth = (width - 2 * textInset).coerceAtLeast(0)
+        val textPlaceable = text.measure(Constraints.fixedWidth(textWidth))
+        val textTop = 14.dp.roundToPx()
+        val rowTop = textTop + textPlaceable.height + 2.dp.roundToPx()
+        layout(width, rowTop + rowHeight) {
+            textPlaceable.placeRelative(textInset, textTop)
+            leading.placeRelative(gutter, rowTop + (rowHeight - leading.height) / 2)
+            actions.placeRelative(
+                width - gutter - actions.width,
+                rowTop + (rowHeight - actions.height) / 2,
+            )
+        }
+    } else {
+        val textWidth = (width - leadingSpan - actionsSpan).coerceAtLeast(0)
+        val textPlaceable = text.measure(Constraints.fixedWidth(textWidth))
+        val height = maxOf(rowHeight, textPlaceable.height, leading.height, actions.height)
+        layout(width, height) {
+            leading.placeRelative(gutter, (height - leading.height) / 2)
+            textPlaceable.placeRelative(leadingSpan, (height - textPlaceable.height) / 2)
+            actions.placeRelative(width - gutter - actions.width, (height - actions.height) / 2)
         }
     }
 }
@@ -488,10 +557,10 @@ private fun ComposerActionCircle(
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    // Keep the 36 dp layout footprint while expanding the interactive touch target to 48 dp.
+    // Keep the 32 dp layout footprint while expanding the interactive touch target to 48 dp.
     // Material 3's minimumInteractiveComponentSize() does not work here because an outer
-    // .size(36.dp) wins.
-    Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+    // .size(32.dp) wins.
+    Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
         Surface(
             onClick = onClick,
             enabled = enabled,
@@ -502,7 +571,7 @@ private fun ComposerActionCircle(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Box(
-                    modifier = Modifier.size(36.dp).clip(CircleShape).background(containerColor),
+                    modifier = Modifier.size(32.dp).clip(CircleShape).background(containerColor),
                     contentAlignment = Alignment.Center,
                 ) {
                     content()
@@ -512,18 +581,22 @@ private fun ComposerActionCircle(
     }
 }
 
+/** A queued photo with its remove button standing out past the photo's top-end corner. */
 @Composable
-private fun QueuedAttachmentChip(uri: Uri, onRemove: () -> Unit) {
+private fun QueuedAttachmentThumbnail(uri: Uri, onRemove: () -> Unit) {
     val bitmap by rememberAsyncImageBitmap(uri)
-    val outlineColor = MaterialTheme.colorScheme.outlineVariant
-    val border = remember(outlineColor) { BorderStroke(1.dp, outlineColor) }
+    val tokens = streamAITokens()
+    val shape = LocalStreamAIShapes.current.queuedAttachment
 
-    Box(modifier = Modifier.size(64.dp)) {
-        Surface(
-            modifier = Modifier.fillMaxSize().padding(top = 4.dp, end = 4.dp),
-            shape = LocalStreamAIShapes.current.queuedAttachment,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = border,
+    // The 4 dp around the photo is the room the remove button overhangs into.
+    Box(modifier = Modifier.padding(4.dp)) {
+        Box(
+            modifier =
+                Modifier.size(72.dp)
+                    .clip(shape)
+                    .background(tokens.buttonSecondaryBackground)
+                    .border(1.dp, tokens.borderSubtle, shape),
+            contentAlignment = Alignment.Center,
         ) {
             val loaded = bitmap
             if (loaded != null) {
@@ -534,20 +607,17 @@ private fun QueuedAttachmentChip(uri: Uri, onRemove: () -> Unit) {
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Image,
-                        contentDescription =
-                            stringResource(R.string.stream_ai_composer_attached_photo),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Image,
+                    contentDescription = stringResource(R.string.stream_ai_composer_attached_photo),
+                    tint = tokens.textSecondary,
+                    modifier = Modifier.size(22.dp),
+                )
             }
         }
 
         Box(
-            modifier = Modifier.align(Alignment.TopEnd).size(20.dp),
+            modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).size(20.dp),
             contentAlignment = Alignment.Center,
         ) {
             Surface(
@@ -561,15 +631,17 @@ private fun QueuedAttachmentChip(uri: Uri, onRemove: () -> Unit) {
                         modifier =
                             Modifier.size(20.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.onSurface),
+                                .background(tokens.inverseBackground)
+                                .border(2.dp, tokens.inverseBorder, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
+                        // The cross glyph fills about 7 dp of a 12 dp icon.
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription =
                                 stringResource(R.string.stream_ai_composer_remove_attachment),
-                            tint = MaterialTheme.colorScheme.surface,
-                            modifier = Modifier.size(13.dp),
+                            tint = tokens.inverseText,
+                            modifier = Modifier.size(12.dp),
                         )
                     }
                 }
