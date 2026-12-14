@@ -21,7 +21,6 @@ package io.getstream.agents.android.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -324,7 +323,7 @@ private fun SuggestionCard(
         val compact = measurables[0].measure(Constraints.fixed(width, compactHeight))
         val full = measurables[1].measure(Constraints(minWidth = listWidth, maxWidth = listWidth))
         val height = lerp(compactHeight, full.height, p)
-        layout(width, height, mapOf(ExpandedHeight to full.height)) {
+        layout(width, height, mapOf<AlignmentLine, Int>(ExpandedHeight to full.height)) {
             compact.place(0, 0)
             full.place(0, 0)
         }
@@ -458,7 +457,7 @@ private fun lerp(start: Float, stop: Float, fraction: Float): Float =
 private fun Size.toRect() = androidx.compose.ui.geometry.Rect(0f, 0f, width, height)
 
 /** The height a card has in the list, reported to the stack that places it. */
-private val ExpandedHeight = HorizontalAlignmentLine(::max)
+private val ExpandedHeight = HorizontalAlignmentLine { old, new -> max(old, new) }
 
 private const val NoCard = -1
 private const val StackDepth = 3
