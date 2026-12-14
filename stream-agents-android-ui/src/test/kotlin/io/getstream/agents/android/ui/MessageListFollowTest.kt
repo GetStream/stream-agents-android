@@ -177,7 +177,7 @@ class MessageListFollowTest {
         @Composable
         private fun Row(id: String) {
             val index = id.removePrefix("m-").toInt()
-            val height = if (id == LAST_ID) lastRowHeight else 40.dp + (index % 7) * 30.dp
+            val height = if (id == LAST_ID) lastRowHeight else 40.dp + 30.dp * (index % 7)
             Box(Modifier.fillMaxWidth().height(height).testTag(rowTag(index)))
         }
     }
@@ -195,9 +195,10 @@ class MessageListFollowTest {
 
     private fun conversation(count: Int): List<AIMessage> =
         List(count) { index ->
-            val role = if (index % 2 == 1) MessageRole.User else MessageRole.Assistant
-            AIMessage(id = "m-$index", role = role, text = "Message $index")
-        }.let { it.dropLast(1) + it.last().copy(id = LAST_ID) }
+                val role = if (index % 2 == 1) MessageRole.User else MessageRole.Assistant
+                AIMessage(id = "m-$index", role = role, text = "Message $index")
+            }
+            .let { it.dropLast(1) + it.last().copy(id = LAST_ID) }
 
     private fun sessionState(messages: MutableStateFlow<List<AIMessage>>) =
         AgentSessionState(

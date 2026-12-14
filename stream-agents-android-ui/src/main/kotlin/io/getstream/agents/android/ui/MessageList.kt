@@ -264,8 +264,8 @@ private fun MessageListContent(
         var requested = false
         snapshotFlow {
                 FollowFrame(
-                    position = listState.firstVisibleItemIndex to
-                        listState.firstVisibleItemScrollOffset,
+                    position =
+                        listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset,
                     canScrollForward = listState.canScrollForward,
                     scrolling = listState.isScrollInProgress,
                     ownScrolls = ownScrolls.intValue,
@@ -277,7 +277,8 @@ private fun MessageListContent(
                 // Before the first layout the list cannot scroll either way, so wait for it.
                 if (!frame.measured) return@collect
                 // Growth keeps the first visible row where it was; a scroll moves it.
-                val own = requested || frame.ownScrolls != lastOwnScrolls || frame.ownScrolls % 2 == 1
+                val own =
+                    requested || frame.ownScrolls != lastOwnScrolls || frame.ownScrolls % 2 == 1
                 val movedByPerson = lastPosition != null && frame.position != lastPosition && !own
                 lastPosition = frame.position
                 lastOwnScrolls = frame.ownScrolls
