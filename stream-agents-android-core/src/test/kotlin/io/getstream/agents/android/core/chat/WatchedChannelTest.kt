@@ -42,10 +42,12 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -377,6 +379,49 @@ class WatchedChannelTest {
         assertFailsWith<AgentsException.ChatFailed> { watch() }
         assertEquals(2, sent.size)
     }
+
+    @Test
+    fun `a page that lands after signing out is dropped, and nothing more is read once signed out`() =
+        runBlocking {
+            answer = { HttpStatusCode.Created to page(message("m2"), message("m3")) }
+            val channel = watch(limit = 2)
+            val landed = CompletableDeferred<Unit>()
+            answer = {
+                landed.await()
+                HttpStatusCode.Created to page(message("m1"))
+            }
+
+            val older = scope.async { channel.loadOlder() }
+            until { sent.size == 2 }
+            connection.close()
+            landed.complete(Unit)
+
+            assertFailsWith<AgentsException.ChatFailed> { older.await() }
+            assertEquals(listOf("m2", "m3"), channel.texts)
+            assertFailsWith<AgentsException.ChatFailed> { channel.loadOlder() }
+            assertEquals(2, sent.size)
+        }
+
+    @Test
+    fun `a channel read again that lands after signing out is dropped, and not asked again`() =
+        runBlocking {
+            answer = { HttpStatusCode.Created to page(message("m1")) }
+            val channel = watch()
+            val landed = CompletableDeferred<Unit>()
+            answer = {
+                landed.await()
+                HttpStatusCode.Created to page(message("m9"))
+            }
+
+            socket.id.value = "conn-2"
+            until { sent.size == 2 }
+            connection.close()
+            landed.complete(Unit)
+
+            Thread.sleep(300)
+            assertEquals(listOf("m1"), channel.texts)
+            assertEquals(2, sent.size)
+        }
 
     @Test
     fun `the last channel following a channel to go stops watching it`() = runBlocking {
