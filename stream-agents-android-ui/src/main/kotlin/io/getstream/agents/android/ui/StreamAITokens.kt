@@ -171,8 +171,8 @@ internal val LocalStreamAITokens: ProvidableCompositionLocal<StreamAITokens?> =
         null
     }
 
-/** The active tokens, derived from [MaterialTheme.colorScheme] when no [StreamAITheme] is set. */
+/** The active tokens, resolved from [MaterialTheme.colorScheme] when no [StreamAITheme] is set. */
 @Composable
 @ReadOnlyComposable
 internal fun streamAITokens(): StreamAITokens =
-    LocalStreamAITokens.current ?: StreamAITokenDefaults.from(MaterialTheme.colorScheme)
+    LocalStreamAITokens.current ?: tokensFor(MaterialTheme.colorScheme)

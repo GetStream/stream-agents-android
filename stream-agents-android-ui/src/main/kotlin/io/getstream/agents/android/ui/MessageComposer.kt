@@ -48,6 +48,8 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -68,6 +70,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,8 +97,11 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -311,6 +317,20 @@ public fun MessageComposer(
     var isFocused by remember { mutableStateOf(false) }
     val stacked = isFocused || draft.isNotEmpty() || attachedUris.isNotEmpty()
     val contentScroll = rememberScrollState()
+    // The field edits a value with a selection, so the caret can be kept in view; text set
+    // elsewhere (dictation, sending) puts the caret at its end.
+    var fieldValue by remember { mutableStateOf(TextFieldValue(draft)) }
+    val shownValue =
+        if (fieldValue.text == draft) fieldValue
+        else TextFieldValue(draft, selection = TextRange(draft.length))
+    var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val caretInView = remember { BringIntoViewRequester() }
+    LaunchedEffect(shownValue.selection, textLayout, isFocused) {
+        val layout = textLayout ?: return@LaunchedEffect
+        if (!isFocused) return@LaunchedEffect
+        val caret = shownValue.selection.end.coerceIn(0, layout.layoutInput.text.length)
+        caretInView.bringIntoView(layout.getCursorRect(caret))
+    }
 
     Column(
         modifier =
@@ -385,13 +405,13 @@ public fun MessageComposer(
                 Column(
                     modifier =
                         Modifier.layoutId(ComposerSlot.Content)
-                            .heightIn(max = 172.dp)
+                            .heightIn(max = 124.dp)
                             .verticalScroll(contentScroll)
                 ) {
                     if (attachedUris.isNotEmpty()) {
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(8.dp),
+                            contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp),
                         ) {
                             items(items = attachedUris, key = { it.toString() }) { uri ->
                                 QueuedAttachmentThumbnail(
@@ -404,8 +424,12 @@ public fun MessageComposer(
                         }
                     }
                     BasicTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
+                        value = shownValue,
+                        onValueChange = {
+                            fieldValue = it
+                            draft = it.text
+                        },
+                        onTextLayout = { textLayout = it },
                         modifier =
                             Modifier.fillMaxWidth()
                                 .then(
@@ -420,6 +444,7 @@ public fun MessageComposer(
                                         Modifier
                                     }
                                 )
+                                .bringIntoViewRequester(caretInView)
                                 .focusRequester(focusRequester)
                                 .onFocusChanged { isFocused = it.isFocused },
                         textStyle = textStyle,
