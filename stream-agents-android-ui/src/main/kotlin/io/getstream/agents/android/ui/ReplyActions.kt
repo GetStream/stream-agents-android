@@ -25,10 +25,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ThumbDown
@@ -76,12 +74,12 @@ internal enum class MessageRating {
  * The buttons under a finished reply: copy and share, then regenerate and the thumbs when their
  * callbacks are set.
  *
- * Copying puts the reply's text on the clipboard and shows a check mark for a moment. Sharing opens
- * the system share sheet. The thumb that matches [rating] is filled and reads as selected; tapping
- * it again takes the rating back.
+ * Copying puts the reply's text on the clipboard and shows an accent check mark for a few seconds.
+ * Sharing opens the system share sheet. The thumb that matches [rating] is filled in the accent
+ * colour and reads as selected; tapping it again takes the rating back.
  *
- * Each button is drawn smaller than the area it takes taps on, so the row starts 8 dp before its
- * leading edge for the first icon to line up with the reply's text above it.
+ * Inside the message list, whose padding insets the reply 16 dp, the row starts 8 dp before its
+ * leading edge, 8 dp from the screen's.
  */
 @Composable
 internal fun ReplyActionsRow(
@@ -93,14 +91,14 @@ internal fun ReplyActionsRow(
 ) {
     val context = LocalContext.current
     val text = remember(message.text, message.parts) { replyText(message) }
-    val tint = streamAITokens().textPrimary
+    val tokens = streamAITokens()
+    val tint = tokens.textPrimary
     Row(
-        modifier =
-            modifier.offset(x = -ActionSpacing).padding(vertical = 4.dp).heightIn(min = RowHeight),
+        modifier = modifier.offset(x = -ActionSpacing).padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(ActionSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CopyButton(text = text, tint = tint)
+        CopyButton(text = text, tint = tint, copiedTint = tokens.accent)
         ActionButton(
             icon = Icons.Rounded.Share,
             description = stringResource(R.string.stream_ai_reply_share),
@@ -121,14 +119,14 @@ internal fun ReplyActionsRow(
             ActionButton(
                 icon = if (positive) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
                 description = stringResource(R.string.stream_ai_reply_rate_positive),
-                tint = tint,
+                tint = if (positive) tokens.accent else tint,
                 selected = positive,
                 onClick = { onRate(toggledRating(rating, MessageRating.Positive)) },
             )
             ActionButton(
                 icon = if (negative) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown,
                 description = stringResource(R.string.stream_ai_reply_rate_negative),
-                tint = tint,
+                tint = if (negative) tokens.accent else tint,
                 selected = negative,
                 onClick = { onRate(toggledRating(rating, MessageRating.Negative)) },
             )
@@ -153,7 +151,7 @@ internal fun replyText(message: AIMessage): String =
     }
 
 @Composable
-private fun CopyButton(text: String, tint: Color) {
+private fun CopyButton(text: String, tint: Color, copiedTint: Color) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var isCopied by remember { mutableStateOf(false) }
@@ -171,7 +169,7 @@ private fun CopyButton(text: String, tint: Color) {
             stringResource(
                 if (isCopied) R.string.stream_ai_reply_copied else R.string.stream_ai_reply_copy
             ),
-        tint = tint,
+        tint = if (isCopied) copiedTint else tint,
         onClick = {
             scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text))) }
             isCopied = true
@@ -188,27 +186,24 @@ private fun ActionButton(
     onClick: () -> Unit,
     selected: Boolean? = null,
 ) {
-    // Drawn at 32 dp, taking taps on a 48 dp square centred on it.
-    Box(modifier = Modifier.size(ButtonSize), contentAlignment = Alignment.Center) {
-        Box(
-            modifier =
-                Modifier.requiredSize(TouchTargetSize)
-                    .clickable(
-                        role = Role.Button,
-                        interactionSource = null,
-                        indication = ripple(bounded = false, radius = ButtonSize / 2),
-                        onClick = onClick,
-                    )
-                    .semantics { selected?.let { this.selected = it } },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = description,
-                tint = tint,
-                modifier = Modifier.size(IconSize),
-            )
-        }
+    Box(
+        modifier =
+            Modifier.size(width = ButtonWidth, height = ButtonHeight)
+                .clickable(
+                    role = Role.Button,
+                    interactionSource = null,
+                    indication = ripple(bounded = false, radius = ButtonWidth / 2),
+                    onClick = onClick,
+                )
+                .semantics { selected?.let { this.selected = it } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = tint,
+            modifier = Modifier.size(IconSize),
+        )
     }
 }
 
@@ -231,9 +226,8 @@ internal tailrec fun Context.findActivity(): Activity? =
         else -> null
     }
 
-private const val CopiedDurationMs = 1_500L
+private const val CopiedDurationMs = 3_000L
 private val IconSize = 20.dp
-private val ButtonSize = 32.dp
-private val TouchTargetSize = 48.dp
-private val RowHeight = 48.dp
+private val ButtonWidth = 32.dp
+private val ButtonHeight = 48.dp
 private val ActionSpacing = 8.dp

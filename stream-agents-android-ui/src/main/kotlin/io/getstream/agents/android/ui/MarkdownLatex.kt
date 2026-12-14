@@ -267,14 +267,13 @@ public fun AIMessageItem(
                     }
                 }
             if (formatted.isNotBlank()) {
-                MarkdownBody(text = formatted, modifier = liveRegionModifier)
+                MarkdownBody(text = formatted, modifier = liveRegionModifier.then(PartPadding))
             }
             return@MaterialTheme
         }
 
         Column(
             modifier = liveRegionModifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             val turnThinkingSince = LocalThinkingSince.current
             partitioned.reasoning.forEachIndexed { index, step ->
@@ -283,6 +282,7 @@ public fun AIMessageItem(
                     ReasoningPanel(
                         part = step,
                         thinkingSince = turnThinkingSince.takeIf { index == 0 },
+                        modifier = PartPadding,
                     )
                 }
             }
@@ -292,11 +292,17 @@ public fun AIMessageItem(
                     toolCalls = visibleToolCalls,
                     showToolCalls = true,
                     onRetryAuthorization = params.onRetryAuthorization,
+                    modifier = PartPadding,
                 )
             }
 
             if (host != null && shownUI != null) {
-                AIUIContent(host = host, document = shownUI, messageId = message.id)
+                AIUIContent(
+                    host = host,
+                    document = shownUI,
+                    messageId = message.id,
+                    modifier = PartPadding,
+                )
             } else if (!hasBlockMath) {
                 val formatted =
                     if (segments == null) {
@@ -307,7 +313,7 @@ public fun AIMessageItem(
                         }
                     }
                 if (formatted.isNotBlank()) {
-                    MarkdownBody(text = formatted)
+                    MarkdownBody(text = formatted, modifier = PartPadding)
                 }
             } else {
                 val resolvedSegments =
@@ -318,11 +324,11 @@ public fun AIMessageItem(
                             is MarkdownSegment.Markdown -> {
                                 val trimmed = segment.text.trim()
                                 if (trimmed.isNotEmpty()) {
-                                    MarkdownBody(text = trimmed)
+                                    MarkdownBody(text = trimmed, modifier = PartPadding)
                                 }
                             }
                             is MarkdownSegment.LatexBlock -> {
-                                LatexBlock(expression = segment.expression)
+                                LatexBlock(expression = segment.expression, modifier = PartPadding)
                             }
                         }
                     }
@@ -330,7 +336,7 @@ public fun AIMessageItem(
             }
 
             if (partitioned.sources.isNotEmpty()) {
-                SourcesRow(sources = partitioned.sources)
+                SourcesRow(sources = partitioned.sources, modifier = PartPadding)
             }
 
             if (partitioned.actionTools.isNotEmpty()) {
@@ -339,19 +345,28 @@ public fun AIMessageItem(
                     onDecideTool = params.onDecideTool,
                     onConnectTool = params.onConnectTool,
                     onDeclineAuthorization = params.onDeclineAuthorization,
+                    modifier = PartPadding,
                 )
             }
 
             if (message.attachments.isNotEmpty()) {
                 message.attachments.forEachIndexed { index, attachment ->
                     key(index, attachment.uri?.toString() ?: attachment.name) {
-                        factory.Attachment(AttachmentParams(attachment = attachment))
+                        factory.Attachment(
+                            AttachmentParams(attachment = attachment, modifier = PartPadding)
+                        )
                     }
                 }
             }
         }
     }
 }
+
+/**
+ * The space above and below each part of a reply (reasoning, tool calls, the answer), so parts
+ * stack 16 dp apart. The list's own padding gives the horizontal inset.
+ */
+private val PartPadding = Modifier.padding(vertical = 8.dp)
 
 @Immutable
 private data class PartitionedParts(
@@ -798,12 +813,7 @@ private fun ReasoningPanel(
             )
             Text(
                 text = headerLabel,
-                style =
-                    MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp,
-                        lineHeight = 20.sp,
-                    ),
+                style = StreamAIType.caption.copy(fontWeight = FontWeight.SemiBold),
                 color = tokens.textSecondary,
                 modifier =
                     Modifier.weight(1f)
@@ -885,16 +895,15 @@ private fun ReasoningPanel(
                 }
             // A rule runs beside the open reasoning only, so the folded header lines up with
             // the reply below it.
-            val ruleColor = if (part.isStreaming) tokens.textPrimary else tokens.borderDefault
+            val ruleColor = tokens.reasoningRule
             Text(
                 text = styledProse,
-                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                style = StreamAIType.caption,
                 color = tokens.textSecondary,
                 modifier =
-                    Modifier.padding(top = 8.dp)
-                        .fillMaxWidth()
+                    Modifier.fillMaxWidth()
                         .drawBehind { drawLeadingRule(ruleColor) }
-                        .padding(start = 12.dp)
+                        .padding(start = 12.dp, top = 4.dp, bottom = 4.dp)
                         .heightIn(max = ReasoningMaxHeight)
                         .verticalScroll(proseScroll),
             )
@@ -923,8 +932,9 @@ private fun ActionRequiredToolCalls(
     onDecideTool: (toolCallId: String, allowed: Boolean) -> Unit,
     onConnectTool: (toolCallId: String, url: String) -> Unit,
     onDeclineAuthorization: (toolCallId: String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         calls.forEach { call ->
             key(call.id) {
                 val approval = call.approval
@@ -962,24 +972,26 @@ private fun ActionRequiredToolCalls(
 }
 
 /**
- * Chat heading sizes for `multiplatform-markdown-renderer-m3`, where `h1`..`h6` map to
- * `displayLarge`..`titleLarge`: the first level semibold at the size of the text, the others
- * semibold and a step smaller.
+ * The chat type scale for `multiplatform-markdown-renderer-m3`, where `h1`..`h6` map to
+ * `displayLarge`..`titleLarge` and the text to `bodyLarge`: body 16/20, `h1` 18/24, `h2` 16/20 and
+ * the deeper levels 14/20, all headings semibold.
  */
 internal fun chatMarkdownTypography(base: Typography): Typography {
-    val heading = base.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-    val subheading = heading.copy(fontSize = 14.sp, lineHeight = 20.sp)
+    val headingXs = base.labelLarge.sized(14, 20, FontWeight.SemiBold)
     return base.copy(
-        displayLarge = heading.copy(fontSize = 15.sp, lineHeight = 22.sp),
-        displayMedium = subheading,
-        displaySmall = subheading,
-        headlineMedium = subheading,
-        headlineSmall = subheading,
-        titleLarge = subheading,
-        bodyLarge = base.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp),
-        bodyMedium = base.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
+        displayLarge = base.titleMedium.sized(18, 24, FontWeight.SemiBold),
+        displayMedium = base.titleSmall.sized(16, 20, FontWeight.SemiBold),
+        displaySmall = headingXs,
+        headlineMedium = headingXs,
+        headlineSmall = headingXs,
+        titleLarge = headingXs,
+        bodyLarge = base.bodyLarge.sized(16, 20),
+        bodyMedium = base.bodyMedium.sized(14, 20),
     )
 }
+
+private fun TextStyle.sized(fontSize: Int, lineHeight: Int, weight: FontWeight? = null): TextStyle =
+    copy(fontSize = fontSize.sp, lineHeight = lineHeight.sp, fontWeight = weight ?: fontWeight)
 
 /**
  * Renders a standalone display LaTeX expression (`$$...$$` or `\[...\]`) with structured math

@@ -18,6 +18,7 @@ package io.getstream.agents.android.ui
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -198,23 +199,29 @@ class MarkdownLatexTest {
     }
 
     @Test
-    fun headingsAreSemiboldWithTheFirstLevelTheSizeOfTheText() {
+    fun headingsAndTextFollowTheChatTypeScale() {
         val typography = chatMarkdownTypography(Typography())
 
-        assertEquals(15.sp, typography.displayLarge.fontSize)
+        assertSize(18, 24, typography.displayLarge)
         assertEquals(FontWeight.SemiBold, typography.displayLarge.fontWeight)
+        assertSize(16, 20, typography.displayMedium)
+        assertEquals(FontWeight.SemiBold, typography.displayMedium.fontWeight)
         listOf(
-                typography.displayMedium,
                 typography.displaySmall,
                 typography.headlineMedium,
                 typography.headlineSmall,
                 typography.titleLarge,
             )
             .forEach { heading ->
-                assertEquals(14.sp, heading.fontSize)
+                assertSize(14, 20, heading)
                 assertEquals(FontWeight.SemiBold, heading.fontWeight)
             }
-        assertEquals(15.sp, typography.bodyLarge.fontSize)
+        assertSize(16, 20, typography.bodyLarge)
+    }
+
+    private fun assertSize(fontSize: Int, lineHeight: Int, style: TextStyle) {
+        assertEquals(fontSize.sp, style.fontSize)
+        assertEquals(lineHeight.sp, style.lineHeight)
     }
 
     @Test
