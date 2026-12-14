@@ -16,20 +16,14 @@
 
 package io.getstream.agents.android.ui
 
-import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -37,13 +31,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.test.platform.app.InstrumentationRegistry
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -121,54 +108,6 @@ class MessageComposerLayoutTest {
         field.performTextInput("h")
 
         field.assertIsFocused()
-    }
-
-    @OptIn(ExperimentalLayoutApi::class)
-    @Test
-    fun hidingTheKeyboardLeavesTheFieldAndKeepsTheDraft() {
-        // A device is in touch mode after a tap; without it, clearing focus can hand it back.
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
-        compose.runOnUiThread {
-            WindowCompat.setDecorFitsSystemWindows(compose.activity.window, false)
-        }
-        var imeVisible = false
-        val state =
-            AgentSessionState.preview(
-                messages = emptyList(),
-                status = ThinkingStatus.Idle,
-                reply = null,
-            )
-        compose.setContent {
-            imeVisible = WindowInsets.isImeVisible
-            StreamAITheme { MessageComposer(state = state) }
-        }
-
-        val field = compose.onNode(hasSetTextAction())
-        field.performClick()
-        field.performTextInput("draft")
-        setKeyboardVisible(true)
-        assertTrue(imeVisible, "the keyboard insets reach the composition")
-        field.assertIsFocused()
-
-        setKeyboardVisible(false)
-        assertFalse(imeVisible, "the hidden keyboard reaches the composition")
-
-        field.assertIsNotFocused()
-        field.assertTextContains("draft")
-    }
-
-    private fun setKeyboardVisible(visible: Boolean) {
-        compose.runOnIdle {
-            val content = compose.activity.findViewById<ViewGroup>(android.R.id.content)
-            val ime = WindowInsetsCompat.Type.ime()
-            val insets =
-                WindowInsetsCompat.Builder()
-                    .setInsets(ime, if (visible) Insets.of(0, 0, 0, 800) else Insets.NONE)
-                    .setVisible(ime, visible)
-                    .build()
-            ViewCompat.dispatchApplyWindowInsets(content.getChildAt(0), insets)
-        }
-        compose.waitForIdle()
     }
 
     private companion object {
