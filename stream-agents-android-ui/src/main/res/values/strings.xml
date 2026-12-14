@@ -70,6 +70,9 @@
     <string name="stream_ai_tool_approval_failed">Couldn\'t submit your decision. Please try again.</string>
     <string name="stream_ai_tool_action_decline">Decline</string>
     <string name="stream_ai_tool_action_allow">Allow</string>
+    <string name="stream_ai_tool_arguments_title">What it sends</string>
+    <string name="stream_ai_tool_arguments_show">Show what it sends</string>
+    <string name="stream_ai_tool_arguments_hide">Hide what it sends</string>
     <string name="stream_ai_tool_connect_title">Connect account</string>
     <string name="stream_ai_tool_connect_provider">Connect %1$s</string>
     <string name="stream_ai_tool_authorization_failed">Authorization didn\'t complete. Please try again.</string>

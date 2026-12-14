@@ -917,8 +917,8 @@ public final class io/getstream/agents/android/ui/ThinkingStatus$Thinking : io/g
 public final class io/getstream/agents/android/ui/ToolApproval {
 	public static final field $stable I
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZ)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
@@ -927,10 +927,12 @@ public final class io/getstream/agents/android/ui/ToolApproval {
 	public final fun component6 ()Ljava/lang/String;
 	public final fun component7 ()Z
 	public final fun component8 ()Z
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZ)Lio/getstream/agents/android/ui/ToolApproval;
-	public static synthetic fun copy$default (Lio/getstream/agents/android/ui/ToolApproval;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZILjava/lang/Object;)Lio/getstream/agents/android/ui/ToolApproval;
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;)Lio/getstream/agents/android/ui/ToolApproval;
+	public static synthetic fun copy$default (Lio/getstream/agents/android/ui/ToolApproval;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;ILjava/lang/Object;)Lio/getstream/agents/android/ui/ToolApproval;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAllowTitle ()Ljava/lang/String;
+	public final fun getArguments ()Ljava/lang/String;
 	public final fun getDeclineTitle ()Ljava/lang/String;
 	public final fun getFailed ()Z
 	public final fun getId ()Ljava/lang/String;

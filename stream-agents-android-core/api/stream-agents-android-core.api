@@ -1542,6 +1542,12 @@ public final class io/getstream/agents/android/core/ToolApprovalRequest {
 	public final fun getReason ()Ljava/lang/String;
 }
 
+public final class io/getstream/agents/android/core/ToolArgumentsKt {
+	public static final fun isLongToolArguments (Ljava/lang/String;)Z
+	public static final fun toolArgumentsJson (Ljava/lang/Object;)Ljava/lang/String;
+	public static final fun toolArgumentsText (Ljava/lang/String;)Ljava/lang/String;
+}
+
 public final class io/getstream/agents/android/core/ToolOutput {
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;Ljava/util/List;)V

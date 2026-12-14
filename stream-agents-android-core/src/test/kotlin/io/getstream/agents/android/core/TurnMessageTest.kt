@@ -229,12 +229,14 @@ class TurnMessageTest {
             ),
             step["approval"],
         )
+        assertEquals("""{"why":"You asked to call Bob."}""", step["arguments"])
 
         // Once answered, it is a call like any other.
         val answered = TurnMessage.messages(conversation, userId = "jlahey", isConnected = true)
         val after = answered.last().steps.single().fields
         assertEquals("running", after["status"])
         assertNull(after["approval"])
+        assertNull(after["arguments"])
         assertNull(after["target_user_id"])
     }
 

@@ -15,11 +15,13 @@
  */
 
 @file:Suppress("MagicNumber")
+@file:OptIn(InternalAgentsApi::class)
 
 package io.getstream.agents.android.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,13 +29,19 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -48,7 +56,9 @@ import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -56,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -64,8 +75,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.getstream.agents.android.core.AgentEvent
+import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.Turn
 import io.getstream.agents.android.core.TurnStep
+import io.getstream.agents.android.core.isLongToolArguments
+import io.getstream.agents.android.core.toolArgumentsText
 import java.util.Locale
 import kotlinx.coroutines.delay
 
@@ -138,7 +152,10 @@ public fun ToolCallsPanel(
     }
 }
 
-/** Inline Material 3 approval prompt for a tool call awaiting user confirmation. */
+/**
+ * Inline Material 3 approval prompt for a tool call awaiting user confirmation, with what the call
+ * will send ([ToolApproval.arguments]) under "What it sends".
+ */
 @Composable
 public fun ToolApprovalCard(
     approval: ToolApproval,
@@ -182,6 +199,11 @@ public fun ToolApprovalCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+
+            val arguments = remember(approval.arguments) { toolArgumentsText(approval.arguments) }
+            if (arguments != null) {
+                ToolArguments(text = arguments)
             }
 
             if (approval.failed) {
@@ -231,6 +253,89 @@ public fun ToolApprovalCard(
         }
     }
 }
+
+/**
+ * What a call will send, as indented JSON under "What it sends": in full when short, else folded
+ * behind the label until the person opens it. The panel scrolls past [ToolArgumentsMaxHeight].
+ */
+@Composable
+private fun ToolArguments(text: String) {
+    val foldable = remember(text) { isLongToolArguments(text) }
+    var expanded by rememberSaveable(text) { mutableStateOf(false) }
+    val labelStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+    val label = stringResource(R.string.stream_ai_tool_arguments_title)
+
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (foldable) {
+            val action =
+                stringResource(
+                    if (expanded) {
+                        R.string.stream_ai_tool_arguments_hide
+                    } else {
+                        R.string.stream_ai_tool_arguments_show
+                    }
+                )
+            Row(
+                modifier =
+                    Modifier.clip(MaterialTheme.shapes.small)
+                        .clickable(onClickLabel = action, role = Role.Button) {
+                            expanded = !expanded
+                        }
+                        .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = labelStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Icon(
+                    imageVector =
+                        if (expanded) {
+                            Icons.Rounded.KeyboardArrowUp
+                        } else {
+                            Icons.Rounded.KeyboardArrowDown
+                        },
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        } else {
+            Text(
+                text = label,
+                style = labelStyle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        if (!foldable || expanded) {
+            Box(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .heightIn(max = ToolArgumentsMaxHeight)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .verticalScroll(rememberScrollState())
+                        .padding(8.dp)
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = text,
+                        style =
+                            MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = FontFamily.Monospace
+                            ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val ToolArgumentsMaxHeight = 192.dp
 
 /** Inline Material 3 OAuth / connector authorization prompt for a tool call requiring sign-in. */
 @Composable

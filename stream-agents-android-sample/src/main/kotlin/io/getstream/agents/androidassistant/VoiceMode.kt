@@ -698,6 +698,7 @@ private fun ApprovalCard(
                 declineTitle = request.approval.declineTitle.orEmpty(),
                 isSending = isSending,
                 failed = failed,
+                arguments = request.call.arguments.ifBlank { null },
             ),
         onDecide = { allowed ->
             isSending = true
