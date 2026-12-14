@@ -138,14 +138,15 @@ public fun AgentSessionScreen(
                         if (showsConversation) {
                             // The composer floats over the conversation, which scrolls on beneath
                             // it and fades out under its gradient.
+                            val fadeColor = streamAITokens().backgroundElevation1
                             val fade =
                                 if (containerColor.alpha == 0f) Modifier
                                 else
                                     Modifier.background(
                                         Brush.verticalGradient(
-                                            0f to containerColor.copy(alpha = 0f),
-                                            0.5f to containerColor,
-                                            1f to containerColor,
+                                            0f to fadeColor.copy(alpha = 0f),
+                                            0.5f to fadeColor,
+                                            1f to fadeColor,
                                         )
                                     )
                             Column(
