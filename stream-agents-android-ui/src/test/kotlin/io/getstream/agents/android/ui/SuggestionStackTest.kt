@@ -1,0 +1,218 @@
+/*
+ * Copyright (c) 2014-2026 Stream.io Inc. All rights reserved.
+ *
+ * Licensed under the Stream License;
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *    https://github.com/GetStream/stream-agents-android/blob/main/LICENSE
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+
+package io.getstream.agents.android.ui
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.AnnotatedString
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** How [AgentSessionScreen] shows its suggestions: a stack, the list, a pick, and closing. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SuggestionStackTest {
+
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private var topBar: TopBarParams? = null
+
+    private val factory =
+        object : AgentSessionComponentFactory {
+            @Composable
+            override fun TopBar(params: TopBarParams) {
+                topBar = params
+            }
+        }
+
+    private fun showScreen(
+        suggestions: List<Suggestion> = Cards,
+        state: AgentSessionState = AgentSessionState.preview(messages = emptyList(), reply = null),
+    ) {
+        compose.setContent {
+            StreamAITheme {
+                AgentSessionScreen(
+                    state = state,
+                    suggestions = suggestions,
+                    componentFactory = factory,
+                )
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun composerHolds(text: String) {
+        compose
+            .onNode(hasSetTextAction())
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(text)))
+    }
+
+    @Test
+    fun theStackShowsTheFrontCardWithoutButtons() {
+        showScreen()
+
+        compose.onNodeWithText(Cards[0].title).assertIsDisplayed()
+        compose.onNodeWithText(Cards[1].actionLabel!!).assertDoesNotExist()
+        assertNull(topBar?.onCloseSuggestions)
+    }
+
+    @Test
+    fun aTapOnTheStackOpensTheList() {
+        showScreen()
+
+        compose.onNodeWithText(Cards[0].title).performClick()
+        compose.waitForIdle()
+
+        Cards.forEach { compose.onNodeWithText(it.actionLabel!!).assertExists() }
+        assertNotNull(topBar?.onCloseSuggestions)
+    }
+
+    @Test
+    fun pickingACardFillsTheComposerAndFocusesIt() {
+        showScreen()
+        compose.onNodeWithText(Cards[0].title).performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText(Cards[1].actionLabel!!).performClick()
+        compose.waitForIdle()
+
+        composerHolds(Cards[1].prompt)
+        compose.onNode(hasSetTextAction()).assertIsFocused()
+        compose.onNodeWithText(Cards[1].actionLabel!!).assertDoesNotExist()
+        assertNotNull(topBar?.onCloseSuggestions)
+    }
+
+    @Test
+    fun closingTakesAnUntouchedPromptBackOut() {
+        showScreen()
+        compose.onNodeWithText(Cards[0].title).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(Cards[2].actionLabel!!).performClick()
+        compose.waitForIdle()
+
+        compose.runOnIdle { topBar?.onCloseSuggestions!!.invoke() }
+        compose.waitForIdle()
+
+        composerHolds("")
+        compose.onNodeWithText(Cards[2].actionLabel!!).assertDoesNotExist()
+        assertNull(topBar?.onCloseSuggestions)
+    }
+
+    @Test
+    fun closingKeepsAChangedPrompt() {
+        showScreen()
+        compose.onNodeWithText(Cards[0].title).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(Cards[1].actionLabel!!).performClick()
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextInput("!")
+
+        compose.runOnIdle { topBar?.onCloseSuggestions!!.invoke() }
+        compose.waitForIdle()
+
+        composerHolds(Cards[1].prompt + "!")
+    }
+
+    @Test
+    fun backClosesTheList() {
+        showScreen()
+        compose.onNodeWithText(Cards[0].title).performClick()
+        compose.waitForIdle()
+
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+
+        compose.onNodeWithText(Cards[0].actionLabel!!).assertDoesNotExist()
+        assertNull(topBar?.onCloseSuggestions)
+    }
+
+    @Test
+    fun aLoneCardIsPickedFromTheStack() {
+        val lone = Suggestion(title = "Plan my week", prompt = "Plan my week, please")
+        showScreen(suggestions = listOf(lone))
+
+        compose.onNodeWithText(lone.title).performClick()
+        compose.waitForIdle()
+
+        composerHolds(lone.prompt)
+    }
+
+    @Test
+    fun plainPromptsShowAsTitleCards() {
+        val state = AgentSessionState.preview(messages = emptyList(), reply = null)
+        compose.setContent {
+            StreamAITheme { AgentSessionScreen(state = state, suggestions = listOf("Say hello")) }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Say hello").assertIsDisplayed()
+        compose.onNodeWithText("Say hello").performClick()
+        compose.waitForIdle()
+        composerHolds("Say hello")
+    }
+
+    @Test
+    fun noSuggestionsShowOnceTheConversationHasMessages() {
+        showScreen(
+            state =
+                AgentSessionState.preview(
+                    messages = listOf(AIMessage(id = "m", role = MessageRole.User, text = "Hi")),
+                    reply = null,
+                )
+        )
+
+        compose.onNodeWithText(Cards[0].title).assertDoesNotExist()
+    }
+
+    private companion object {
+        val Cards =
+            listOf(
+                Suggestion(
+                    title = "What's on my calendar today?",
+                    description = "List today's meetings with their times.",
+                    prompt = "What's on my calendar today?",
+                    actionLabel = "Check my calendar",
+                ),
+                Suggestion(
+                    title = "Write my daily summary",
+                    description = "Pull together what I finished today.",
+                    prompt = "Write a summary of my day",
+                    actionLabel = "Write summary",
+                ),
+                Suggestion(
+                    title = "Catch me up on my inbox",
+                    description = "Sum up the unread emails that need a reply.",
+                    actionLabel = "Summarize inbox",
+                ),
+            )
+    }
+}

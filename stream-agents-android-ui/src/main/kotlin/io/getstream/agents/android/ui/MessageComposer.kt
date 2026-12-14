@@ -371,7 +371,7 @@ public fun MessageComposer(
     val stacked = !dictating && (isFocused || draft.isNotEmpty() || attachedUris.isNotEmpty())
     val contentScroll = rememberScrollState()
     // The field edits a value with a selection, so the caret can be kept in view; text set
-    // elsewhere (dictation, sending) puts the caret at its end.
+    // elsewhere (dictation, sending, a picked suggestion) puts the caret at its end.
     var fieldValue by remember { mutableStateOf(TextFieldValue(draft)) }
     val shownValue =
         if (fieldValue.text == draft) fieldValue
@@ -383,6 +383,9 @@ public fun MessageComposer(
         if (!isFocused) return@LaunchedEffect
         val caret = shownValue.selection.end.coerceIn(0, layout.layoutInput.text.length)
         caretInView.bringIntoView(layout.getCursorRect(caret))
+    }
+    LocalComposerLink.current?.let { link ->
+        ComposerLinkEffect(link, draft, { draft = it }, focusRequester, isFocused)
     }
 
     Column(
