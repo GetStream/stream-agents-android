@@ -119,8 +119,8 @@ import androidx.compose.ui.unit.offset
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
-import kotlinx.coroutines.delay
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 /**
  * AI message composer drawn as one rounded field: queued photos at its top, the text, and the
