@@ -631,16 +631,33 @@ public fun MessageComposer(
                 ) {
                     when (dictation) {
                         DictationMode.Transcribing -> {
-                            // Nothing to send until the final result lands.
-                            ComposerIconButton(
-                                onClick = {},
-                                icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_arrow_up),
-                                contentDescription =
-                                    stringResource(R.string.stream_ai_composer_send_message),
-                                containerColor = tokens.disabledBackground,
-                                contentColor = tokens.textDisabled,
-                                enabled = false,
-                            )
+                            if (isBusy) {
+                                ComposerIconButton(
+                                    onClick = { state.interrupt() },
+                                    icon =
+                                        ImageVector.vectorResource(
+                                            R.drawable.stream_ai_ic_recording_stop_fill
+                                        ),
+                                    contentDescription =
+                                        stringResource(R.string.stream_ai_composer_stop_generating),
+                                    containerColor = tokens.accent,
+                                    contentColor = tokens.textOnAccent,
+                                )
+                            } else {
+                                // Nothing to send until the final result lands.
+                                ComposerIconButton(
+                                    onClick = {},
+                                    icon =
+                                        ImageVector.vectorResource(
+                                            R.drawable.stream_ai_ic_arrow_up
+                                        ),
+                                    contentDescription =
+                                        stringResource(R.string.stream_ai_composer_send_message),
+                                    containerColor = tokens.disabledBackground,
+                                    contentColor = tokens.textDisabled,
+                                    enabled = false,
+                                )
+                            }
                         }
                         DictationMode.Listening -> {
                             ComposerIconButton(
