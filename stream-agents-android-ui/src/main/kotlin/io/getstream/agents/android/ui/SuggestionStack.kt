@@ -391,7 +391,8 @@ private fun ExpandedCardContent(
         }
         val actionLabel = suggestion.actionLabel
         if (showAction && actionLabel != null) {
-            // A 40dp capsule in a 48dp touch target. A faded card keeps its button, but not its taps.
+            // A 40dp capsule in a 48dp touch target. A faded card keeps its button, but not its
+            // taps.
             Surface(
                 onClick = onAction,
                 enabled = actionEnabled,
