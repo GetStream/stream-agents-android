@@ -48,6 +48,7 @@ public data class StreamAIShapes(
     public val fileChip: Shape = RoundedCornerShape(14.dp),
     public val suggestionChip: Shape = RoundedCornerShape(16.dp),
     public val sourceChip: Shape = RoundedCornerShape(10.dp),
+    @Deprecated("The reasoning section no longer draws a card, so this shape has no effect.")
     public val reasoningCard: Shape = RoundedCornerShape(12.dp),
     public val latexBlock: Shape = RoundedCornerShape(14.dp),
     public val toolCallCard: Shape = RoundedCornerShape(12.dp),

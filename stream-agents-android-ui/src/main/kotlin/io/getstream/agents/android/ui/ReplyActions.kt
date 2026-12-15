@@ -21,21 +21,23 @@ import android.content.ClipData
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +56,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -70,9 +73,15 @@ internal enum class MessageRating {
  * The buttons under a finished reply: copy and share, then regenerate and the thumbs when their
  * callbacks are set.
  *
- * Copying puts the reply's text on the clipboard and shows a check mark for a moment. Sharing opens
- * the system share sheet. The thumb that matches [rating] is filled and reads as selected; tapping
- * it again takes the rating back.
+ * Copying puts the reply's text on the clipboard and shows an accent check mark for a few seconds.
+ * Sharing opens the system share sheet. The thumb that matches [rating] is filled in the accent
+ * colour and reads as selected; tapping it again takes the rating back.
+ *
+ * Inside the message list, whose padding insets the reply 16 dp, the first button starts 8 dp
+ * before its leading edge, 8 dp from the screen's.
+ *
+ * The 32 dp buttons sit 8 dp apart, and each one takes taps across its share of that gap: a 40 by
+ * 48 dp target, the most the row has room for without targets overlapping.
  */
 @Composable
 internal fun ReplyActionsRow(
@@ -84,9 +93,13 @@ internal fun ReplyActionsRow(
 ) {
     val context = LocalContext.current
     val text = remember(message.text, message.parts) { replyText(message) }
-    val tint = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        CopyButton(text = text, tint = tint)
+    val tokens = streamAITokens()
+    val tint = tokens.textPrimary
+    Row(
+        modifier = modifier.offset(x = -(ActionSpacing + TargetInset)).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CopyButton(text = text, tint = tint, copiedTint = tokens.accent)
         ActionButton(
             icon = Icons.Rounded.Share,
             description = stringResource(R.string.stream_ai_reply_share),
@@ -95,7 +108,7 @@ internal fun ReplyActionsRow(
         )
         if (onRegenerate != null) {
             ActionButton(
-                icon = Icons.Rounded.Refresh,
+                icon = Icons.Rounded.Autorenew,
                 description = stringResource(R.string.stream_ai_reply_regenerate),
                 tint = tint,
                 onClick = onRegenerate,
@@ -107,14 +120,14 @@ internal fun ReplyActionsRow(
             ActionButton(
                 icon = if (positive) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
                 description = stringResource(R.string.stream_ai_reply_rate_positive),
-                tint = tint,
+                tint = if (positive) tokens.accent else tint,
                 selected = positive,
                 onClick = { onRate(toggledRating(rating, MessageRating.Positive)) },
             )
             ActionButton(
                 icon = if (negative) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown,
                 description = stringResource(R.string.stream_ai_reply_rate_negative),
-                tint = tint,
+                tint = if (negative) tokens.accent else tint,
                 selected = negative,
                 onClick = { onRate(toggledRating(rating, MessageRating.Negative)) },
             )
@@ -139,7 +152,7 @@ internal fun replyText(message: AIMessage): String =
     }
 
 @Composable
-private fun CopyButton(text: String, tint: Color) {
+private fun CopyButton(text: String, tint: Color, copiedTint: Color) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var isCopied by remember { mutableStateOf(false) }
@@ -157,7 +170,7 @@ private fun CopyButton(text: String, tint: Color) {
             stringResource(
                 if (isCopied) R.string.stream_ai_reply_copied else R.string.stream_ai_reply_copy
             ),
-        tint = tint,
+        tint = if (isCopied) copiedTint else tint,
         onClick = {
             scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text))) }
             isCopied = true
@@ -174,14 +187,22 @@ private fun ActionButton(
     onClick: () -> Unit,
     selected: Boolean? = null,
 ) {
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier.semantics { selected?.let { this.selected = it } },
-        colors = IconButtonDefaults.iconButtonColors(contentColor = tint),
+    Box(
+        modifier =
+            Modifier.size(width = ButtonWidth + ActionSpacing, height = ButtonHeight)
+                .clickable(
+                    role = Role.Button,
+                    interactionSource = null,
+                    indication = ripple(bounded = false, radius = ButtonWidth / 2),
+                    onClick = onClick,
+                )
+                .semantics { selected?.let { this.selected = it } },
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = description,
+            tint = tint,
             modifier = Modifier.size(IconSize),
         )
     }
@@ -206,5 +227,10 @@ internal tailrec fun Context.findActivity(): Activity? =
         else -> null
     }
 
-private const val CopiedDurationMs = 1_500L
-private val IconSize = 18.dp
+private const val CopiedDurationMs = 3_000L
+private val IconSize = 20.dp
+private val ButtonWidth = 32.dp
+private val ButtonHeight = 48.dp
+private val ActionSpacing = 8.dp
+// Each target reaches half the gap past the button on either side.
+private val TargetInset = ActionSpacing / 2
