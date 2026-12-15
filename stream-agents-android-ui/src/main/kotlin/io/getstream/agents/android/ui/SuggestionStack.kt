@@ -492,12 +492,15 @@ internal class ComposerLink {
     /** Whether the composer holds a draft that isn't blank. */
     var hasDraft: Boolean by mutableStateOf(false)
 
+    /** Whether the composer is dictating: listening, or waiting for the final result. */
+    var isDictating: Boolean by mutableStateOf(false)
+
     /**
-     * Whether the composer is in use: focused, or holding a draft. A pick would replace the draft,
-     * so the cards keep away meanwhile.
+     * Whether the composer is in use: focused, holding a draft, or dictating. A pick would replace
+     * the draft, or be written over by the dictation, so the cards keep away meanwhile.
      */
     val isInUse: Boolean
-        get() = isFocused || hasDraft
+        get() = isFocused || hasDraft || isDictating
 
     private var attached by mutableIntStateOf(0)
 
@@ -527,6 +530,7 @@ internal class ComposerLink {
             pending = null
             isFocused = false
             hasDraft = false
+            isDictating = false
         }
     }
 }
@@ -542,7 +546,7 @@ internal val LocalComposerLink = staticCompositionLocalOf<ComposerLink?> { null 
 
 /**
  * Connects a composer to [link] while in the composition: applies its edits to [setDraft] and
- * [focusRequester], and reports [isFocused] and whether [draft] holds text.
+ * [focusRequester], and reports [isFocused], whether [draft] holds text, and [dictating].
  */
 @Composable
 internal fun ComposerLinkEffect(
@@ -551,10 +555,12 @@ internal fun ComposerLinkEffect(
     setDraft: (String) -> Unit,
     focusRequester: FocusRequester,
     isFocused: Boolean,
+    dictating: Boolean,
 ) {
     SideEffect {
         link.isFocused = isFocused
         link.hasDraft = draft.isNotBlank()
+        link.isDictating = dictating
     }
     DisposableEffect(link) {
         link.attach()
