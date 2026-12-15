@@ -27,7 +27,11 @@ import androidx.compose.ui.unit.sp
 
 /**
  * The type scale the AI components use, built from the [MaterialTheme] typography roles so an app's
- * font family carries through.
+ * font family, and any other attribute the roles set, carries through.
+ *
+ * Size, line height and letter spacing come from the design scale, as does the weight of the
+ * headings, so a custom typography does not change them: the bubble padding and the empty-state
+ * layout are sized for these values.
  */
 internal object StreamAIType {
     /** Heading lg: 20/24 SemiBold. */

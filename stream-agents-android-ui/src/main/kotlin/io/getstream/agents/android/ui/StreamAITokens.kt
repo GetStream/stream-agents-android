@@ -22,11 +22,10 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import java.util.WeakHashMap
 
 /**
  * Semantic colours the AI components draw with, resolved from the active colour scheme.
@@ -165,14 +164,21 @@ internal fun tokensFor(scheme: ColorScheme): StreamAITokens =
         else -> StreamAITokenDefaults.from(scheme)
     }
 
-/** Provides the active [StreamAITokens]; `null` outside [StreamAITheme]. */
-internal val LocalStreamAITokens: ProvidableCompositionLocal<StreamAITokens?> =
-    staticCompositionLocalOf {
-        null
-    }
+/**
+ * Tokens already derived per colour scheme. [ColorScheme] has identity equality, so an app that
+ * builds a new scheme on every recomposition only adds entries the garbage collector drops with the
+ * scheme.
+ */
+private val tokenCache = WeakHashMap<ColorScheme, StreamAITokens>()
 
-/** The active tokens, resolved from [MaterialTheme.colorScheme] when no [StreamAITheme] is set. */
+/** [tokensFor], derived once per [scheme]. */
+internal fun cachedTokensFor(scheme: ColorScheme): StreamAITokens =
+    synchronized(tokenCache) { tokenCache.getOrPut(scheme) { tokensFor(scheme) } }
+
+/**
+ * The active tokens, resolved from [MaterialTheme.colorScheme], so a [MaterialTheme] nested inside
+ * [StreamAITheme] reaches the token-based parts too.
+ */
 @Composable
 @ReadOnlyComposable
-internal fun streamAITokens(): StreamAITokens =
-    LocalStreamAITokens.current ?: tokensFor(MaterialTheme.colorScheme)
+internal fun streamAITokens(): StreamAITokens = cachedTokensFor(MaterialTheme.colorScheme)
