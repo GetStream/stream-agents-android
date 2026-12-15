@@ -147,6 +147,9 @@ public fun MessageComposer(
     var draft by rememberSaveable { mutableStateOf("") }
     var attachedUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var isListening by remember { mutableStateOf(false) }
+    // A dictation whose results still belong in the field: from its start until a final result,
+    // an error, or a send.
+    var dictationActive by remember { mutableStateOf(false) }
     var dictationPrefix by remember { mutableStateOf("") }
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
 
@@ -227,9 +230,11 @@ public fun MessageComposer(
 
                                 override fun onError(error: Int) {
                                     isListening = false
+                                    dictationActive = false
                                 }
 
                                 override fun onPartialResults(partialResults: Bundle?) {
+                                    if (!dictationActive) return
                                     val spoken =
                                         partialResults
                                             ?.getStringArrayList(
@@ -244,6 +249,8 @@ public fun MessageComposer(
 
                                 override fun onResults(results: Bundle?) {
                                     isListening = false
+                                    if (!dictationActive) return
+                                    dictationActive = false
                                     val spoken =
                                         results
                                             ?.getStringArrayList(
@@ -280,6 +287,7 @@ public fun MessageComposer(
                 }
                 .getOrDefault(false)
         isListening = started
+        dictationActive = started
     }
 
     val requestAudioPermission =
@@ -311,11 +319,20 @@ public fun MessageComposer(
     }
 
     fun submit() {
-        // Sending also ends a dictation, even with nothing heard yet.
-        if (isListening) stopDictation()
         val textToSend = draft.trim()
         val attachmentsToSend = attachedUris
-        if (textToSend.isEmpty() && attachmentsToSend.isEmpty()) return
+        if (textToSend.isEmpty() && attachmentsToSend.isEmpty()) {
+            // Nothing heard yet: Send only stops listening, and the final result still lands.
+            if (isListening) stopDictation()
+            return
+        }
+        // Sending ends a dictation with what the partial results caught; anything the recognizer
+        // still delivers would refill the field this send clears.
+        if (dictationActive) {
+            dictationActive = false
+            isListening = false
+            runCatching { speechRecognizer?.cancel() }
+        }
         draft = ""
         attachedUris = emptyList()
         state.createResponse(textToSend, attachmentsToSend)
