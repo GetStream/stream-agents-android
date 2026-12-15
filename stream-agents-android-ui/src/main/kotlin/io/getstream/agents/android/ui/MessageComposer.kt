@@ -369,9 +369,11 @@ public fun MessageComposer(
         state.createResponse(textToSend, attachmentsToSend)
     }
 
-    // Send while listening: sends what was heard so far, or with nothing yet just stops listening.
+    // Send while listening: sends what was heard so far, or with nothing heard yet just stops
+    // listening. Text typed before dictation alone doesn't count as heard.
     fun sendWhileDictating() {
-        if (draft.isNotBlank()) submit() else stopDictation()
+        val heard = draft.isNotBlank() && draft.trim() != dictationPrefix.trim()
+        if (heard) submit() else stopDictation()
     }
 
     val tokens = streamAITokens()
