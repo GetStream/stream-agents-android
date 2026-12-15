@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -170,9 +171,11 @@ public fun AgentSessionScreen(
                                         .fillMaxWidth()
                                         .onSizeChanged { composerInsetPx.intValue = it.height }
                                         .then(fade)
+                                        .padding(sidePadding)
+                                        // The navigation bar adds only what the sides lack.
+                                        .consumeWindowInsets(sidePadding)
                                         .navigationBarsPadding()
                                         .imePadding()
-                                        .padding(sidePadding)
                             ) {
                                 if (suggestions.isNotEmpty() && !hasMessages) {
                                     val onSuggestionClick =

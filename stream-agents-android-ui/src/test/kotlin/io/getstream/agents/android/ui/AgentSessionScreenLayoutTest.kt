@@ -16,8 +16,13 @@
 
 package io.getstream.agents.android.ui
 
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -29,7 +34,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import kotlin.math.abs
 import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -103,6 +113,58 @@ class AgentSessionScreenLayoutTest {
         )
     }
 
+    @Test
+    fun theComposerClearsASideNavigationBarOnce() {
+        assertNavigationBarShiftsTheComposerBy(WindowInsets.safeDrawing, NAV_BAR)
+    }
+
+    @Test
+    fun theComposerClearsASideNavigationBarOnceWithOnlyTheCutoutInsets() {
+        assertNavigationBarShiftsTheComposerBy(
+            WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
+            NAV_BAR,
+        )
+    }
+
+    @Test
+    fun theComposerTakesTheWiderOfASideInsetAndTheNavigationBar() {
+        // The side inset already covers the navigation bar on the same side.
+        assertNavigationBarShiftsTheComposerBy(WindowInsets(left = NAV_BAR), 0.dp)
+    }
+
+    /**
+     * Shows the screen with [contentWindowInsets], then gives the window a [NAV_BAR] wide
+     * navigation bar on the left, and checks the composer moves right by [expected].
+     */
+    private fun assertNavigationBarShiftsTheComposerBy(
+        contentWindowInsets: WindowInsets,
+        expected: Dp,
+    ) {
+        compose.setContent {
+            AgentSessionScreen(state = longConversation(), contentWindowInsets = contentWindowInsets)
+        }
+        compose.waitForIdle()
+        val before = compose.onNode(hasSetTextAction()).getBoundsInRoot().left
+
+        compose.runOnUiThread {
+            val density = compose.activity.resources.displayMetrics.density
+            val navBar = Insets.of((NAV_BAR.value * density).toInt(), 0, 0, 0)
+            val insets =
+                WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.navigationBars(), navBar)
+                    .build()
+            val content = compose.activity.findViewById<ViewGroup>(android.R.id.content)
+            ViewCompat.dispatchApplyWindowInsets(content.getChildAt(0), insets)
+        }
+        compose.waitForIdle()
+        val after = compose.onNode(hasSetTextAction()).getBoundsInRoot().left
+
+        assertTrue(
+            abs((after - before).value - expected.value) < 1f,
+            "the composer moved from $before to $after, expected $expected",
+        )
+    }
+
     private fun scrollToLatestButtons(): Int =
         compose.onAllNodesWithContentDescription(SCROLL_TO_LATEST).fetchSemanticsNodes().size
 
@@ -123,5 +185,6 @@ class AgentSessionScreenLayoutTest {
         const val SCROLL_TO_LATEST = "Scroll to latest message"
         const val TIMEOUT_MS = 5_000L
         val SIDE_INSET = 40.dp
+        val NAV_BAR = 48.dp
     }
 }
