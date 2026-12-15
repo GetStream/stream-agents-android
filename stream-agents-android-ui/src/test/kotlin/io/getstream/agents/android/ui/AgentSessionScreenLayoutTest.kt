@@ -16,8 +16,15 @@
 
 package io.getstream.agents.android.ui
 
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -29,7 +36,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import kotlin.math.abs
 import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -103,11 +115,101 @@ class AgentSessionScreenLayoutTest {
         )
     }
 
+    @Test
+    fun reconnectingShowsCentredAboveTheComposer() {
+        compose.setContent {
+            AgentSessionScreen(
+                state = longConversation(connection = SessionConnectionState.Connecting),
+                contentWindowInsets = WindowInsets(0),
+                componentFactory =
+                    object : AgentSessionComponentFactory {
+                        // The default spinner never settles, so the test waits on a still text.
+                        @Composable
+                        override fun ConnectingContent(params: ConnectingContentParams) {
+                            Text(RECONNECTING, modifier = params.modifier)
+                        }
+                    },
+            )
+        }
+        compose.waitForIdle()
+
+        val root = compose.onRoot().getBoundsInRoot()
+        val reconnecting = compose.onNodeWithText(RECONNECTING).getBoundsInRoot()
+        val composer = compose.onNode(hasSetTextAction()).getBoundsInRoot()
+        val centre = (reconnecting.top + reconnecting.bottom) / 2
+        assertTrue(
+            centre < root.bottom / 2 - 8.dp,
+            "reconnecting is centred at $centre of ${root.bottom}",
+        )
+        assertTrue(
+            reconnecting.bottom <= composer.top,
+            "reconnecting ends at ${reconnecting.bottom}, the composer starts at ${composer.top}",
+        )
+    }
+
+    @Test
+    fun theComposerClearsASideNavigationBarOnce() {
+        assertNavigationBarShiftsTheComposerBy({ WindowInsets.safeDrawing }, NAV_BAR)
+    }
+
+    @Test
+    fun theComposerClearsASideNavigationBarOnceWithOnlyTheCutoutInsets() {
+        assertNavigationBarShiftsTheComposerBy(
+            { WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal) },
+            NAV_BAR,
+        )
+    }
+
+    @Test
+    fun theComposerTakesTheWiderOfASideInsetAndTheNavigationBar() {
+        // The side inset already covers the navigation bar on the same side.
+        assertNavigationBarShiftsTheComposerBy({ WindowInsets(left = NAV_BAR) }, 0.dp)
+    }
+
+    /**
+     * Shows the screen with [contentWindowInsets], then gives the window a [NAV_BAR] wide
+     * navigation bar on the left, and checks the composer moves right by [expected].
+     */
+    private fun assertNavigationBarShiftsTheComposerBy(
+        contentWindowInsets: @Composable () -> WindowInsets,
+        expected: Dp,
+    ) {
+        compose.setContent {
+            AgentSessionScreen(
+                state = longConversation(),
+                contentWindowInsets = contentWindowInsets(),
+            )
+        }
+        compose.waitForIdle()
+        val before = compose.onNode(hasSetTextAction()).getBoundsInRoot().left
+
+        compose.runOnUiThread {
+            val density = compose.activity.resources.displayMetrics.density
+            val navBar = Insets.of((NAV_BAR.value * density).toInt(), 0, 0, 0)
+            val insets =
+                WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.navigationBars(), navBar)
+                    .build()
+            val content = compose.activity.findViewById<ViewGroup>(android.R.id.content)
+            ViewCompat.dispatchApplyWindowInsets(content.getChildAt(0), insets)
+        }
+        compose.waitForIdle()
+        val after = compose.onNode(hasSetTextAction()).getBoundsInRoot().left
+
+        assertTrue(
+            abs((after - before).value - expected.value) < 1f,
+            "the composer moved from $before to $after, expected $expected",
+        )
+    }
+
     private fun scrollToLatestButtons(): Int =
         compose.onAllNodesWithContentDescription(SCROLL_TO_LATEST).fetchSemanticsNodes().size
 
-    private fun longConversation(): AgentSessionState =
+    private fun longConversation(
+        connection: SessionConnectionState = SessionConnectionState.Ready
+    ): AgentSessionState =
         AgentSessionState.preview(
+            connection = connection,
             messages =
                 List(MESSAGE_COUNT) { index ->
                     val role = if (index % 2 == 1) MessageRole.User else MessageRole.Assistant
@@ -120,8 +222,10 @@ class AgentSessionScreenLayoutTest {
     private companion object {
         const val MESSAGE_COUNT = 20
         const val LAST_MESSAGE = "The last message"
+        const val RECONNECTING = "Reconnecting"
         const val SCROLL_TO_LATEST = "Scroll to latest message"
         const val TIMEOUT_MS = 5_000L
         val SIDE_INSET = 40.dp
+        val NAV_BAR = 48.dp
     }
 }

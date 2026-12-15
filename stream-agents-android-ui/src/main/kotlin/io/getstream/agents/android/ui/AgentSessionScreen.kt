@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -170,9 +171,11 @@ public fun AgentSessionScreen(
                                         .fillMaxWidth()
                                         .onSizeChanged { composerInsetPx.intValue = it.height }
                                         .then(fade)
+                                        .padding(sidePadding)
+                                        // The navigation bar adds only what the sides lack.
+                                        .consumeWindowInsets(sidePadding)
                                         .navigationBarsPadding()
                                         .imePadding()
-                                        .padding(sidePadding)
                             ) {
                                 if (suggestions.isNotEmpty() && !hasMessages) {
                                     val onSuggestionClick =
@@ -248,7 +251,14 @@ internal fun SessionPhaseContent(
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             ready()
             if (connection is SessionConnectionState.Connecting) {
-                factory.ConnectingContent(ConnectingContentParams())
+                // Centred in the space above the composer floating over the conversation.
+                Box(
+                    modifier =
+                        Modifier.fillMaxSize().composerInsetPadding(LocalComposerInset.current),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    factory.ConnectingContent(ConnectingContentParams())
+                }
             }
         }
         return
