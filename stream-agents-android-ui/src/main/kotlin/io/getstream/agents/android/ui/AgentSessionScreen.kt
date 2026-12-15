@@ -56,12 +56,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -296,6 +300,10 @@ internal fun SessionMessages(
     factory: AgentSessionComponentFactory,
     suggestions: (@Composable (Modifier) -> Unit)? = null,
 ) {
+    val density = LocalDensity.current
+    val composerInset = LocalComposerInset.current
+    val contentPadding =
+        remember(density, composerInset) { ComposerInsetPadding(density, composerInset) }
     Column(modifier = Modifier.fillMaxSize()) {
         if (isOffline) {
             factory.OfflineBanner(OfflineBannerParams(onRetry = onRetry))
@@ -309,6 +317,7 @@ internal fun SessionMessages(
                     showToolCalls = showToolCalls,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     ui = ui,
+                    contentPadding = contentPadding,
                 )
             )
         }
@@ -451,6 +460,18 @@ internal fun SessionPhaseContent(
  * list keeps its last message clear of it. Read it only while measuring or drawing.
  */
 internal val LocalComposerInset = staticCompositionLocalOf<() -> Int> { { 0 } }
+
+/** Padding with the [inset] pixels at the bottom, read only when the padding is. */
+private class ComposerInsetPadding(private val density: Density, private val inset: () -> Int) :
+    PaddingValues {
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = 0.dp
+
+    override fun calculateTopPadding(): Dp = 0.dp
+
+    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = 0.dp
+
+    override fun calculateBottomPadding(): Dp = with(density) { inset().coerceAtLeast(0).toDp() }
+}
 
 private val LocalSessionFactoryProvided = staticCompositionLocalOf { false }
 
