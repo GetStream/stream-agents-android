@@ -113,8 +113,10 @@ public fun AgentSessionScreen(
     var pickedPrompt by rememberSaveable { mutableStateOf<String?>(null) }
     val showsSuggestions =
         connection is SessionConnectionState.Ready && !hasMessages && suggestions.isNotEmpty()
-    LaunchedEffect(hasMessages) {
-        if (hasMessages) {
+    // Without the cards there's no pick to keep. Leaving Ready before any message also takes the
+    // composer and its draft away, so a pick kept across it would mark a card nothing holds.
+    LaunchedEffect(showsSuggestions) {
+        if (!showsSuggestions) {
             suggestionsOpen = false
             pickedTitle = null
             pickedPrompt = null

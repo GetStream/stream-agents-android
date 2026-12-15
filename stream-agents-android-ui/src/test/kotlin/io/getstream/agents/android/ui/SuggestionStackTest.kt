@@ -18,6 +18,7 @@ package io.getstream.agents.android.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -203,6 +204,34 @@ class SuggestionStackTest {
     private fun tapAt(position: Offset) {
         compose.onRoot().performTouchInput { click(position) }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun thePickIsDroppedWhenTheCardsGoAwayButTheDraftStays() {
+        val shown = mutableStateOf(Cards)
+        val state = AgentSessionState.preview(messages = emptyList(), reply = null)
+        compose.setContent {
+            StreamAITheme {
+                AgentSessionScreen(
+                    state = state,
+                    suggestions = shown.value,
+                    componentFactory = factory,
+                )
+            }
+        }
+        compose.onNodeWithText(Cards[0].title).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(Cards[1].actionLabel!!).performClick()
+        compose.waitForIdle()
+
+        shown.value = emptyList()
+        compose.waitForIdle()
+        shown.value = Cards
+        compose.waitForIdle()
+
+        assertNull(topBar?.onCloseSuggestions)
+        compose.onNodeWithText(Cards[1].actionLabel!!).assertDoesNotExist()
+        composerHolds(Cards[1].prompt)
     }
 
     @Test
