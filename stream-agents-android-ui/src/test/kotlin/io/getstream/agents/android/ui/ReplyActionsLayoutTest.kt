@@ -21,6 +21,8 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import kotlin.test.assertEquals
 import org.junit.Rule
 import org.junit.Test
