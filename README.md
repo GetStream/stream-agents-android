@@ -372,4 +372,4 @@ Building, testing, regenerating the models and releasing are in [DEVELOPMENT.md]
 
 ## License
 
-The SDK is distributed under the [Stream License](LICENSE).
+The SDK is distributed under the [Apache License 2.0](LICENSE).
