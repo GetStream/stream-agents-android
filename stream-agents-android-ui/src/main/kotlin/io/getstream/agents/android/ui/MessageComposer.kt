@@ -415,7 +415,7 @@ public fun MessageComposer(
         caretInView.bringIntoView(layout.getCursorRect(caret))
     }
     LocalComposerLink.current?.let { link ->
-        ComposerLinkEffect(link, draft, { draft = it }, focusRequester, isFocused)
+        ComposerLinkEffect(link, draft, { draft = it }, focusRequester, isFocused, dictating)
     }
 
     Column(

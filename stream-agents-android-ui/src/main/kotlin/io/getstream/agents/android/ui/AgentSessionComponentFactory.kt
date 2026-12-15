@@ -77,6 +77,17 @@ public data class TopBarParams(
         state: AgentSessionState,
         hasMessages: Boolean,
     ) : this(state = state, hasMessages = hasMessages, onCloseSuggestions = null)
+
+    @Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        state: AgentSessionState = this.state,
+        hasMessages: Boolean = this.hasMessages,
+    ): TopBarParams =
+        TopBarParams(
+            state = state,
+            hasMessages = hasMessages,
+            onCloseSuggestions = onCloseSuggestions,
+        )
 }
 
 /** Parameters passed to [AgentSessionComponentFactory.EmptyContent]. */

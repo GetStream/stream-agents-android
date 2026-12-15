@@ -230,7 +230,7 @@ public fun AgentSessionScreen(
                                                     suggestions = suggestions,
                                                     open = suggestionsOpen,
                                                     picked = pickedSuggestion,
-                                                    composerFocused = composerLink.isFocused,
+                                                    composerInUse = composerLink.isInUse,
                                                     onOpen = openSuggestions,
                                                     onPick = pickSuggestion,
                                                     onClose = closeSuggestions,

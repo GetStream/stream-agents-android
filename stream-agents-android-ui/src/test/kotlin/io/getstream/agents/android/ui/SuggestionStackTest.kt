@@ -16,9 +16,21 @@
 
 package io.getstream.agents.android.ui
 
+import android.Manifest
+import android.content.ComponentName
+import android.content.IntentFilter
+import android.os.Bundle
+import android.os.Looper
+import android.speech.RecognitionService
+import android.speech.SpeechRecognizer
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -31,6 +43,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -38,6 +51,10 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -45,7 +62,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowSpeechRecognizer
 
 /** How [AgentSessionScreen] shows its suggestions: a stack, the list, a pick, and closing. */
 @RunWith(RobolectricTestRunner::class)
@@ -67,6 +87,7 @@ class SuggestionStackTest {
     private fun showScreen(
         suggestions: List<Suggestion> = Cards,
         state: AgentSessionState = AgentSessionState.preview(messages = emptyList(), reply = null),
+        factory: AgentSessionComponentFactory = this.factory,
     ) {
         compose.setContent {
             StreamAITheme {
@@ -197,6 +218,108 @@ class SuggestionStackTest {
         tapAt(faded)
 
         composerHolds("")
+    }
+
+    @Test
+    fun theCardsKeepAwayFromATypedDraftOnceTheKeyboardHides() {
+        // The test window isn't in touch mode, so focus let go of moves on to the first focusable
+        // node, which would be the field again; the bar takes it instead.
+        showScreen(
+            factory =
+                object : AgentSessionComponentFactory {
+                    @Composable
+                    override fun TopBar(params: TopBarParams) {
+                        topBar = params
+                        Box(Modifier.size(1.dp).focusable())
+                    }
+                }
+        )
+        val front = centerOf(Cards[0].title)
+
+        compose.onNode(hasSetTextAction()).performTextInput("Book a table for")
+        compose.waitForIdle()
+        // Hiding the keyboard takes the focus off the field, and the draft stays.
+        imeShows(true)
+        imeShows(false)
+        compose.onNode(hasSetTextAction()).assertIsNotFocused()
+
+        compose.onNodeWithText(Cards[0].title).assertDoesNotExist()
+        tapAt(front)
+        assertNull(topBar?.onCloseSuggestions)
+        composerHolds("Book a table for")
+    }
+
+    @Test
+    fun theCardsKeepAwayWhileDictating() {
+        allowDictation()
+        showScreen()
+        compose.onNodeWithText(Cards[0].title).performClick()
+        compose.waitForIdle()
+        val card = centerOf(Cards[1].actionLabel!!)
+        // The waveform ticks while listening, so the clock is driven by hand from here.
+        compose.mainClock.autoAdvance = false
+
+        compose.onNodeWithContentDescription(VoiceDictation).performClick()
+        settle()
+        compose.onNodeWithText(Cards[1].actionLabel!!).assertDoesNotExist()
+        compose.onRoot().performTouchInput { click(card) }
+        settle()
+
+        // Stopped, the dictation still waits for its final result.
+        compose.onNodeWithContentDescription(StopDictation).performClick()
+        settle()
+        compose.onNodeWithText(Cards[1].actionLabel!!).assertDoesNotExist()
+        compose.onRoot().performTouchInput { click(card) }
+        settle()
+
+        compose.runOnUiThread {
+            val heard =
+                Bundle().apply {
+                    putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf("hello"))
+                }
+            Shadow.extract<ShadowSpeechRecognizer>(
+                    ShadowSpeechRecognizer.getLatestSpeechRecognizer()
+                )
+                .triggerOnResults(heard)
+        }
+        settle()
+        composerHolds("hello")
+    }
+
+    private fun imeShows(visible: Boolean) {
+        compose.runOnUiThread {
+            val insets =
+                WindowInsetsCompat.Builder()
+                    .setInsets(
+                        WindowInsetsCompat.Type.ime(),
+                        Insets.of(0, 0, 0, if (visible) 600 else 0),
+                    )
+                    .setVisible(WindowInsetsCompat.Type.ime(), visible)
+                    .build()
+            val content = compose.activity.findViewById<ViewGroup>(android.R.id.content)
+            ViewCompat.dispatchApplyWindowInsets(content.getChildAt(0), insets)
+        }
+        compose.waitForIdle()
+    }
+
+    /** A recognizer service and the microphone permission, so the composer offers dictation. */
+    private fun allowDictation() {
+        val app = compose.activity.application
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val packageManager = shadowOf(app.packageManager)
+        val service = ComponentName("com.example.recognizer", "com.example.recognizer.Service")
+        packageManager.addServiceIfNotPresent(service)
+        packageManager.addIntentFilterForService(
+            service,
+            IntentFilter(RecognitionService.SERVICE_INTERFACE),
+        )
+    }
+
+    private fun settle() {
+        repeat(3) {
+            compose.mainClock.advanceTimeBy(16)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
     }
 
     private fun centerOf(text: String): Offset =
@@ -339,6 +462,8 @@ class SuggestionStackTest {
 
     private companion object {
         const val EmptyTitle = "How can I help?"
+        const val VoiceDictation = "Voice dictation"
+        const val StopDictation = "Stop dictation"
         val Cards =
             listOf(
                 Suggestion(
