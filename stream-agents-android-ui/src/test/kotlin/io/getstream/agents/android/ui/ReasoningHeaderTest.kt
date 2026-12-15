@@ -48,7 +48,11 @@ class ReasoningHeaderTest {
             StreamAITheme {
                 AIMessageItem(
                     AssistantMessageParams(
-                        AIMessage(id = "a1", role = MessageRole.Assistant, parts = listOf(reasoning))
+                        AIMessage(
+                            id = "a1",
+                            role = MessageRole.Assistant,
+                            parts = listOf(reasoning),
+                        )
                     )
                 )
             }

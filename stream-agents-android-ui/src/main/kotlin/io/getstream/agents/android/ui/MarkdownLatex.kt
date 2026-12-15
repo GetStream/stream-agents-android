@@ -941,7 +941,8 @@ private fun Modifier.touchTargetHeight(): Modifier = layout { measurable, constr
         measurable.measure(
             constraints.copy(
                 minHeight =
-                    MinTouchTarget.roundToPx().coerceIn(constraints.minHeight, constraints.maxHeight)
+                    MinTouchTarget.roundToPx()
+                        .coerceIn(constraints.minHeight, constraints.maxHeight)
             )
         )
     val height =
