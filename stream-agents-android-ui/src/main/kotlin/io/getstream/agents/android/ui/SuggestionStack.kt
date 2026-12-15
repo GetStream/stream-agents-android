@@ -96,7 +96,7 @@ import kotlinx.coroutines.launch
  * the next two peeking out beneath it. A tap on the stack calls [onOpen] (a lone card is picked
  * instead); while [open], every card shows in full in a list that scrolls under the composer.
  * [picked] is the index of the card whose prompt is in the composer: it moves above the composer
- * and the others fade. While [composerFocused] with nothing picked, the cards fade out and [header]
+ * and the others fade. While [composerInUse] with nothing picked, the cards fade out and [header]
  * stays. Back calls [onClose] while [open].
  */
 @Composable
@@ -104,7 +104,7 @@ internal fun SuggestionStack(
     suggestions: List<Suggestion>,
     open: Boolean,
     picked: Int?,
-    composerFocused: Boolean,
+    composerInUse: Boolean,
     onOpen: () -> Unit,
     onPick: (Int) -> Unit,
     onClose: () -> Unit,
@@ -140,7 +140,7 @@ internal fun SuggestionStack(
         if (animates) pickProgress.animateTo(target, FoldSpring) else pickProgress.snapTo(target)
         if (picked == null) travelling = NoCard
     }
-    val hidden = composerFocused && picked == null
+    val hidden = composerInUse && picked == null
     LaunchedEffect(hidden) {
         val target = if (hidden) 0f else 1f
         if (animates) focusAlpha.animateTo(target, tween(200)) else focusAlpha.snapTo(target)
@@ -480,7 +480,7 @@ private val FullRadius = 32.dp
 private val FoldSpring = spring<Float>(dampingRatio = 0.95f, stiffness = 195f)
 
 /**
- * Lets the screen fill the composer it shows and hears whether that composer has focus. The
+ * Lets the screen fill the composer it shows and hears whether that composer is in use. The
  * composer attaches and reports through [ComposerLinkEffect]. Only the latest edit is kept, so an
  * edit nothing applied never replays later.
  */
@@ -488,6 +488,16 @@ private val FoldSpring = spring<Float>(dampingRatio = 0.95f, stiffness = 195f)
 internal class ComposerLink {
     /** Whether the composer has focus. */
     var isFocused: Boolean by mutableStateOf(false)
+
+    /** Whether the composer holds a draft that isn't blank. */
+    var hasDraft: Boolean by mutableStateOf(false)
+
+    /**
+     * Whether the composer is in use: focused, or holding a draft. A pick would replace the draft,
+     * so the cards keep away meanwhile.
+     */
+    val isInUse: Boolean
+        get() = isFocused || hasDraft
 
     private var attached by mutableIntStateOf(0)
 
@@ -516,6 +526,7 @@ internal class ComposerLink {
         if (attached == 0) {
             pending = null
             isFocused = false
+            hasDraft = false
         }
     }
 }
@@ -531,7 +542,7 @@ internal val LocalComposerLink = staticCompositionLocalOf<ComposerLink?> { null 
 
 /**
  * Connects a composer to [link] while in the composition: applies its edits to [setDraft] and
- * [focusRequester], and reports [isFocused].
+ * [focusRequester], and reports [isFocused] and whether [draft] holds text.
  */
 @Composable
 internal fun ComposerLinkEffect(
@@ -541,7 +552,10 @@ internal fun ComposerLinkEffect(
     focusRequester: FocusRequester,
     isFocused: Boolean,
 ) {
-    SideEffect { link.isFocused = isFocused }
+    SideEffect {
+        link.isFocused = isFocused
+        link.hasDraft = draft.isNotBlank()
+    }
     DisposableEffect(link) {
         link.attach()
         onDispose { link.detach() }

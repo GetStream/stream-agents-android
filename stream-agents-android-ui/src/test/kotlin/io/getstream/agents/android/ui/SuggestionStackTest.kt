@@ -16,9 +16,14 @@
 
 package io.getstream.agents.android.ui
 
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -38,6 +43,10 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -67,6 +76,7 @@ class SuggestionStackTest {
     private fun showScreen(
         suggestions: List<Suggestion> = Cards,
         state: AgentSessionState = AgentSessionState.preview(messages = emptyList(), reply = null),
+        factory: AgentSessionComponentFactory = this.factory,
     ) {
         compose.setContent {
             StreamAITheme {
@@ -197,6 +207,51 @@ class SuggestionStackTest {
         tapAt(faded)
 
         composerHolds("")
+    }
+
+    @Test
+    fun theCardsKeepAwayFromATypedDraftOnceTheKeyboardHides() {
+        // The test window isn't in touch mode, so focus let go of moves on to the first focusable
+        // node, which would be the field again; the bar takes it instead.
+        showScreen(
+            factory =
+                object : AgentSessionComponentFactory {
+                    @Composable
+                    override fun TopBar(params: TopBarParams) {
+                        topBar = params
+                        Box(Modifier.size(1.dp).focusable())
+                    }
+                }
+        )
+        val front = centerOf(Cards[0].title)
+
+        compose.onNode(hasSetTextAction()).performTextInput("Book a table for")
+        compose.waitForIdle()
+        // Hiding the keyboard takes the focus off the field, and the draft stays.
+        imeShows(true)
+        imeShows(false)
+        compose.onNode(hasSetTextAction()).assertIsNotFocused()
+
+        compose.onNodeWithText(Cards[0].title).assertDoesNotExist()
+        tapAt(front)
+        assertNull(topBar?.onCloseSuggestions)
+        composerHolds("Book a table for")
+    }
+
+    private fun imeShows(visible: Boolean) {
+        compose.runOnUiThread {
+            val insets =
+                WindowInsetsCompat.Builder()
+                    .setInsets(
+                        WindowInsetsCompat.Type.ime(),
+                        Insets.of(0, 0, 0, if (visible) 600 else 0),
+                    )
+                    .setVisible(WindowInsetsCompat.Type.ime(), visible)
+                    .build()
+            val content = compose.activity.findViewById<ViewGroup>(android.R.id.content)
+            ViewCompat.dispatchApplyWindowInsets(content.getChildAt(0), insets)
+        }
+        compose.waitForIdle()
     }
 
     private fun centerOf(text: String): Offset =
