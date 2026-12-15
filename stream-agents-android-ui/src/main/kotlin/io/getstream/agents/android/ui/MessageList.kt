@@ -368,7 +368,7 @@ private fun MessageListContent(
                         Column(
                             modifier =
                                 Modifier.fillMaxWidth()
-                                    .padding(top = if (index > 0) 16.dp else 0.dp),
+                                    .padding(top = if (index > 0) 16.dp else 0.dp)
                         ) {
                             CompositionLocalProvider(LocalThinkingSince provides thinkingSince) {
                                 factory.AssistantMessage(
