@@ -42,9 +42,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,14 +72,19 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /**
- * Drop-in, edge-to-edge AI chat screen backed by [AgentSessionState], [MessageList], [Suggestions],
- * and [MessageComposer].
+ * Drop-in, edge-to-edge AI chat screen backed by [AgentSessionState], [MessageList], and
+ * [MessageComposer].
  *
  * Handles connection loading/retry states, `WindowInsets.safeDrawing`, `imePadding()`, and
  * `navigationBarsPadding()` out of the box. Every piece of the screen (top bar, empty, connecting,
- * and connection-failed states, offline banner, footer, suggestions, message list, composer, and
- * each message) comes from [componentFactory], or [LocalAgentSessionComponentFactory] when it is
- * `null`; override the [AgentSessionComponentFactory] methods you want to replace.
+ * and connection-failed states, offline banner, footer, message list, composer, and each message)
+ * comes from [componentFactory], or [LocalAgentSessionComponentFactory] when it is `null`; override
+ * the [AgentSessionComponentFactory] methods you want to replace.
+ *
+ * [suggestions] show while the conversation is empty, as a stack of cards under the empty content.
+ * A tap on the stack opens the list of them all; picking one puts its prompt in the composer and
+ * focuses it, to send as it is or change first. While the list is open, [TopBarParams] carries
+ * `onCloseSuggestions`, and Back closes it.
  *
  * With [ui], a reply shows the UI the agent wrote for it in place of its text, drawn by the host's
  * renderers, and grows as the agent writes it: the screen gives the host every message. The
@@ -82,12 +92,13 @@ import kotlinx.coroutines.flow.map
  * send what the person does in it with `state.createResponse(action.label, uiAction =
  * action.json)`.
  */
+@JvmName("AgentSessionScreen")
 @Composable
 public fun AgentSessionScreen(
     state: AgentSessionState,
     modifier: Modifier = Modifier,
     showToolCalls: Boolean = true,
-    suggestions: List<String> = emptyList(),
+    suggestions: List<Suggestion> = emptyList(),
     componentFactory: AgentSessionComponentFactory? = null,
     contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
     containerColor: Color = MaterialTheme.colorScheme.background,
@@ -100,7 +111,59 @@ public fun AgentSessionScreen(
     val isOffline = sessionOffline || deviceOffline
     val onRetry = remember(state) { state::retry }
 
-    CompositionLocalProvider(LocalShowToolCalls provides showToolCalls, LocalAIUIHost provides ui) {
+    val composerLink = remember { ComposerLink() }
+    var suggestionsOpen by rememberSaveable { mutableStateOf(false) }
+    // The picked card is kept by its title and prompt, so a changed list can't show another one.
+    var pickedTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickedPrompt by rememberSaveable { mutableStateOf<String?>(null) }
+    val showsSuggestions =
+        connection is SessionConnectionState.Ready && !hasMessages && suggestions.isNotEmpty()
+    // Without the cards there's no pick to keep. Leaving Ready before any message also takes the
+    // composer and its draft away, so a pick kept across it would mark a card nothing holds.
+    LaunchedEffect(showsSuggestions) {
+        if (!showsSuggestions) {
+            suggestionsOpen = false
+            pickedTitle = null
+            pickedPrompt = null
+        }
+    }
+    val pickedSuggestion =
+        suggestions
+            .indexOfFirst { it.title == pickedTitle && it.prompt == pickedPrompt }
+            .takeIf { it >= 0 }
+    val currentSuggestions by rememberUpdatedState(suggestions)
+    val openSuggestions = remember { { suggestionsOpen = true } }
+    val pickSuggestion =
+        remember(composerLink, state) {
+            { index: Int ->
+                val suggestion = currentSuggestions[index]
+                if (composerLink.hasComposer) {
+                    pickedTitle = suggestion.title
+                    pickedPrompt = suggestion.prompt
+                    suggestionsOpen = true
+                    composerLink.fill(suggestion.prompt)
+                } else {
+                    // A composer of the app's own can't be filled, so the prompt is sent.
+                    state.createResponse(suggestion.prompt)
+                }
+            }
+        }
+    val closeSuggestions =
+        remember(composerLink) {
+            {
+                suggestionsOpen = false
+                pickedPrompt?.let(composerLink::clearIfUnchanged)
+                pickedTitle = null
+                pickedPrompt = null
+            }
+        }
+    val onCloseSuggestions = if (showsSuggestions && suggestionsOpen) closeSuggestions else null
+
+    CompositionLocalProvider(
+        LocalShowToolCalls provides showToolCalls,
+        LocalAIUIHost provides ui,
+        LocalComposerLink provides composerLink,
+    ) {
         WithAgentSessionComponentFactory(componentFactory) {
             val factory = LocalAgentSessionComponentFactory.current
             val showsConversation = showsConversation(connection, hasMessages)
@@ -111,7 +174,15 @@ public fun AgentSessionScreen(
                 containerColor = containerColor,
                 contentWindowInsets =
                     contentWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                topBar = { factory.TopBar(TopBarParams(state = state, hasMessages = hasMessages)) },
+                topBar = {
+                    factory.TopBar(
+                        TopBarParams(
+                            state = state,
+                            hasMessages = hasMessages,
+                            onCloseSuggestions = onCloseSuggestions,
+                        )
+                    )
+                },
             ) { innerPadding ->
                 // The sides step in for the content, but the composer's fade runs edge to edge.
                 val layoutDirection = LocalLayoutDirection.current
@@ -152,6 +223,30 @@ public fun AgentSessionScreen(
                                     onRetry = onRetry,
                                     ui = ui,
                                     factory = factory,
+                                    suggestions =
+                                        if (showsSuggestions) {
+                                            { suggestionsModifier ->
+                                                SuggestionStack(
+                                                    suggestions = suggestions,
+                                                    open = suggestionsOpen,
+                                                    picked = pickedSuggestion,
+                                                    composerInUse = composerLink.isInUse,
+                                                    onOpen = openSuggestions,
+                                                    onPick = pickSuggestion,
+                                                    onClose = closeSuggestions,
+                                                    modifier = suggestionsModifier,
+                                                    header = {
+                                                        SuggestionsHeader(
+                                                            state = state,
+                                                            showToolCalls = showToolCalls,
+                                                            factory = factory,
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
                                 )
                             }
                         }
@@ -181,18 +276,6 @@ public fun AgentSessionScreen(
                                         .navigationBarsPadding()
                                         .imePadding()
                             ) {
-                                if (suggestions.isNotEmpty() && !hasMessages) {
-                                    val onSuggestionClick =
-                                        remember(state) {
-                                            { text: String -> state.createResponse(text) }
-                                        }
-                                    factory.Suggestions(
-                                        SuggestionsParams(
-                                            suggestions = suggestions,
-                                            onSuggestionClick = onSuggestionClick,
-                                        )
-                                    )
-                                }
                                 factory.MessageComposer(MessageComposerParams(state = state))
                             }
                         }
@@ -203,7 +286,10 @@ public fun AgentSessionScreen(
     }
 }
 
-/** The [factory]'s offline banner while [isOffline], above its message list, which gets [ui]. */
+/**
+ * The [factory]'s offline banner while [isOffline], above its message list, which gets [ui], or
+ * above [suggestions] in its place when given.
+ */
 @Composable
 internal fun SessionMessages(
     state: AgentSessionState,
@@ -212,6 +298,7 @@ internal fun SessionMessages(
     onRetry: () -> Unit,
     ui: AIUIHost?,
     factory: AgentSessionComponentFactory,
+    suggestions: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val composerInset = LocalComposerInset.current
@@ -221,16 +308,94 @@ internal fun SessionMessages(
         if (isOffline) {
             factory.OfflineBanner(OfflineBannerParams(onRetry = onRetry))
         }
-        factory.MessageList(
-            MessageListParams(
-                state = state,
-                showToolCalls = showToolCalls,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                ui = ui,
-                contentPadding = contentPadding,
+        if (suggestions != null) {
+            suggestions(Modifier.weight(1f).fillMaxWidth())
+        } else {
+            factory.MessageList(
+                MessageListParams(
+                    state = state,
+                    showToolCalls = showToolCalls,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    ui = ui,
+                    contentPadding = contentPadding,
+                )
             )
-        )
+        }
     }
+}
+
+/** Above the suggestions: the [factory]'s empty content, and its footer while not idle. */
+@Composable
+private fun SuggestionsHeader(
+    state: AgentSessionState,
+    showToolCalls: Boolean,
+    factory: AgentSessionComponentFactory,
+) {
+    val status by state.status.collectAsStateWithLifecycle()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        factory.EmptyContent(EmptyContentParams(state = state))
+        if (status != ThinkingStatus.Idle) {
+            factory.Footer(FooterParams(state = state, showToolCalls = showToolCalls))
+        }
+    }
+}
+
+/**
+ * [AgentSessionScreen] with plain prompts for [suggestions], each shown as a card titled with it.
+ * To pass none, leave [suggestions] out or pass `emptyList<Suggestion>()`.
+ */
+@JvmName("AgentSessionScreenWithPrompts")
+@Composable
+public fun AgentSessionScreen(
+    state: AgentSessionState,
+    modifier: Modifier = Modifier,
+    showToolCalls: Boolean = true,
+    suggestions: List<String>,
+    componentFactory: AgentSessionComponentFactory? = null,
+    contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
+    containerColor: Color = MaterialTheme.colorScheme.background,
+    ui: AIUIHost? = null,
+) {
+    val cards = remember(suggestions) { suggestions.map { Suggestion(title = it) } }
+    AgentSessionScreen(
+        state = state,
+        modifier = modifier,
+        showToolCalls = showToolCalls,
+        suggestions = cards,
+        componentFactory = componentFactory,
+        contentWindowInsets = contentWindowInsets,
+        containerColor = containerColor,
+        ui = ui,
+    )
+}
+
+/** Kept for binary compatibility with the version that took plain prompts by default. */
+@Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun AgentSessionScreen(
+    state: AgentSessionState,
+    modifier: Modifier = Modifier,
+    showToolCalls: Boolean = true,
+    suggestions: List<String> = emptyList(),
+    componentFactory: AgentSessionComponentFactory? = null,
+    contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
+    containerColor: Color = MaterialTheme.colorScheme.background,
+    ui: AIUIHost? = null,
+) {
+    AgentSessionScreen(
+        state = state,
+        modifier = modifier,
+        showToolCalls = showToolCalls,
+        suggestions = suggestions,
+        componentFactory = componentFactory,
+        contentWindowInsets = contentWindowInsets,
+        containerColor = containerColor,
+        ui = ui,
+    )
 }
 
 /**

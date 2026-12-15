@@ -29,6 +29,10 @@
     <string name="stream_ai_action_retry">Retry</string>
     <string name="stream_ai_action_dismiss">Dismiss</string>
 
+    <!-- Suggestions -->
+    <string name="stream_ai_suggestions_open">Show all suggestions</string>
+    <string name="stream_ai_suggestions_close">Close suggestions</string>
+
     <!-- Composer -->
     <string name="stream_ai_composer_placeholder">Ask anything</string>
     <string name="stream_ai_composer_listening">Listening…</string>

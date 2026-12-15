@@ -37,6 +37,11 @@ import androidx.compose.ui.unit.dp
  * Horizontal scrolling strip of quick-prompt suggestion chips shown above [MessageComposer] before
  * a conversation has started.
  */
+@Deprecated(
+    message =
+        "AgentSessionScreen no longer calls this; suggestions show as cards. Pass List<Suggestion> to AgentSessionScreen.",
+    level = DeprecationLevel.WARNING,
+)
 @Composable
 public fun Suggestions(
     suggestions: List<String>,
