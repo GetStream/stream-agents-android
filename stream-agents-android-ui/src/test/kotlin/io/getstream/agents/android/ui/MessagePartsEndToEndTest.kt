@@ -43,7 +43,6 @@ import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
@@ -604,8 +603,6 @@ internal class LocalAgentServer(
     /** The session the router answers a new session with. */
     private val sessionJson: String = E2E_SESSION_JSON
 ) : AutoCloseable {
-    private val port: Int = ServerSocket(0).use { it.localPort }
-    val url: String = "http://127.0.0.1:$port"
     val socketReady: CompletableDeferred<Unit> = CompletableDeferred()
     val requests: CopyOnWriteArrayList<RecordedRequest> = CopyOnWriteArrayList()
     /** How many of the next questions the router refuses with a 503. */
@@ -614,7 +611,9 @@ internal class LocalAgentServer(
     private val outbound: Channel<String> = Channel(Channel.UNLIMITED)
 
     private val engine =
-        embeddedServer(CIO, host = "127.0.0.1", port = port) {
+        // Port 0 lets the server bind a free port itself; a port picked beforehand can be taken
+        // before the server binds it.
+        embeddedServer(CIO, host = "127.0.0.1", port = 0) {
                 install(WebSockets)
                 routing {
                     post("/{...}") {
@@ -674,6 +673,9 @@ internal class LocalAgentServer(
                 }
             }
             .start(wait = false)
+
+    val url: String =
+        "http://127.0.0.1:" + runBlocking { engine.engine.resolvedConnectors().first().port }
 
     suspend fun awaitResponseRequest(): RecordedRequest =
         withTimeout(5_000) { responseRequests.receive() }
