@@ -333,27 +333,24 @@ private fun ConversationErrorBanner(state: AgentSessionState) {
 
 @Composable
 internal fun DefaultSessionEmptyState(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.fillMaxSize().padding(horizontal = 32.dp),
-        contentAlignment = Alignment.Center,
+    val tokens = streamAITokens()
+    Column(
+        modifier = modifier.padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.stream_ai_empty_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(R.string.stream_ai_empty_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
+        Text(
+            text = stringResource(R.string.stream_ai_empty_title),
+            style = StreamAIType.headingMd,
+            color = tokens.textPrimary,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = stringResource(R.string.stream_ai_empty_subtitle),
+            style = StreamAIType.body,
+            color = tokens.textTertiary,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

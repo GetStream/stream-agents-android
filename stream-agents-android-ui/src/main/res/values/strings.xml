@@ -17,7 +17,7 @@
 <resources>
     <!-- Session & connection -->
     <string name="stream_ai_empty_title">How can I help?</string>
-    <string name="stream_ai_empty_subtitle">Send a message below to start a conversation.</string>
+    <string name="stream_ai_empty_subtitle">Ask anything to start the conversation</string>
     <string name="stream_ai_session_connecting">Connecting…</string>
     <string name="stream_ai_offline_title">You\'re offline</string>
     <string name="stream_ai_offline_message">Check your internet connection and try again.</string>
