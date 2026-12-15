@@ -251,7 +251,14 @@ internal fun SessionPhaseContent(
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             ready()
             if (connection is SessionConnectionState.Connecting) {
-                factory.ConnectingContent(ConnectingContentParams())
+                // Centred in the space above the composer floating over the conversation.
+                Box(
+                    modifier =
+                        Modifier.fillMaxSize().composerInsetPadding(LocalComposerInset.current),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    factory.ConnectingContent(ConnectingContentParams())
+                }
             }
         }
         return

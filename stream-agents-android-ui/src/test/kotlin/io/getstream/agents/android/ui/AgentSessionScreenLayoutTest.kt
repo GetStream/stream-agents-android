@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -114,6 +116,38 @@ class AgentSessionScreenLayoutTest {
     }
 
     @Test
+    fun reconnectingShowsCentredAboveTheComposer() {
+        compose.setContent {
+            AgentSessionScreen(
+                state = longConversation(connection = SessionConnectionState.Connecting),
+                contentWindowInsets = WindowInsets(0),
+                componentFactory =
+                    object : AgentSessionComponentFactory {
+                        // The default spinner never settles, so the test waits on a still text.
+                        @Composable
+                        override fun ConnectingContent(params: ConnectingContentParams) {
+                            Text(RECONNECTING, modifier = params.modifier)
+                        }
+                    },
+            )
+        }
+        compose.waitForIdle()
+
+        val root = compose.onRoot().getBoundsInRoot()
+        val reconnecting = compose.onNodeWithText(RECONNECTING).getBoundsInRoot()
+        val composer = compose.onNode(hasSetTextAction()).getBoundsInRoot()
+        val centre = (reconnecting.top + reconnecting.bottom) / 2
+        assertTrue(
+            centre < root.bottom / 2 - 8.dp,
+            "reconnecting is centred at $centre of ${root.bottom}",
+        )
+        assertTrue(
+            reconnecting.bottom <= composer.top,
+            "reconnecting ends at ${reconnecting.bottom}, the composer starts at ${composer.top}",
+        )
+    }
+
+    @Test
     fun theComposerClearsASideNavigationBarOnce() {
         assertNavigationBarShiftsTheComposerBy(WindowInsets.safeDrawing, NAV_BAR)
     }
@@ -168,8 +202,11 @@ class AgentSessionScreenLayoutTest {
     private fun scrollToLatestButtons(): Int =
         compose.onAllNodesWithContentDescription(SCROLL_TO_LATEST).fetchSemanticsNodes().size
 
-    private fun longConversation(): AgentSessionState =
+    private fun longConversation(
+        connection: SessionConnectionState = SessionConnectionState.Ready
+    ): AgentSessionState =
         AgentSessionState.preview(
+            connection = connection,
             messages =
                 List(MESSAGE_COUNT) { index ->
                     val role = if (index % 2 == 1) MessageRole.User else MessageRole.Assistant
@@ -182,6 +219,7 @@ class AgentSessionScreenLayoutTest {
     private companion object {
         const val MESSAGE_COUNT = 20
         const val LAST_MESSAGE = "The last message"
+        const val RECONNECTING = "Reconnecting"
         const val SCROLL_TO_LATEST = "Scroll to latest message"
         const val TIMEOUT_MS = 5_000L
         val SIDE_INSET = 40.dp
