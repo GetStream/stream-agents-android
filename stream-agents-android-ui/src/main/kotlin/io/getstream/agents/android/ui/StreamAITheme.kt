@@ -72,6 +72,10 @@ public val LocalStreamAIShapes: ProvidableCompositionLocal<StreamAIShapes> =
  *
  * Wrapping in [StreamAITheme] is optional: if omitted, every component falls back cleanly to your
  * app's surrounding [MaterialTheme] and default [StreamAIShapes].
+ *
+ * @param typography The Material typography. The user bubble and the empty state take its font
+ *   family from the body and title roles, with size, line height and heading weight fixed by the
+ *   design scale.
  */
 @Composable
 public fun StreamAITheme(
