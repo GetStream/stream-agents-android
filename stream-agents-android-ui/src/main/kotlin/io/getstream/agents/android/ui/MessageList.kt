@@ -43,6 +43,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +56,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -63,16 +65,16 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -80,24 +82,30 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
@@ -110,7 +118,14 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.ByteArrayInputStream
@@ -187,6 +202,7 @@ private fun MessageListContent(
     val status by state.status.collectAsStateWithLifecycle()
     val hasOlderMessages by state.hasOlderMessages.collectAsStateWithLifecycle()
     val isLoadingOlder by state.isLoadingOlderMessages.collectAsStateWithLifecycle()
+    val composerInset = LocalComposerInset.current
 
     // The rows show only the replies on screen, so the host takes every reply's UI first, and a
     // streamed card grows from its first piece to the whole document.
@@ -195,7 +211,7 @@ private fun MessageListContent(
     val thinking = status as? ThinkingStatus.Thinking
 
     if (messages.isEmpty() && thinking == null) {
-        Column(modifier = modifier.fillMaxSize()) {
+        Column(modifier = modifier.fillMaxSize().composerInsetPadding(composerInset)) {
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center,
@@ -226,10 +242,13 @@ private fun MessageListContent(
             lastMessage.role == MessageRole.Assistant &&
             lastMessage.isGenerating &&
             lastMessage.text.isNotBlank()
-    val showThinking = thinking != null && !isStreamingAssistantText
     val activeThinking = thinking?.takeIf { !isStreamingAssistantText }
 
-    var autoScrollEnabled by remember { mutableStateOf(true) }
+    // Follow the latest message: on at the end of the list, off once the person scrolls away, and
+    // on again when they come back. Saved, so a rotation keeps it.
+    var followLatest by rememberSaveable { mutableStateOf(true) }
+    // Counts the list's own scrolls, twice each: odd while one runs.
+    val ownScrolls = remember(listState) { mutableIntStateOf(0) }
 
     // When the latest turn began thinking, so its clock counts on into the reply's first reasoning.
     var thinkingSince by remember(latestUserId) { mutableStateOf<Long?>(null) }
@@ -237,66 +256,70 @@ private fun MessageListContent(
         if (thinking != null && thinkingSince == null) thinkingSince = System.currentTimeMillis()
     }
 
-    // Pause auto-scroll when the user manually scrolls away from the bottom; resume when they
-    // return.
+    // While following, end the list at the true end after every layout that moves the end away:
+    // new rows, rows that grow, the composer or keyboard, a new viewport, or the first load.
     LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }
+        var lastPosition: Pair<Int, Int>? = null
+        var lastOwnScrolls = ownScrolls.intValue
+        var requested = false
+        snapshotFlow {
+                FollowFrame(
+                    position =
+                        listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset,
+                    canScrollForward = listState.canScrollForward,
+                    scrolling = listState.isScrollInProgress,
+                    ownScrolls = ownScrolls.intValue,
+                    measured = listState.layoutInfo.totalItemsCount > 0,
+                )
+            }
             .distinctUntilChanged()
-            .collect { (scrolling, canScrollForward) ->
-                if (!canScrollForward) {
-                    autoScrollEnabled = true
-                } else if (scrolling) {
-                    autoScrollEnabled = false
+            .collect { frame ->
+                // Before the first layout the list cannot scroll either way, so wait for it.
+                if (!frame.measured) return@collect
+                // Growth keeps the first visible row where it was; a scroll moves it.
+                val own =
+                    requested || frame.ownScrolls != lastOwnScrolls || frame.ownScrolls % 2 == 1
+                val movedByPerson = lastPosition != null && frame.position != lastPosition && !own
+                lastPosition = frame.position
+                lastOwnScrolls = frame.ownScrolls
+                requested = false
+                when {
+                    !frame.canScrollForward -> followLatest = true
+                    movedByPerson -> followLatest = false
+                    followLatest && !frame.scrolling -> {
+                        // Clamped to the end once measured.
+                        listState.requestScrollToItem(listState.layoutInfo.totalItemsCount - 1)
+                        requested = true
+                    }
                 }
             }
     }
 
-    // Re-engage auto-scroll whenever the user sends a new prompt.
-    LaunchedEffect(latestUserId, animationsEnabled) {
-        if (latestUserId != null) {
-            autoScrollEnabled = true
-            val target = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-            if (target > 0) {
-                if (animationsEnabled) {
-                    listState.animateScrollToItem(target)
-                } else {
-                    listState.scrollToItem(target)
-                }
+    // Goes to the true end in one go: animated when close, a jump otherwise, as an animation
+    // over rows not yet measured stops short.
+    suspend fun scrollToLatest() {
+        val last = listState.layoutInfo.totalItemsCount - 1
+        if (last < 0) return
+        val lastShown = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        ownScrolls.intValue++
+        try {
+            if (animationsEnabled && last - lastShown <= ANIMATED_SCROLL_ROWS) {
+                listState.animateScrollToItem(last)
+            } else {
+                listState.scrollToItem(last)
             }
+        } finally {
+            ownScrolls.intValue++
         }
     }
 
-    // Follow new messages, thinking indicators, and streaming text while pinned to the bottom.
-    val streamingLength =
-        if (status == ThinkingStatus.Streaming || lastMessage?.isGenerating == true) {
-            lastMessage?.text?.length ?: 0
-        } else {
-            0
-        }
-    LaunchedEffect(messages.size, showThinking, streamingLength, animationsEnabled) {
-        if (!autoScrollEnabled) return@LaunchedEffect
-        val total = listState.layoutInfo.totalItemsCount
-        if (total <= 0) return@LaunchedEffect
-        val target = total - 1
-        if (streamingLength > 0 || !animationsEnabled) {
-            listState.scrollToItem(target)
-        } else {
-            listState.animateScrollToItem(target)
-        }
-    }
-
-    // A reply that is typed out grows between updates, so keep following it while pinned.
-    val isGenerating = lastMessage?.isGenerating == true
-    LaunchedEffect(isGenerating, listState) {
-        if (!isGenerating) return@LaunchedEffect
-        snapshotFlow { listState.canScrollForward }
-            .collect { canScrollForward ->
-                if (canScrollForward && autoScrollEnabled && !listState.isScrollInProgress) {
-                    listState.scrollToItem(
-                        (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-                    )
-                }
-            }
+    // Follow again whenever the person sends a new prompt, but not when the list comes back.
+    var followedUserId by rememberSaveable { mutableStateOf(latestUserId) }
+    LaunchedEffect(latestUserId) {
+        if (latestUserId == null || latestUserId == followedUserId) return@LaunchedEffect
+        followedUserId = latestUserId
+        followLatest = true
+        scrollToLatest()
     }
 
     // Load older pages when scrolling to the top.
@@ -316,14 +339,17 @@ private fun MessageListContent(
         }
     }
 
-    val showScrollToLatest by remember(listState) { derivedStateOf { listState.canScrollForward } }
+    val showScrollToLatest by
+        remember(listState) { derivedStateOf { !followLatest && listState.canScrollForward } }
+    val density = LocalDensity.current
+    val contentPadding =
+        remember(density, composerInset) { ComposerInsetPaddingValues(density, composerInset) }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = contentPadding,
         ) {
             itemsIndexed(
                 items = messages,
@@ -333,13 +359,15 @@ private fun MessageListContent(
                 when (msg.role) {
                     MessageRole.User -> {
                         // A new turn sits further from the previous one than parts of a turn.
-                        Box(modifier = Modifier.padding(top = if (index > 0) 8.dp else 0.dp)) {
+                        Box(modifier = Modifier.padding(top = if (index > 0) 24.dp else 0.dp)) {
                             factory.UserMessage(UserMessageParams(message = msg))
                         }
                     }
                     MessageRole.Assistant -> {
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .padding(top = if (index > 0) 16.dp else 0.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             CompositionLocalProvider(LocalThinkingSince provides thinkingSince) {
@@ -366,14 +394,28 @@ private fun MessageListContent(
 
             if (activeThinking != null) {
                 item(key = "__agent_thinking__", contentType = "thinking") {
-                    AgentThinkingIndicator(thinking = activeThinking, since = thinkingSince)
+                    Box(Modifier.padding(top = if (messages.isNotEmpty()) 16.dp else 0.dp)) {
+                        AgentThinkingIndicator(thinking = activeThinking, since = thinkingSince)
+                    }
                 }
             }
 
-            item(key = "__conversation_footer__", contentType = "footer") { footer() }
-
-            item(key = "__bottom_anchor__", contentType = "anchor") {
-                Spacer(Modifier.height(1.dp))
+            // The footer and the 1dp anchor share one item, and an empty footer adds no gap.
+            item(key = "__conversation_footer__", contentType = "footer") {
+                Column {
+                    Box(
+                        Modifier.layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val top = if (placeable.height > 0) 16.dp.roundToPx() else 0
+                            layout(placeable.width, placeable.height + top) {
+                                placeable.place(0, top)
+                            }
+                        }
+                    ) {
+                        footer()
+                    }
+                    Spacer(Modifier.height(1.dp))
+                }
             }
         }
 
@@ -402,32 +444,97 @@ private fun MessageListContent(
                 } else {
                     ExitTransition.None
                 },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-        ) {
-            SmallFloatingActionButton(
-                onClick = {
-                    autoScrollEnabled = true
-                    val target = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-                    coroutineScope.launch {
-                        if (animationsEnabled) {
-                            listState.animateScrollToItem(target)
-                        } else {
-                            listState.scrollToItem(target)
-                        }
-                    }
+            modifier =
+                Modifier.align(Alignment.BottomCenter).offset {
+                    // 8dp between the composer and the button's visible circle, inside its 48dp
+                    // touch target.
+                    IntOffset(0, -(composerInset() + 4.dp.roundToPx()))
                 },
-                shape = CircleShape,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = stringResource(R.string.stream_ai_scroll_to_latest),
-                )
-            }
+        ) {
+            ScrollToLatestButton(
+                onClick = {
+                    followLatest = true
+                    coroutineScope.launch { scrollToLatest() }
+                }
+            )
         }
     }
 }
+
+/** What the list follows the latest message by, read after each layout. */
+private data class FollowFrame(
+    val position: Pair<Int, Int>,
+    val canScrollForward: Boolean,
+    val scrolling: Boolean,
+    val ownScrolls: Int,
+    val measured: Boolean,
+)
+
+/** How many rows below the screen scroll-to-latest still animates over. */
+private const val ANIMATED_SCROLL_ROWS = 3
+
+/** A round button over the list that scrolls it back to the latest message. */
+@Composable
+private fun ScrollToLatestButton(onClick: () -> Unit) {
+    val tokens = streamAITokens()
+    Box(
+        modifier =
+            Modifier.minimumInteractiveComponentSize()
+                .size(40.dp)
+                .dropShadow(
+                    shape = CircleShape,
+                    shadow =
+                        Shadow(
+                            radius = 6.dp,
+                            color = tokens.shadowElevation2,
+                            offset = DpOffset(0.dp, 2.dp),
+                        ),
+                )
+                .clip(CircleShape)
+                .background(tokens.backgroundElevation1)
+                .border(1.dp, tokens.borderDefault, CircleShape)
+                .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.ArrowDownward,
+            contentDescription = stringResource(R.string.stream_ai_scroll_to_latest),
+            tint = tokens.textPrimary,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+/**
+ * The list's padding: [EdgePadding] on every side, and [inset] more at the bottom, read while the
+ * list measures so the list follows the composer without recomposing.
+ */
+private class ComposerInsetPaddingValues(
+    private val density: Density,
+    private val inset: () -> Int,
+) : PaddingValues {
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = EdgePadding
+
+    override fun calculateTopPadding(): Dp = EdgePadding
+
+    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = EdgePadding
+
+    override fun calculateBottomPadding(): Dp = EdgePadding + with(density) { inset().toDp() }
+
+    private companion object {
+        val EdgePadding = 16.dp
+    }
+}
+
+/** Pads the bottom by [inset] pixels, read while measuring. */
+internal fun Modifier.composerInsetPadding(inset: () -> Int): Modifier =
+    layout { measurable, constraints ->
+        val bottom = inset().coerceAtLeast(0)
+        val placeable = measurable.measure(constraints.offset(vertical = -bottom))
+        layout(placeable.width, constraints.constrainHeight(placeable.height + bottom)) {
+            placeable.place(0, 0)
+        }
+    }
 
 /**
  * Default user message bubble: right-aligned attachments followed by a rounded pill surface for
