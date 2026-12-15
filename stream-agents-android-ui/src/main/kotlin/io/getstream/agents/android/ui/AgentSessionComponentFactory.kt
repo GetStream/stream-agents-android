@@ -16,12 +16,16 @@
 
 package io.getstream.agents.android.ui
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 
 /** Parameters passed to [AgentSessionComponentFactory.UserMessage]. */
@@ -125,6 +129,12 @@ public data class SuggestionsParams(
  * Parameters passed to [AgentSessionComponentFactory.MessageList]. [ui] is the screen's generated
  * UI host, which a reply's UI is drawn with; a `null` [ui] uses the one [MessageList] is given
  * around it.
+ *
+ * [contentPadding] is the room the list leaves around its content. On [AgentSessionScreen] its
+ * bottom is the height of the composer floating over the list, so the last message can scroll clear
+ * of it. The height changes as the composer grows; read it while measuring, for example by passing
+ * [contentPadding] to a `LazyColumn`, and the list follows without recomposing. The default list
+ * adds the bottom to its own padding.
  */
 @Stable
 public data class MessageListParams(
@@ -132,7 +142,37 @@ public data class MessageListParams(
     public val showToolCalls: Boolean,
     public val modifier: Modifier = Modifier,
     public val ui: AIUIHost? = null,
-)
+    public val contentPadding: PaddingValues = PaddingValues(),
+) {
+    @Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        state: AgentSessionState,
+        showToolCalls: Boolean,
+        modifier: Modifier = Modifier,
+        ui: AIUIHost? = null,
+    ) : this(
+        state = state,
+        showToolCalls = showToolCalls,
+        modifier = modifier,
+        ui = ui,
+        contentPadding = PaddingValues(),
+    )
+
+    @Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        state: AgentSessionState = this.state,
+        showToolCalls: Boolean = this.showToolCalls,
+        modifier: Modifier = this.modifier,
+        ui: AIUIHost? = this.ui,
+    ): MessageListParams =
+        MessageListParams(
+            state = state,
+            showToolCalls = showToolCalls,
+            modifier = modifier,
+            ui = ui,
+            contentPadding = contentPadding,
+        )
+}
 
 /** Parameters passed to [AgentSessionComponentFactory.MessageComposer]. */
 @Stable
@@ -252,12 +292,22 @@ public interface AgentSessionComponentFactory {
     /** The screen's message list. */
     @Composable
     public fun MessageList(params: MessageListParams) {
-        io.getstream.agents.android.ui.MessageList(
-            state = params.state,
-            modifier = params.modifier,
-            showToolCalls = params.showToolCalls,
-            ui = params.ui ?: LocalAIUIHost.current,
-        )
+        val density = LocalDensity.current
+        val padding = params.contentPadding
+        // The list reads the bottom while measuring, so it follows the composer without
+        // recomposing.
+        val bottomInset =
+            remember(density, padding) {
+                { with(density) { padding.calculateBottomPadding().roundToPx() } }
+            }
+        CompositionLocalProvider(LocalComposerInset provides bottomInset) {
+            io.getstream.agents.android.ui.MessageList(
+                state = params.state,
+                modifier = params.modifier,
+                showToolCalls = params.showToolCalls,
+                ui = params.ui ?: LocalAIUIHost.current,
+            )
+        }
     }
 
     /**

@@ -18,13 +18,17 @@ package io.getstream.agents.android.ui
 
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -68,6 +72,37 @@ class AgentSessionScreenLayoutTest {
         assertTrue(
             lastMessage.bottom <= composer.top,
             "last message ends at ${lastMessage.bottom}, the composer starts at ${composer.top}",
+        )
+    }
+
+    @Test
+    fun aCustomMessageListGetsRoomForTheComposer() {
+        compose.setContent {
+            AgentSessionScreen(
+                state = longConversation(),
+                contentWindowInsets = WindowInsets(0),
+                componentFactory =
+                    object : AgentSessionComponentFactory {
+                        @Composable
+                        override fun MessageList(params: MessageListParams) {
+                            Box(
+                                modifier =
+                                    params.modifier.fillMaxSize().padding(params.contentPadding),
+                                contentAlignment = Alignment.BottomCenter,
+                            ) {
+                                Text(CUSTOM_LIST_END)
+                            }
+                        }
+                    },
+            )
+        }
+        compose.waitForIdle()
+
+        val listEnd = compose.onNodeWithText(CUSTOM_LIST_END).getBoundsInRoot()
+        val composer = compose.onNode(hasSetTextAction()).getBoundsInRoot()
+        assertTrue(
+            listEnd.bottom <= composer.top,
+            "the custom list ends at ${listEnd.bottom}, the composer starts at ${composer.top}",
         )
     }
 
@@ -223,6 +258,7 @@ class AgentSessionScreenLayoutTest {
         const val MESSAGE_COUNT = 20
         const val LAST_MESSAGE = "The last message"
         const val RECONNECTING = "Reconnecting"
+        const val CUSTOM_LIST_END = "The end of a custom list"
         const val SCROLL_TO_LATEST = "Scroll to latest message"
         const val TIMEOUT_MS = 5_000L
         val SIDE_INSET = 40.dp
