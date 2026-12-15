@@ -102,6 +102,35 @@ class MessageComposerDictationTest {
         assertEquals(1, sent.size)
     }
 
+    @Test
+    fun sendWithTypedTextAndNothingHeardOnlyStopsListening() {
+        compose.onNode(hasSetTextAction()).performTextInput("Before")
+        settle()
+        startListening()
+
+        compose.onNodeWithContentDescription(SendMessage).performClick()
+        settle()
+        assertEquals(emptyList(), sent)
+        assertEquals("Before", fieldText())
+
+        results("hello")
+        assertEquals("Before hello", fieldText())
+        assertEquals(emptyList(), sent)
+    }
+
+    @Test
+    fun sendWithTypedTextAndSomethingHeardSendsBoth() {
+        compose.onNode(hasSetTextAction()).performTextInput("Before")
+        settle()
+        startListening()
+        partialResults("hello")
+
+        compose.onNodeWithContentDescription(SendMessage).performClick()
+        settle()
+        assertEquals(listOf("Before hello"), sent)
+        assertEquals("", fieldText())
+    }
+
     private fun startListening() {
         compose.onNodeWithContentDescription(VoiceDictation).performClick()
         settle()
