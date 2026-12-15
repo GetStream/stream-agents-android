@@ -66,12 +66,16 @@ public val LocalStreamAIShapes: ProvidableCompositionLocal<StreamAIShapes> =
  * Curated Light and Dark Material 3 color schemes and [StreamAIShapes] for Stream AI components.
  *
  * Stream's AI UI components ([AgentSessionScreen], [MessageList], [MessageComposer], [Suggestions],
- * [ToolApprovalCard]) read colors from `MaterialTheme.colorScheme` and shapes from
- * [LocalStreamAIShapes], so wrapping a screen in [StreamAITheme] gives every component Stream's
- * palette automatically instead of default Material baseline purple.
+ * [ToolApprovalCard]) read shapes from [LocalStreamAIShapes] and colors from
+ * `MaterialTheme.colorScheme` or from an internal set of design tokens. The tokens draw the user
+ * bubble and the empty state.
+ * With the default schemes, [StreamAITheme] provides Stream's own token set; with any other
+ * [colorScheme], the tokens are derived from that scheme's roles (the user bubble from
+ * `secondaryContainer`, for example), so a custom brand carries through.
  *
  * Wrapping in [StreamAITheme] is optional: if omitted, every component falls back cleanly to your
- * app's surrounding [MaterialTheme] and default [StreamAIShapes].
+ * app's surrounding [MaterialTheme] and default [StreamAIShapes], with the tokens resolved from its
+ * color scheme the same way.
  *
  * @param typography The Material typography. The user bubble and the empty state take its font
  *   family from the body and title roles, with size, line height and heading weight fixed by the
