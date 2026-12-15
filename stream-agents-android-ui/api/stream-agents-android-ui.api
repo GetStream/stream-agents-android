@@ -426,17 +426,8 @@ public final class io/getstream/agents/android/ui/AttachmentParams {
 public final class io/getstream/agents/android/ui/ComposableSingletons$MessageComposerKt {
 	public static final field INSTANCE Lio/getstream/agents/android/ui/ComposableSingletons$MessageComposerKt;
 	public fun <init> ()V
-	public final fun getLambda$-1514809706$stream_agents_android_ui_release ()Lkotlin/jvm/functions/Function2;
-	public final fun getLambda$-235378995$stream_agents_android_ui_release ()Lkotlin/jvm/functions/Function2;
-	public final fun getLambda$449322193$stream_agents_android_ui_release ()Lkotlin/jvm/functions/Function2;
-	public final fun getLambda$619011117$stream_agents_android_ui_release ()Lkotlin/jvm/functions/Function2;
-}
-
-public final class io/getstream/agents/android/ui/ComposableSingletons$MessageListKt {
-	public static final field INSTANCE Lio/getstream/agents/android/ui/ComposableSingletons$MessageListKt;
-	public fun <init> ()V
-	public final fun getLambda$-1202177230$stream_agents_android_ui_release ()Lkotlin/jvm/functions/Function2;
-	public final fun getLambda$-1786346527$stream_agents_android_ui_release ()Lkotlin/jvm/functions/Function3;
+	public final fun getLambda$-1139959070$stream_agents_android_ui_release ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda$-1618057333$stream_agents_android_ui_release ()Lkotlin/jvm/functions/Function2;
 }
 
 public final class io/getstream/agents/android/ui/ComposableSingletons$OfflineStateKt {
@@ -585,15 +576,21 @@ public final class io/getstream/agents/android/ui/MessageListKt {
 
 public final class io/getstream/agents/android/ui/MessageListParams {
 	public static final field $stable I
-	public fun <init> (Lio/getstream/agents/android/ui/AgentSessionState;ZLandroidx/compose/ui/Modifier;Lio/getstream/agents/android/ui/AIUIHost;)V
+	public synthetic fun <init> (Lio/getstream/agents/android/ui/AgentSessionState;ZLandroidx/compose/ui/Modifier;Lio/getstream/agents/android/ui/AIUIHost;)V
 	public synthetic fun <init> (Lio/getstream/agents/android/ui/AgentSessionState;ZLandroidx/compose/ui/Modifier;Lio/getstream/agents/android/ui/AIUIHost;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/getstream/agents/android/ui/AgentSessionState;ZLandroidx/compose/ui/Modifier;Lio/getstream/agents/android/ui/AIUIHost;Landroidx/compose/foundation/layout/PaddingValues;)V
+	public synthetic fun <init> (Lio/getstream/agents/android/ui/AgentSessionState;ZLandroidx/compose/ui/Modifier;Lio/getstream/agents/android/ui/AIUIHost;Landroidx/compose/foundation/layout/PaddingValues;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lio/getstream/agents/android/ui/AgentSessionState;
 	public final fun component2 ()Z
 	public final fun component3 ()Landroidx/compose/ui/Modifier;
 	public final fun component4 ()Lio/getstream/agents/android/ui/AIUIHost;
-	public final fun copy (Lio/getstream/agents/android/ui/AgentSessionState;ZLandroidx/compose/ui/Modifier;Lio/getstream/agents/android/ui/AIUIHost;)Lio/getstream/agents/android/ui/MessageListParams;
+	public final fun component5 ()Landroidx/compose/foundation/layout/PaddingValues;
+	public final synthetic fun copy (Lio/getstream/agents/android/ui/AgentSessionState;ZLandroidx/compose/ui/Modifier;Lio/getstream/agents/android/ui/AIUIHost;)Lio/getstream/agents/android/ui/MessageListParams;
+	public final fun copy (Lio/getstream/agents/android/ui/AgentSessionState;ZLandroidx/compose/ui/Modifier;Lio/getstream/agents/android/ui/AIUIHost;Landroidx/compose/foundation/layout/PaddingValues;)Lio/getstream/agents/android/ui/MessageListParams;
 	public static synthetic fun copy$default (Lio/getstream/agents/android/ui/MessageListParams;Lio/getstream/agents/android/ui/AgentSessionState;ZLandroidx/compose/ui/Modifier;Lio/getstream/agents/android/ui/AIUIHost;ILjava/lang/Object;)Lio/getstream/agents/android/ui/MessageListParams;
+	public static synthetic fun copy$default (Lio/getstream/agents/android/ui/MessageListParams;Lio/getstream/agents/android/ui/AgentSessionState;ZLandroidx/compose/ui/Modifier;Lio/getstream/agents/android/ui/AIUIHost;Landroidx/compose/foundation/layout/PaddingValues;ILjava/lang/Object;)Lio/getstream/agents/android/ui/MessageListParams;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContentPadding ()Landroidx/compose/foundation/layout/PaddingValues;
 	public final fun getModifier ()Landroidx/compose/ui/Modifier;
 	public final fun getShowToolCalls ()Z
 	public final fun getState ()Lio/getstream/agents/android/ui/AgentSessionState;

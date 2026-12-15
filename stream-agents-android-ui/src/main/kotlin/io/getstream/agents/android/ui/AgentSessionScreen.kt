@@ -16,17 +16,25 @@
 
 package io.getstream.agents.android.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -35,16 +43,24 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -87,52 +103,99 @@ public fun AgentSessionScreen(
     CompositionLocalProvider(LocalShowToolCalls provides showToolCalls, LocalAIUIHost provides ui) {
         WithAgentSessionComponentFactory(componentFactory) {
             val factory = LocalAgentSessionComponentFactory.current
+            val showsConversation = showsConversation(connection, hasMessages)
+            val composerInsetPx = remember { mutableIntStateOf(0) }
+            val composerInset = remember { { composerInsetPx.intValue } }
             Scaffold(
                 modifier = modifier,
                 containerColor = containerColor,
-                contentWindowInsets = contentWindowInsets,
+                contentWindowInsets =
+                    contentWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 topBar = { factory.TopBar(TopBarParams(state = state, hasMessages = hasMessages)) },
-                bottomBar = {
-                    if (showsConversation(connection, hasMessages)) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
+            ) { innerPadding ->
+                // The sides step in for the content, but the composer's fade runs edge to edge.
+                val layoutDirection = LocalLayoutDirection.current
+                val sidePadding =
+                    PaddingValues(
+                        start = innerPadding.calculateStartPadding(layoutDirection),
+                        end = innerPadding.calculateEndPadding(layoutDirection),
+                    )
+                CompositionLocalProvider(LocalComposerInset provides composerInset) {
+                    Box(
+                        modifier =
+                            Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier.fillMaxSize()
+                                    .padding(sidePadding)
+                                    .then(
+                                        if (showsConversation) Modifier
+                                        else
+                                            Modifier.windowInsetsPadding(
+                                                contentWindowInsets.only(WindowInsetsSides.Bottom)
+                                            )
+                                    ),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            if (suggestions.isNotEmpty() && !hasMessages) {
-                                val onSuggestionClick =
-                                    remember(state) {
-                                        { text: String -> state.createResponse(text) }
-                                    }
-                                factory.Suggestions(
-                                    SuggestionsParams(
-                                        suggestions = suggestions,
-                                        onSuggestionClick = onSuggestionClick,
-                                    )
+                            SessionPhaseContent(
+                                connection = connection,
+                                isOffline = isOffline,
+                                onRetry = onRetry,
+                                factory = factory,
+                                hasMessages = hasMessages,
+                            ) {
+                                SessionMessages(
+                                    state = state,
+                                    showToolCalls = showToolCalls,
+                                    isOffline = isOffline,
+                                    onRetry = onRetry,
+                                    ui = ui,
+                                    factory = factory,
                                 )
                             }
-                            factory.MessageComposer(MessageComposerParams(state = state))
                         }
-                    }
-                },
-            ) { innerPadding ->
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(innerPadding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    SessionPhaseContent(
-                        connection = connection,
-                        isOffline = isOffline,
-                        onRetry = onRetry,
-                        factory = factory,
-                        hasMessages = hasMessages,
-                    ) {
-                        SessionMessages(
-                            state = state,
-                            showToolCalls = showToolCalls,
-                            isOffline = isOffline,
-                            onRetry = onRetry,
-                            ui = ui,
-                            factory = factory,
-                        )
+                        if (showsConversation) {
+                            // The composer floats over the conversation, which scrolls on beneath
+                            // it and fades out under its gradient.
+                            val fadeColor = streamAITokens().backgroundElevation1
+                            val fade =
+                                if (containerColor.alpha == 0f) Modifier
+                                else
+                                    Modifier.background(
+                                        Brush.verticalGradient(
+                                            0f to fadeColor.copy(alpha = 0f),
+                                            0.5f to fadeColor,
+                                            1f to fadeColor,
+                                        )
+                                    )
+                            Column(
+                                modifier =
+                                    Modifier.align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .onSizeChanged { composerInsetPx.intValue = it.height }
+                                        .then(fade)
+                                        .padding(sidePadding)
+                                        // The navigation bar adds only what the sides lack.
+                                        .consumeWindowInsets(sidePadding)
+                                        .navigationBarsPadding()
+                                        .imePadding()
+                            ) {
+                                if (suggestions.isNotEmpty() && !hasMessages) {
+                                    val onSuggestionClick =
+                                        remember(state) {
+                                            { text: String -> state.createResponse(text) }
+                                        }
+                                    factory.Suggestions(
+                                        SuggestionsParams(
+                                            suggestions = suggestions,
+                                            onSuggestionClick = onSuggestionClick,
+                                        )
+                                    )
+                                }
+                                factory.MessageComposer(MessageComposerParams(state = state))
+                            }
+                        }
                     }
                 }
             }
@@ -150,6 +213,10 @@ internal fun SessionMessages(
     ui: AIUIHost?,
     factory: AgentSessionComponentFactory,
 ) {
+    val density = LocalDensity.current
+    val composerInset = LocalComposerInset.current
+    val contentPadding =
+        remember(density, composerInset) { ComposerInsetPadding(density, composerInset) }
     Column(modifier = Modifier.fillMaxSize()) {
         if (isOffline) {
             factory.OfflineBanner(OfflineBannerParams(onRetry = onRetry))
@@ -160,6 +227,7 @@ internal fun SessionMessages(
                 showToolCalls = showToolCalls,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 ui = ui,
+                contentPadding = contentPadding,
             )
         )
     }
@@ -192,7 +260,14 @@ internal fun SessionPhaseContent(
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             ready()
             if (connection is SessionConnectionState.Connecting) {
-                factory.ConnectingContent(ConnectingContentParams())
+                // Centred in the space above the composer floating over the conversation.
+                Box(
+                    modifier =
+                        Modifier.fillMaxSize().composerInsetPadding(LocalComposerInset.current),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    factory.ConnectingContent(ConnectingContentParams())
+                }
             }
         }
         return
@@ -213,6 +288,24 @@ internal fun SessionPhaseContent(
 
         SessionConnectionState.Ready -> Unit
     }
+}
+
+/**
+ * The height in pixels of the composer floating over the bottom of the conversation, so the message
+ * list keeps its last message clear of it. Read it only while measuring or drawing.
+ */
+internal val LocalComposerInset = staticCompositionLocalOf<() -> Int> { { 0 } }
+
+/** Padding with the [inset] pixels at the bottom, read only when the padding is. */
+private class ComposerInsetPadding(private val density: Density, private val inset: () -> Int) :
+    PaddingValues {
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = 0.dp
+
+    override fun calculateTopPadding(): Dp = 0.dp
+
+    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = 0.dp
+
+    override fun calculateBottomPadding(): Dp = with(density) { inset().coerceAtLeast(0).toDp() }
 }
 
 private val LocalSessionFactoryProvided = staticCompositionLocalOf { false }

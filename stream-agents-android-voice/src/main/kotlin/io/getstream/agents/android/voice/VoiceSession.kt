@@ -262,12 +262,13 @@ private constructor(
             val video = client()
             val type = session.session.callType
             // An agent's call is a voice call that may add the back camera, so its foreground
-            // service is Stream's audio-call one, which asks only for the microphone. The default
-            // refuses to start without the camera permission, leaving the call with no service
-            // holding it. A type the app configured itself is left as it is.
+            // service is Stream's microphone-only one. The default refuses to start without the
+            // camera permission, leaving the call with no service holding it, and the audio-call
+            // one runs as a phone call, which needs the telecom permissions this module's manifest
+            // removes. A type the app configured itself is left as it is.
             val services = video.state.callConfigRegistry
             if (services.get(type) == DefaultCallConfigurations.default) {
-                services.register(type, DefaultCallConfigurations.audioCall)
+                services.register(type, DefaultCallConfigurations.livestreamAudioCall)
             }
             if (!phase.isCurrent(generation)) return
             val call = video.call(type, session.session.callId)
