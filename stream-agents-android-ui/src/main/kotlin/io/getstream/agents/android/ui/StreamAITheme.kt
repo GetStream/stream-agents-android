@@ -70,8 +70,8 @@ public val LocalStreamAIShapes: ProvidableCompositionLocal<StreamAIShapes> =
  * `MaterialTheme.colorScheme` or from an internal set of design tokens. The tokens draw the user
  * bubble and the empty state, and follow the nearest `MaterialTheme.colorScheme`, including a
  * [MaterialTheme] nested inside [StreamAITheme]. The default schemes get Stream's own token set;
- * any other scheme gets tokens derived from its roles (the user bubble from `secondaryContainer`,
- * for example), so a custom brand carries through.
+ * any other scheme gets tokens derived from its roles, so a custom brand carries through. There the
+ * user bubble draws with `surfaceVariant` and `onSurface`.
  *
  * Wrapping in [StreamAITheme] is optional: if omitted, every component falls back cleanly to your
  * app's surrounding [MaterialTheme] and default [StreamAIShapes], with the tokens resolved from its

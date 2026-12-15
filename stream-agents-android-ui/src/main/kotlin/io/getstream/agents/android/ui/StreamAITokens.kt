@@ -143,8 +143,9 @@ internal object StreamAITokenDefaults {
             inverseBackground = scheme.inverseSurface,
             inverseText = scheme.inverseOnSurface,
             inverseBorder = scheme.inverseOnSurface,
-            userMessageBackground = scheme.secondaryContainer,
-            userMessageText = scheme.onSecondaryContainer,
+            // The roles the user bubble used before the design tokens, so a custom scheme keeps it.
+            userMessageBackground = scheme.surfaceVariant,
+            userMessageText = scheme.onSurface,
             suggestionIconTile = scheme.primary.copy(alpha = 0.08f),
             reasoningRule = textDisabled,
             spinnerArc = if (dark) scheme.onSurface else scheme.primary,
