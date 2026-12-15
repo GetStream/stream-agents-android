@@ -30,6 +30,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import kotlin.test.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -41,7 +42,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowSpeechRecognizer
 
-/** What reaches the composer's field from the speech recognizer around Send. */
+/** What reaches the composer's field from the speech recognizer around Cancel and Send. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class MessageComposerDictationTest {
@@ -65,9 +66,25 @@ class MessageComposerDictationTest {
 
         val state =
             AgentSessionState.preview(messages = emptyList(), reply = null, onSend = { sent += it })
+        // The waveform ticks while listening, so the clock is driven by hand.
         compose.mainClock.autoAdvance = false
         compose.setContent { StreamAITheme { MessageComposer(state = state) } }
         settle()
+    }
+
+    @Test
+    fun cancelRestoresTheTextAndIgnoresALatePartialResult() {
+        compose.onNode(hasSetTextAction()).performTextInput("Before")
+        settle()
+        startListening()
+        partialResults("hello world")
+
+        compose.onNodeWithContentDescription(CancelDictation).performClick()
+        settle()
+        assertEquals("Before", fieldText())
+
+        partialResults("late words")
+        assertEquals("Before", fieldText())
     }
 
     @Test
@@ -83,6 +100,35 @@ class MessageComposerDictationTest {
         results("send this please")
         assertEquals("", fieldText())
         assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun sendWithTypedTextAndNothingHeardOnlyStopsListening() {
+        compose.onNode(hasSetTextAction()).performTextInput("Before")
+        settle()
+        startListening()
+
+        compose.onNodeWithContentDescription(SendMessage).performClick()
+        settle()
+        assertEquals(emptyList(), sent)
+        assertEquals("Before", fieldText())
+
+        results("hello")
+        assertEquals("Before hello", fieldText())
+        assertEquals(emptyList(), sent)
+    }
+
+    @Test
+    fun sendWithTypedTextAndSomethingHeardSendsBoth() {
+        compose.onNode(hasSetTextAction()).performTextInput("Before")
+        settle()
+        startListening()
+        partialResults("hello")
+
+        compose.onNodeWithContentDescription(SendMessage).performClick()
+        settle()
+        assertEquals(listOf("Before hello"), sent)
+        assertEquals("", fieldText())
     }
 
     private fun startListening() {
@@ -126,6 +172,7 @@ class MessageComposerDictationTest {
 
     private companion object {
         const val VoiceDictation = "Voice dictation"
+        const val CancelDictation = "Cancel dictation"
         const val SendMessage = "Send message"
     }
 }
