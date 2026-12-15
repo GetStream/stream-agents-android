@@ -22,7 +22,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
@@ -78,8 +77,11 @@ internal enum class MessageRating {
  * Sharing opens the system share sheet. The thumb that matches [rating] is filled in the accent
  * colour and reads as selected; tapping it again takes the rating back.
  *
- * Inside the message list, whose padding insets the reply 16 dp, the row starts 8 dp before its
- * leading edge, 8 dp from the screen's.
+ * Inside the message list, whose padding insets the reply 16 dp, the first button starts 8 dp
+ * before its leading edge, 8 dp from the screen's.
+ *
+ * The 32 dp buttons sit 8 dp apart, and each one takes taps across its share of that gap: a 40 by
+ * 48 dp target, the most the row has room for without targets overlapping.
  */
 @Composable
 internal fun ReplyActionsRow(
@@ -94,8 +96,7 @@ internal fun ReplyActionsRow(
     val tokens = streamAITokens()
     val tint = tokens.textPrimary
     Row(
-        modifier = modifier.offset(x = -ActionSpacing).padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(ActionSpacing),
+        modifier = modifier.offset(x = -(ActionSpacing + TargetInset)).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CopyButton(text = text, tint = tint, copiedTint = tokens.accent)
@@ -188,7 +189,7 @@ private fun ActionButton(
 ) {
     Box(
         modifier =
-            Modifier.size(width = ButtonWidth, height = ButtonHeight)
+            Modifier.size(width = ButtonWidth + ActionSpacing, height = ButtonHeight)
                 .clickable(
                     role = Role.Button,
                     interactionSource = null,
@@ -231,3 +232,5 @@ private val IconSize = 20.dp
 private val ButtonWidth = 32.dp
 private val ButtonHeight = 48.dp
 private val ActionSpacing = 8.dp
+// Each target reaches half the gap past the button on either side.
+private val TargetInset = ActionSpacing / 2
