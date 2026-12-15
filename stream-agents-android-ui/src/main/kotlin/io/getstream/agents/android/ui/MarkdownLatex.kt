@@ -88,10 +88,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -799,7 +801,9 @@ private fun ReasoningPanel(
                 Modifier.fillMaxWidth()
                     .then(
                         if (hasProse) {
-                            Modifier.clickable { choice = !expanded }
+                            Modifier.touchTargetHeight().clickable(role = Role.Button) {
+                                choice = !expanded
+                            }
                         } else {
                             Modifier
                         }
@@ -927,6 +931,27 @@ private fun DrawScope.drawLeadingRule(color: Color) {
 }
 
 private val ReasoningRuleWidth = 2.dp
+
+/**
+ * Measures the content at least [MinTouchTarget] tall, centred, while taking only its own height in
+ * the layout, so the touch area reaches past the row without moving what is around it.
+ */
+private fun Modifier.touchTargetHeight(): Modifier = layout { measurable, constraints ->
+    val placeable =
+        measurable.measure(
+            constraints.copy(
+                minHeight =
+                    MinTouchTarget.roundToPx().coerceIn(constraints.minHeight, constraints.maxHeight)
+            )
+        )
+    val height =
+        measurable
+            .minIntrinsicHeight(placeable.width)
+            .coerceIn(constraints.minHeight, placeable.height)
+    layout(placeable.width, height) { placeable.place(0, (height - placeable.height) / 2) }
+}
+
+private val MinTouchTarget = 48.dp
 
 /** Renders inline approval and OAuth authorization cards for tool calls requiring user action. */
 @Composable
