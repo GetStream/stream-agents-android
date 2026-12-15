@@ -149,13 +149,13 @@ class AgentSessionScreenLayoutTest {
 
     @Test
     fun theComposerClearsASideNavigationBarOnce() {
-        assertNavigationBarShiftsTheComposerBy(WindowInsets.safeDrawing, NAV_BAR)
+        assertNavigationBarShiftsTheComposerBy({ WindowInsets.safeDrawing }, NAV_BAR)
     }
 
     @Test
     fun theComposerClearsASideNavigationBarOnceWithOnlyTheCutoutInsets() {
         assertNavigationBarShiftsTheComposerBy(
-            WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
+            { WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal) },
             NAV_BAR,
         )
     }
@@ -163,7 +163,7 @@ class AgentSessionScreenLayoutTest {
     @Test
     fun theComposerTakesTheWiderOfASideInsetAndTheNavigationBar() {
         // The side inset already covers the navigation bar on the same side.
-        assertNavigationBarShiftsTheComposerBy(WindowInsets(left = NAV_BAR), 0.dp)
+        assertNavigationBarShiftsTheComposerBy({ WindowInsets(left = NAV_BAR) }, 0.dp)
     }
 
     /**
@@ -171,11 +171,14 @@ class AgentSessionScreenLayoutTest {
      * navigation bar on the left, and checks the composer moves right by [expected].
      */
     private fun assertNavigationBarShiftsTheComposerBy(
-        contentWindowInsets: WindowInsets,
+        contentWindowInsets: @Composable () -> WindowInsets,
         expected: Dp,
     ) {
         compose.setContent {
-            AgentSessionScreen(state = longConversation(), contentWindowInsets = contentWindowInsets)
+            AgentSessionScreen(
+                state = longConversation(),
+                contentWindowInsets = contentWindowInsets(),
+            )
         }
         compose.waitForIdle()
         val before = compose.onNode(hasSetTextAction()).getBoundsInRoot().left
