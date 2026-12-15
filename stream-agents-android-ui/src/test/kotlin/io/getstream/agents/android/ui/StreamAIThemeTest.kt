@@ -49,14 +49,22 @@ class StreamAIThemeTest {
     @Test
     fun aCustomSchemeGetsTokensFromItsOwnColours() {
         val bubble = Color(0xFF123456)
+        val bubbleText = Color(0xFF0F0F0F)
         val border = Color(0xFF654321)
         val primary = Color(0xFF0A66C2)
         val tokens =
             tokensFor(
-                lightColorScheme(primary = primary, secondaryContainer = bubble, outline = border)
+                lightColorScheme(
+                    primary = primary,
+                    surfaceVariant = bubble,
+                    onSurface = bubbleText,
+                    secondaryContainer = Color(0xFFABCDEF),
+                    outline = border,
+                )
             )
 
         assertEquals(bubble, tokens.userMessageBackground)
+        assertEquals(bubbleText, tokens.userMessageText)
         assertEquals(border, tokens.borderDefault)
         assertEquals(primary, tokens.accent)
         assertEquals(primary, tokens.spinnerArc)
@@ -64,6 +72,17 @@ class StreamAIThemeTest {
         assertEquals(Color.Black.copy(alpha = 0.14f), tokens.shadowElevation2)
         assertEquals(Color.Black.copy(alpha = 0.24f), tokens.shadowElevation3)
         assertEquals(Color.Black.copy(alpha = 0.16f), tokens.shadowElevation3Ambient)
+    }
+
+    @Test
+    fun theDefaultSchemesKeepTheDesignUserBubble() {
+        val light = tokensFor(StreamAIThemeDefaults.lightColorScheme())
+        val dark = tokensFor(StreamAIThemeDefaults.darkColorScheme())
+
+        assertEquals(Color(0xFFE3EDFF), light.userMessageBackground)
+        assertEquals(Color(0xFF091A3B), light.userMessageText)
+        assertEquals(Color(0xFF142F63), dark.userMessageBackground)
+        assertEquals(Color(0xFFF3F7FF), dark.userMessageText)
     }
 
     @Test
