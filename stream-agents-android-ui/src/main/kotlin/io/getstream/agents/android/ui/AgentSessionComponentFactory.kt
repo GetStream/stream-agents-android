@@ -61,12 +61,34 @@ public data class ReplyActionsParams(
     public val modifier: Modifier = Modifier,
 )
 
-/** Parameters passed to [AgentSessionComponentFactory.TopBar]. */
+/**
+ * Parameters passed to [AgentSessionComponentFactory.TopBar]. [onCloseSuggestions] is set while the
+ * suggestions show as a list: draw it as the bar's leading close button. It is `null` whenever
+ * [hasMessages].
+ */
 @Stable
 public data class TopBarParams(
     public val state: AgentSessionState,
     public val hasMessages: Boolean,
-)
+    public val onCloseSuggestions: (() -> Unit)? = null,
+) {
+    @Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        state: AgentSessionState,
+        hasMessages: Boolean,
+    ) : this(state = state, hasMessages = hasMessages, onCloseSuggestions = null)
+
+    @Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        state: AgentSessionState = this.state,
+        hasMessages: Boolean = this.hasMessages,
+    ): TopBarParams =
+        TopBarParams(
+            state = state,
+            hasMessages = hasMessages,
+            onCloseSuggestions = onCloseSuggestions,
+        )
+}
 
 /** Parameters passed to [AgentSessionComponentFactory.EmptyContent]. */
 @Stable
@@ -181,9 +203,9 @@ public data class ToolAuthorizationParams(
 
 /**
  * Factory for the pieces of [AgentSessionScreen] and [MessageList]: the top bar, the empty,
- * connecting, and connection-failed states, the offline banner, the list footer, suggestions, the
- * message list, the composer, user and assistant messages, attachments, reply actions, and tool
- * authorization prompts.
+ * connecting, and connection-failed states, the offline banner, the list footer, the message list,
+ * the composer, user and assistant messages, attachments, reply actions, and tool authorization
+ * prompts.
  *
  * Every method has a default; override only the ones you want to replace, and provide the factory
  * with `AgentSessionScreen(componentFactory = ...)` or [LocalAgentSessionComponentFactory].
@@ -263,8 +285,14 @@ public interface AgentSessionComponentFactory {
     }
 
     /** Suggestion chips above the composer before the conversation starts. */
+    @Deprecated(
+        message =
+            "AgentSessionScreen no longer calls this; suggestions show as cards. Pass List<Suggestion> to AgentSessionScreen.",
+        level = DeprecationLevel.WARNING,
+    )
     @Composable
     public fun Suggestions(params: SuggestionsParams) {
+        @Suppress("DEPRECATION")
         io.getstream.agents.android.ui.Suggestions(
             suggestions = params.suggestions,
             onSuggestionClick = params.onSuggestionClick,
@@ -293,7 +321,10 @@ public interface AgentSessionComponentFactory {
         }
     }
 
-    /** The screen's composer. */
+    /**
+     * The screen's composer. Picking a suggestion fills [MessageComposer] and focuses it; a
+     * composer that doesn't use it gets the suggestion's prompt sent instead.
+     */
     @Composable
     public fun MessageComposer(params: MessageComposerParams) {
         io.getstream.agents.android.ui.MessageComposer(
