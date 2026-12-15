@@ -68,10 +68,9 @@ public val LocalStreamAIShapes: ProvidableCompositionLocal<StreamAIShapes> =
  * Stream's AI UI components ([AgentSessionScreen], [MessageList], [MessageComposer], [Suggestions],
  * [ToolApprovalCard]) read shapes from [LocalStreamAIShapes] and colors from
  * `MaterialTheme.colorScheme` or from an internal set of design tokens. The tokens draw the user
- * bubble and the empty state.
- * With the default schemes, [StreamAITheme] provides Stream's own token set; with any other
- * [colorScheme], the tokens are derived from that scheme's roles (the user bubble from
- * `secondaryContainer`, for example), so a custom brand carries through.
+ * bubble and the empty state. With the default schemes, [StreamAITheme] provides Stream's own token
+ * set; with any other [colorScheme], the tokens are derived from that scheme's roles (the user
+ * bubble from `secondaryContainer`, for example), so a custom brand carries through.
  *
  * Wrapping in [StreamAITheme] is optional: if omitted, every component falls back cleanly to your
  * app's surrounding [MaterialTheme] and default [StreamAIShapes], with the tokens resolved from its
