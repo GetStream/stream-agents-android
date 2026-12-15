@@ -235,7 +235,8 @@ public interface AgentSessionComponentFactory {
 
     /** Suggestion chips above the composer before the conversation starts. */
     @Deprecated(
-        message = "Suggestions show as cards; pass List<Suggestion> to AgentSessionScreen.",
+        message =
+            "AgentSessionScreen no longer calls this; suggestions show as cards. Pass List<Suggestion> to AgentSessionScreen.",
         level = DeprecationLevel.WARNING,
     )
     @Composable

@@ -18,6 +18,8 @@ package io.getstream.agents.android.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -25,13 +27,16 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -164,6 +169,70 @@ class SuggestionStackTest {
 
         compose.onNodeWithText(Cards[0].actionLabel!!).assertDoesNotExist()
         assertNull(topBar?.onCloseSuggestions)
+    }
+
+    @Test
+    fun aFadedCardsButtonIgnoresTapsAfterAPick() {
+        showScreen()
+        compose.onNodeWithText(Cards[0].title).performClick()
+        compose.waitForIdle()
+        val faded = centerOf(Cards[0].actionLabel!!)
+
+        compose.onNodeWithText(Cards[1].actionLabel!!).performClick()
+        compose.waitForIdle()
+        tapAt(faded)
+
+        composerHolds(Cards[1].prompt)
+    }
+
+    @Test
+    fun aFadedCardsButtonIgnoresTapsWhileTheComposerIsFocused() {
+        showScreen()
+        compose.onNodeWithText(Cards[0].title).performClick()
+        compose.waitForIdle()
+        val faded = centerOf(Cards[0].actionLabel!!)
+
+        compose.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.waitForIdle()
+        tapAt(faded)
+
+        composerHolds("")
+    }
+
+    private fun centerOf(text: String): Offset =
+        compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.center
+
+    private fun tapAt(position: Offset) {
+        compose.onRoot().performTouchInput { click(position) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun thePickIsDroppedWhenTheCardsGoAwayButTheDraftStays() {
+        val shown = mutableStateOf(Cards)
+        val state = AgentSessionState.preview(messages = emptyList(), reply = null)
+        compose.setContent {
+            StreamAITheme {
+                AgentSessionScreen(
+                    state = state,
+                    suggestions = shown.value,
+                    componentFactory = factory,
+                )
+            }
+        }
+        compose.onNodeWithText(Cards[0].title).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(Cards[1].actionLabel!!).performClick()
+        compose.waitForIdle()
+
+        shown.value = emptyList()
+        compose.waitForIdle()
+        shown.value = Cards
+        compose.waitForIdle()
+
+        assertNull(topBar?.onCloseSuggestions)
+        compose.onNodeWithText(Cards[1].actionLabel!!).assertDoesNotExist()
+        composerHolds(Cards[1].prompt)
     }
 
     @Test

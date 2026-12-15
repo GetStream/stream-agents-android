@@ -527,7 +527,7 @@ private class ComposerInsetPaddingValues(
 }
 
 /** Pads the bottom by [inset] pixels, read while measuring. */
-private fun Modifier.composerInsetPadding(inset: () -> Int): Modifier =
+internal fun Modifier.composerInsetPadding(inset: () -> Int): Modifier =
     layout { measurable, constraints ->
         val bottom = inset().coerceAtLeast(0)
         val placeable = measurable.measure(constraints.offset(vertical = -bottom))
