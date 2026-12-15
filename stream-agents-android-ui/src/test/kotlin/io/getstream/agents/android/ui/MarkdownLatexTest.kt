@@ -16,8 +16,12 @@
 
 package io.getstream.agents.android.ui
 
+import androidx.compose.material3.Typography
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -192,5 +196,40 @@ class MarkdownLatexTest {
                 .filter { it.item.fontFamily == FontFamily.Monospace }
                 .map { styled.text.substring(it.start, it.end) }
         assertEquals(listOf("a`b", " y"), spans)
+    }
+
+    @Test
+    fun headingsAndTextFollowTheChatTypeScale() {
+        val typography = chatMarkdownTypography(Typography())
+
+        assertSize(18, 24, typography.displayLarge)
+        assertEquals(FontWeight.SemiBold, typography.displayLarge.fontWeight)
+        assertSize(16, 20, typography.displayMedium)
+        assertEquals(FontWeight.SemiBold, typography.displayMedium.fontWeight)
+        listOf(
+                typography.displaySmall,
+                typography.headlineMedium,
+                typography.headlineSmall,
+                typography.titleLarge,
+            )
+            .forEach { heading ->
+                assertSize(14, 20, heading)
+                assertEquals(FontWeight.SemiBold, heading.fontWeight)
+            }
+        assertSize(16, 20, typography.bodyLarge)
+    }
+
+    private fun assertSize(fontSize: Int, lineHeight: Int, style: TextStyle) {
+        assertEquals(fontSize.sp, style.fontSize)
+        assertEquals(lineHeight.sp, style.lineHeight)
+        assertEquals(0.sp, style.letterSpacing)
+    }
+
+    @Test
+    fun nestedListsChangeBulletUntilTheThirdLevel() {
+        assertEquals("\u2022 ", listBullet(0))
+        assertEquals("\u25E6 ", listBullet(1))
+        assertEquals("\u2043 ", listBullet(2))
+        assertEquals("\u2043 ", listBullet(5))
     }
 }
