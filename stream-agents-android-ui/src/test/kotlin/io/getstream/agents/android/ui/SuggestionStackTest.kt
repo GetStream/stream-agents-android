@@ -28,10 +28,13 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.AnnotatedString
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -164,6 +167,42 @@ class SuggestionStackTest {
 
         compose.onNodeWithText(Cards[0].actionLabel!!).assertDoesNotExist()
         assertNull(topBar?.onCloseSuggestions)
+    }
+
+    @Test
+    fun aFadedCardsButtonIgnoresTapsAfterAPick() {
+        showScreen()
+        compose.onNodeWithText(Cards[0].title).performClick()
+        compose.waitForIdle()
+        val faded = centerOf(Cards[0].actionLabel!!)
+
+        compose.onNodeWithText(Cards[1].actionLabel!!).performClick()
+        compose.waitForIdle()
+        tapAt(faded)
+
+        composerHolds(Cards[1].prompt)
+    }
+
+    @Test
+    fun aFadedCardsButtonIgnoresTapsWhileTheComposerIsFocused() {
+        showScreen()
+        compose.onNodeWithText(Cards[0].title).performClick()
+        compose.waitForIdle()
+        val faded = centerOf(Cards[0].actionLabel!!)
+
+        compose.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.waitForIdle()
+        tapAt(faded)
+
+        composerHolds("")
+    }
+
+    private fun centerOf(text: String): Offset =
+        compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.center
+
+    private fun tapAt(position: Offset) {
+        compose.onRoot().performTouchInput { click(position) }
+        compose.waitForIdle()
     }
 
     @Test

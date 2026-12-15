@@ -310,6 +310,7 @@ private fun SuggestionCard(
             ExpandedCardContent(
                 suggestion = suggestion,
                 showAction = showAction,
+                actionEnabled = enabled,
                 onAction = onAction,
                 modifier =
                     Modifier.graphicsLayer { alpha = progress() }
@@ -366,6 +367,7 @@ private fun CompactCardContent(suggestion: Suggestion, modifier: Modifier = Modi
 private fun ExpandedCardContent(
     suggestion: Suggestion,
     showAction: Boolean,
+    actionEnabled: Boolean,
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -389,9 +391,10 @@ private fun ExpandedCardContent(
         }
         val actionLabel = suggestion.actionLabel
         if (showAction && actionLabel != null) {
-            // A 40dp capsule in a 48dp touch target.
+            // A 40dp capsule in a 48dp touch target. A faded card keeps its button, but not its taps.
             Surface(
                 onClick = onAction,
+                enabled = actionEnabled,
                 modifier = Modifier.fillMaxWidth().height(40.dp),
                 shape = CircleShape,
                 color = tokens.backgroundElevation1,
