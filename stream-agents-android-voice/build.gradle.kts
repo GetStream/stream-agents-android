@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.stream.android.library)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.wire)
 }
 
 android {
@@ -29,12 +30,51 @@ kotlin {
     compilerOptions {
         // kotlin.time.Instant and Clock are stable from Kotlin 2.3; on 2.2 they need this.
         optIn.add("kotlin.time.ExperimentalTime")
+        // Stream's Android core marks what this SDK uses of it internal to Stream's SDKs.
+        optIn.add("io.getstream.android.core.annotations.StreamInternalApi")
     }
+}
+
+/**
+ * The SFU's protocol, generated from the copies in src/main/proto (proto/SOURCE names the Stream
+ * Video release; refresh them with scripts/sync-sfu-protos.sh). Each file's java_package puts the
+ * classes under io.getstream.agents.android.voice.internal.sfu.proto, apart from Stream Video's.
+ * Only what an audio call reaches is generated: the socket's two envelopes and the Twirp calls the
+ * client makes. No service stubs: the Twirp client is hand-written.
+ */
+wire {
+    sourcePath { srcDir("src/main/proto") }
+    root(
+        "stream.video.sfu.event.SfuRequest",
+        "stream.video.sfu.event.SfuEvent",
+        "stream.video.sfu.signal.SetPublisherRequest",
+        "stream.video.sfu.signal.SetPublisherResponse",
+        "stream.video.sfu.signal.SendAnswerRequest",
+        "stream.video.sfu.signal.SendAnswerResponse",
+        "stream.video.sfu.signal.UpdateMuteStatesRequest",
+        "stream.video.sfu.signal.UpdateMuteStatesResponse",
+        "stream.video.sfu.signal.ICERestartRequest",
+        "stream.video.sfu.signal.ICERestartResponse",
+        "stream.video.sfu.signal.ICETrickleResponse",
+        "stream.video.sfu.models.ICETrickle",
+    )
+    kotlin { rpcRole = "none" }
 }
 
 dependencies {
     api(project(":stream-agents-android-core"))
     api(libs.stream.video.core)
+    // The audio-only WebRTC the SFU client is built on. Never `api`: no WebRTC type is part of
+    // this SDK's API.
+    implementation(libs.stream.webrtc.audioonly)
+    implementation(libs.wire.runtime)
+    implementation(libs.audioswitch)
+    // ProcessLifecycleOwner, which core already brings: this adds no artifact to an app.
+    implementation(libs.lifecycle.process)
+    // Stream's socket primitives for the SFU. Never `api`: none of its types is part of this
+    // SDK's API.
+    implementation(libs.stream.android.core)
+    implementation(libs.stream.android.core.annotations)
     api(platform(libs.compose.bom))
     api(libs.compose.foundation)
     api(libs.compose.material3)

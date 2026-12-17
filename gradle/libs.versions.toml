@@ -16,6 +16,12 @@ stream-video = "1.39.0"
 # The demo sample alone: it shows the conversation with Stream Chat's AI components.
 stream-chat-ai-compose = "7.23.0"
 stream-android-core = "5.2.0"
+# The voice module's SFU protos (Wire Kotlin); latest 5.x on Maven Central, 2026-12-17.
+wire = "5.5.1"
+# Audio routing (speaker, wired, Bluetooth) for the voice module's calls.
+audioswitch = "1.2.0"
+# The audio-only WebRTC build. A local build until it is published: swap in the published version.
+stream-webrtc-audioonly = "156.0.7-ao2"
 # What stream-android-core 5.2.0 brings at runtime, so this adds no version an app does not get.
 lifecycle = "2.9.4"
 lifecycle-compose = "2.10.0"
@@ -72,6 +78,9 @@ stream-chat-ai-compose = { module = "io.getstream:stream-chat-android-ai-compose
 # never part of this SDK's API.
 stream-android-core = { module = "io.getstream:stream-android-core", version.ref = "stream-android-core" }
 stream-android-core-annotations = { module = "io.getstream:stream-android-core-annotations", version.ref = "stream-android-core" }
+wire-runtime = { module = "com.squareup.wire:wire-runtime", version.ref = "wire" }
+audioswitch = { module = "io.getstream:audioswitch", version.ref = "audioswitch" }
+stream-webrtc-audioonly = { module = "io.getstream:stream-video-webrtc-android-audioonly", version.ref = "stream-webrtc-audioonly" }
 # Linear-time regex for agent-written patterns in the openui and a2ui renderers.
 re2j = { module = "com.google.re2j:re2j", version = "1.8" }
 # JUnit 4 tests (openui, a2ui) run on the JUnit Platform through the vintage engine.
@@ -91,6 +100,7 @@ android-library = { id = "com.android.library", version.ref = "agp" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 binary-compatibility-validator = { id = "org.jetbrains.kotlinx.binary-compatibility-validator", version.ref = "binary-compatibility-validator" }
 arturbosch-detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
+wire = { id = "com.squareup.wire", version.ref = "wire" }
 stream-project = { id = "io.getstream.project", version.ref = "streamConventions" }
 stream-android-library = { id = "io.getstream.android.library", version.ref = "streamConventions" }
 stream-android-application = { id = "io.getstream.android.application", version.ref = "streamConventions" }
