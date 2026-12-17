@@ -94,7 +94,8 @@ class Camera2VisionTest {
         val none = Arrays.newInstance(duration, 0)
         // (configurations, min frame durations, stall durations, then depth, dynamic depth, HEIC
         // and JPEG/R, each as the same three, high-speed video, reprocessing, list high-res).
-        val constructor = StreamConfigurationMap::class.java.constructors.first { it.parameterCount == 18 }
+        val constructor =
+            StreamConfigurationMap::class.java.constructors.first { it.parameterCount == 18 }
         val arguments = arrayOfNulls<Any>(18)
         arguments[0] = configurations
         arguments[1] = none
@@ -112,7 +113,8 @@ class Camera2VisionTest {
         return flow.value
     }
 
-    private fun cameraThreadRuns() = Thread.getAllStackTraces().keys.any { it.name == THREAD && it.isAlive }
+    private fun cameraThreadRuns() =
+        Thread.getAllStackTraces().keys.any { it.name == THREAD && it.isAlive }
 
     private fun awaitCameraThreadEnded() {
         val deadline = System.nanoTime() + WAIT_NANOS
@@ -160,7 +162,9 @@ class Camera2VisionTest {
 
         assertEquals(
             CameraState.On(Lens.BACK),
-            await(vision.state, "the camera on") { it is CameraState.On || it is CameraState.Failed },
+            await(vision.state, "the camera on") {
+                it is CameraState.On || it is CameraState.Failed
+            },
         )
         assertEquals(
             PreviewGeometry(Size(1280, 720), sensorOrientation = 90, mirror = false),
@@ -184,7 +188,9 @@ class Camera2VisionTest {
 
         assertEquals(
             CameraState.On(Lens.FRONT),
-            await(vision.state, "the camera on") { it is CameraState.On || it is CameraState.Failed },
+            await(vision.state, "the camera on") {
+                it is CameraState.On || it is CameraState.Failed
+            },
         )
         assertEquals(true, vision.preview.value?.mirror)
         vision.stop()

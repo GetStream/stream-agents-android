@@ -122,9 +122,7 @@ class CameraChooserTest {
     fun `with only sizes larger than the frames, the smallest is taken and scaled down later`() {
         val spec =
             CameraChooser.choose(
-                listOf(
-                    camera("0", Lens.BACK, jpeg = listOf(Size(4000, 3000), Size(2048, 1536)))
-                )
+                listOf(camera("0", Lens.BACK, jpeg = listOf(Size(4000, 3000), Size(2048, 1536))))
             )
 
         assertEquals(Size(2048, 1536), spec?.jpegSize)
@@ -158,9 +156,7 @@ class CameraChooserTest {
     fun `a camera with only tiny YUV sizes keeps running at the largest of them`() {
         val spec =
             CameraChooser.choose(
-                listOf(
-                    camera("0", Lens.BACK, keepAlive = listOf(Size(176, 144), Size(160, 120)))
-                )
+                listOf(camera("0", Lens.BACK, keepAlive = listOf(Size(176, 144), Size(160, 120))))
             )
 
         assertEquals(Size(176, 144), spec?.keepAliveSize)

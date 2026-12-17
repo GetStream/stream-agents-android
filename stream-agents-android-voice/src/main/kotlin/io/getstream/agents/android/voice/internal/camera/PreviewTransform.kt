@@ -38,9 +38,9 @@ internal object PreviewTransform {
      *
      * The camera service already turns the picture for the sensor's mounting and mirrors a front
      * lens, for a display in its natural orientation, and the view stretches that over its bounds.
-     * So this undoes the stretch, turns the picture back against the display's rotation, and
-     * scales it to cover the view, all about the view's centre. A front lens stays mirrored, as the
-     * camera service drew it, and [PreviewGeometry.mirror] needs no flip of its own here.
+     * So this undoes the stretch, turns the picture back against the display's rotation, and scales
+     * it to cover the view, all about the view's centre. A front lens stays mirrored, as the camera
+     * service drew it, and [PreviewGeometry.mirror] needs no flip of its own here.
      */
     fun matrix(
         viewWidth: Int,

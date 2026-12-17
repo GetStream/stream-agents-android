@@ -179,8 +179,7 @@ internal class Camera2Vision(context: Context, private val frames: CameraFrames)
             } catch (e: RuntimeException) {
                 return Found.Refused(CameraFailure.ERROR)
             }
-        val chosen =
-            CameraChooser.choose(cameras) ?: return Found.Refused(CameraFailure.NO_CAMERA)
+        val chosen = CameraChooser.choose(cameras) ?: return Found.Refused(CameraFailure.NO_CAMERA)
         return Found.Camera(chosen)
     }
 
@@ -250,7 +249,9 @@ internal class Camera2Vision(context: Context, private val frames: CameraFrames)
         }
     }
 
-    @SuppressLint("MissingPermission") // find() checked CAMERA before Start, and a refusal is mapped.
+    @SuppressLint(
+        "MissingPermission"
+    ) // find() checked CAMERA before Start, and a refusal is mapped.
     private fun open(id: String) {
         val manager = manager() ?: return dispatch(Event.OpenRefused(CameraFailure.NO_CAMERA))
         try {
@@ -300,7 +301,10 @@ internal class Camera2Vision(context: Context, private val frames: CameraFrames)
             val stillsTo = stills ?: stillsReader(chosen).also { stills = it }
             val target =
                 if (texture != null) {
-                    texture.setDefaultBufferSize(chosen.previewSize.width, chosen.previewSize.height)
+                    texture.setDefaultBufferSize(
+                        chosen.previewSize.width,
+                        chosen.previewSize.height,
+                    )
                     previewSurface?.let(retired::add)
                     Surface(texture).also { previewSurface = it }
                 } else {
@@ -358,9 +362,8 @@ internal class Camera2Vision(context: Context, private val frames: CameraFrames)
                 made.device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                     addTarget(target)
                     set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
-                    if (previewSurface == null) slowest()?.let {
-                        set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it)
-                    }
+                    if (previewSurface == null)
+                        slowest()?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
                 }
             made.setRepeatingRequest(request.build(), null, handler)
         } catch (e: CameraAccessException) {

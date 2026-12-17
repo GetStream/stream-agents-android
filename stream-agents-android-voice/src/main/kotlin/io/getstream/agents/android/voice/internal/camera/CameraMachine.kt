@@ -55,7 +55,6 @@ internal sealed interface CameraState {
  * What to do next as the camera calls back: Camera2's callbacks in, the calls to make out, with
  * nothing of Camera2 in between, so every turn is tested on the JVM. Touched only on the camera's
  * thread.
- *
  * - Starting while opening or on does nothing.
  * - Stopping wins over opening: the camera is closed as soon as it has opened.
  * - A preview attached or detached while on makes the capture session again; the camera stays open.

@@ -86,7 +86,6 @@ internal object CameraChooser {
     /**
      * The first back camera that can do all three pictures, else the first such front camera, else
      * null: this device has no camera to look through.
-     *
      * - The still is the largest 16:9 size no longer than [longest], else the largest of any shape
      *   no longer than it, else the smallest there is, scaled down after.
      * - The preview is the largest size of the still's shape within 1280×720, so what the person

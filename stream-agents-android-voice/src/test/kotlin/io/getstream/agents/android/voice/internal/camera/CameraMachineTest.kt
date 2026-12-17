@@ -234,10 +234,7 @@ class CameraMachineTest {
         on(Event.Closed)
         running()
         on(Event.Stop)
-        assertEquals(
-            emptyList(),
-            on(Event.Error(CameraDevice.StateCallback.ERROR_CAMERA_DEVICE)),
-        )
+        assertEquals(emptyList(), on(Event.Error(CameraDevice.StateCallback.ERROR_CAMERA_DEVICE)))
     }
 
     @Test
@@ -262,7 +259,10 @@ class CameraMachineTest {
         on(Event.Stop)
         on(back)
 
-        assertEquals(listOf(failed(CameraFailure.IN_USE)), on(Event.OpenRefused(CameraFailure.IN_USE)))
+        assertEquals(
+            listOf(failed(CameraFailure.IN_USE)),
+            on(Event.OpenRefused(CameraFailure.IN_USE)),
+        )
         assertEquals(emptyList(), on(Event.Closed))
         assertTrue(machine.idle)
     }
