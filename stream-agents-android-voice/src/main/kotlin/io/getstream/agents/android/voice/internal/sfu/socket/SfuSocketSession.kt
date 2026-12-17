@@ -56,15 +56,15 @@ import okio.ByteString
  * reconnect is a new session (the orchestrator builds one per attempt, with `reconnect_details` in
  * its join request).
  *
- * Built on Stream core's socket pieces: [StreamWebSocket] for the connection,
- * [StreamHealthMonitor] for the 5 s health check and the 15 s liveness threshold, and
- * [SfuWebSocketFactory] to open [wsEndpoint] as it is. Every frame that arrives counts as a sign of
- * life. There is no event aggregation: the SFU's events are few and must stay in order.
+ * Built on Stream core's socket pieces: [StreamWebSocket] for the connection, [StreamHealthMonitor]
+ * for the 5 s health check and the 15 s liveness threshold, and [SfuWebSocketFactory] to open
+ * [wsEndpoint] as it is. Every frame that arrives counts as a sign of life. There is no event
+ * aggregation: the SFU's events are few and must stay in order.
  *
  * Frames are binary protobuf ([SfuCodec]). A frame that does not decode, or an event of a kind
  * added after these protos, is skipped. An SFU `error` event ends the session as
- * [SfuDisconnect.Refused] with the reconnect strategy the SFU named
- * (an unknown one reads as unspecified); what to do next is the orchestrator's call.
+ * [SfuDisconnect.Refused] with the reconnect strategy the SFU named (an unknown one reads as
+ * unspecified); what to do next is the orchestrator's call.
  *
  * Nothing below a warning is logged ([SfuLog]): the join request carries the SFU token, and core
  * logs frames at verbose.
@@ -160,8 +160,8 @@ internal class SfuSocketSession(
         }
 
     /**
-     * Opens the socket, sends [join] as its first frame, and returns the SFU's `JoinResponse`, or
-     * a failure with [SfuSocketClosed] saying how the socket ended first. Health checks start once
+     * Opens the socket, sends [join] as its first frame, and returns the SFU's `JoinResponse`, or a
+     * failure with [SfuSocketClosed] saying how the socket ended first. Health checks start once
      * the SFU has answered. Only the first call connects; any after it fail at once.
      *
      * A caller cancelled while waiting closes the session.

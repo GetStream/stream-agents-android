@@ -22,7 +22,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** A STUN or TURN server the coordinator hands out with a join. */
-internal data class IceServerDto(val urls: List<String>, val username: String, val password: String) {
+internal data class IceServerDto(
+    val urls: List<String>,
+    val username: String,
+    val password: String,
+) {
     /** The URLs and the user name, never the password: it is a credential for the TURN server. */
     override fun toString(): String =
         "IceServerDto(urls=$urls, username=$username, password=$REDACTED)"
@@ -48,9 +52,10 @@ internal class JoinCredentials(
         private val json = Json { ignoreUnknownKeys = true }
 
         /**
-         * Reads `credentials{token, ice_servers, server{url, ws_endpoint, edge_name}}` from a join's
-         * answer, ignoring every other key, or null when one of those is missing or not what it
-         * should be. `ice_servers` may be absent or empty; a server in it with no URL is skipped.
+         * Reads `credentials{token, ice_servers, server{url, ws_endpoint, edge_name}}` from a
+         * join's answer, ignoring every other key, or null when one of those is missing or not what
+         * it should be. `ice_servers` may be absent or empty; a server in it with no URL is
+         * skipped.
          */
         fun parse(body: String): JoinCredentials? {
             val root = runCatching { json.parseToJsonElement(body) }.getOrNull() as? JsonObject
@@ -67,7 +72,11 @@ internal class JoinCredentials(
                             (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content
                         }
                     if (urls.isEmpty()) return@mapNotNull null
-                    IceServerDto(urls, entry.str("username").orEmpty(), entry.str("password").orEmpty())
+                    IceServerDto(
+                        urls,
+                        entry.str("username").orEmpty(),
+                        entry.str("password").orEmpty(),
+                    )
                 }
             return JoinCredentials(
                 sfuUrl = url,

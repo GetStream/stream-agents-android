@@ -61,8 +61,8 @@ sealed interface Answer {
 
 /**
  * A real HTTP server on 127.0.0.1 standing in for the SFU's Twirp API: it records every call and
- * answers with what the test queued, in order. A call with nothing queued is answered 404, as
- * Twirp answers a route it does not serve.
+ * answers with what the test queued, in order. A call with nothing queued is answered 404, as Twirp
+ * answers a route it does not serve.
  */
 class FakeSignalServer : AutoCloseable {
     val received = CopyOnWriteArrayList<Received>()
@@ -86,8 +86,7 @@ class FakeSignalServer : AutoCloseable {
                                 call.receive<ByteArray>(),
                             )
                         when (val next = answers.poll() ?: Answer.Status(404, "bad_route")) {
-                            is Answer.Proto ->
-                                call.respondBytes(next.message.encode(), PROTOBUF)
+                            is Answer.Proto -> call.respondBytes(next.message.encode(), PROTOBUF)
                             is Answer.Raw -> call.respondBytes(next.bytes, PROTOBUF)
                             is Answer.Status ->
                                 call.respondText(

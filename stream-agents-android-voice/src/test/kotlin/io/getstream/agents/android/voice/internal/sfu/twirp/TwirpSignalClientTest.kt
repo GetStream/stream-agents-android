@@ -62,16 +62,21 @@ class TwirpSignalClientTest {
     // The waits between attempts are the client's own setting, kept short so the tests are quick.
     private val retry = TwirpRetry(maxAttempts = 3, stepMs = 10, capMs = 20)
 
-    private fun client(
-        baseUrl: String = sfu.url,
-        token: () -> String = { TOKEN },
-    ) = TwirpSignalClient(http, baseUrl, token, CLIENT, retry)
+    private fun client(baseUrl: String = sfu.url, token: () -> String = { TOKEN }) =
+        TwirpSignalClient(http, baseUrl, token, CLIENT, retry)
 
     private val publish =
         SetPublisherRequest(
             sdp = "v=0 offer",
             session_id = "session-1",
-            tracks = listOf(TrackInfo(track_id = "track-a", track_type = TrackType.TRACK_TYPE_AUDIO, mid = "0")),
+            tracks =
+                listOf(
+                    TrackInfo(
+                        track_id = "track-a",
+                        track_type = TrackType.TRACK_TYPE_AUDIO,
+                        mid = "0",
+                    )
+                ),
         )
 
     @AfterTest
@@ -109,7 +114,10 @@ class TwirpSignalClientTest {
                     mute_states = listOf(TrackMuteState(TrackType.TRACK_TYPE_AUDIO, muted = true)),
                 )
             val restart =
-                ICERestartRequest(session_id = "session-1", peer_type = PeerType.PEER_TYPE_SUBSCRIBER)
+                ICERestartRequest(
+                    session_id = "session-1",
+                    peer_type = PeerType.PEER_TYPE_SUBSCRIBER,
+                )
 
             assertEquals("v=0 answer", client.setPublisher(publish).sdp)
             client.sendAnswer(answer)
@@ -149,8 +157,12 @@ class TwirpSignalClientTest {
     @Test
     fun `an error the SFU says to retry is tried again, with the token read anew`() = runBlocking {
         sfu.answer(
-            Answer.Proto(SetPublisherResponse(error = retryable(ErrorCode.ERROR_CODE_INTERNAL_SERVER_ERROR))),
-            Answer.Proto(SetPublisherResponse(error = retryable(ErrorCode.ERROR_CODE_INTERNAL_SERVER_ERROR))),
+            Answer.Proto(
+                SetPublisherResponse(error = retryable(ErrorCode.ERROR_CODE_INTERNAL_SERVER_ERROR))
+            ),
+            Answer.Proto(
+                SetPublisherResponse(error = retryable(ErrorCode.ERROR_CODE_INTERNAL_SERVER_ERROR))
+            ),
             Answer.Proto(SetPublisherResponse(sdp = "v=0 answer")),
         )
         val reads = AtomicInteger()
@@ -167,7 +179,13 @@ class TwirpSignalClientTest {
     @Test
     fun `an error the SFU says to retry is thrown after three attempts`() = runBlocking {
         repeat(4) {
-            sfu.answer(Answer.Proto(SetPublisherResponse(error = retryable(ErrorCode.ERROR_CODE_INTERNAL_SERVER_ERROR))))
+            sfu.answer(
+                Answer.Proto(
+                    SetPublisherResponse(
+                        error = retryable(ErrorCode.ERROR_CODE_INTERNAL_SERVER_ERROR)
+                    )
+                )
+            )
         }
 
         val failure = assertFailsWith<SfuSignalException> { client().setPublisher(publish) }
@@ -198,12 +216,23 @@ class TwirpSignalClientTest {
     @Test
     fun `an error the SFU does not say to retry is thrown at once`() = runBlocking {
         sfu.answer(
-            Answer.Proto(SendAnswerResponse(error = SfuError(ErrorCode.ERROR_CODE_REQUEST_VALIDATION_FAILED, "bad", should_retry = false))),
+            Answer.Proto(
+                SendAnswerResponse(
+                    error =
+                        SfuError(
+                            ErrorCode.ERROR_CODE_REQUEST_VALIDATION_FAILED,
+                            "bad",
+                            should_retry = false,
+                        )
+                )
+            ),
             Answer.Proto(SendAnswerResponse()),
         )
 
         val failure =
-            assertFailsWith<SfuSignalException> { client().sendAnswer(SendAnswerRequest(sdp = "x")) }
+            assertFailsWith<SfuSignalException> {
+                client().sendAnswer(SendAnswerRequest(sdp = "x"))
+            }
 
         assertEquals(1, sfu.received.size)
         assertEquals(ErrorCode.ERROR_CODE_REQUEST_VALIDATION_FAILED, failure.error?.code)
@@ -224,7 +253,9 @@ class TwirpSignalClientTest {
             sfu.answer(Answer.Stall, Answer.Stall, Answer.Stall, Answer.Proto(ICETrickleResponse()))
 
             val failure =
-                assertFailsWith<SfuSignalException> { client().iceTrickle(ICETrickle(ice_candidate = "{}")) }
+                assertFailsWith<SfuSignalException> {
+                    client().iceTrickle(ICETrickle(ice_candidate = "{}"))
+                }
 
             assertEquals(3, sfu.received.size)
             assertNull(failure.httpStatus)
@@ -254,7 +285,9 @@ class TwirpSignalClientTest {
         sfu.answer(Answer.Raw(byteArrayOf(0x0A, 0x64)), Answer.Proto(ICERestartResponse()))
 
         val failure =
-            assertFailsWith<SfuSignalException> { client().iceRestart(ICERestartRequest(session_id = "s")) }
+            assertFailsWith<SfuSignalException> {
+                client().iceRestart(ICERestartRequest(session_id = "s"))
+            }
 
         assertEquals(1, sfu.received.size)
         assertEquals(200, failure.httpStatus)

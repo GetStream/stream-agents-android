@@ -49,7 +49,8 @@ class CoordinatorJoinTest {
     init {
         fake.answer = { arrived ->
             when {
-                arrived.method == "HEAD" -> Reply(200, headers = mapOf("X-Amz-Cf-Pop" to "AMS58-P4"))
+                arrived.method == "HEAD" ->
+                    Reply(200, headers = mapOf("X-Amz-Cf-Pop" to "AMS58-P4"))
                 arrived.path.endsWith("/join") ->
                     joinReplies.poll() ?: Reply(200, FakeCoordinator.joined())
                 else -> Reply(404, FakeCoordinator.refused(404, 16, "no such route"))
@@ -79,11 +80,15 @@ class CoordinatorJoinTest {
             baseUrl = baseUrl,
         )
 
-    private fun <T> within(block: suspend () -> T): T = runBlocking { withTimeout(20.seconds) { block() } }
+    private fun <T> within(block: suspend () -> T): T = runBlocking {
+        withTimeout(20.seconds) { block() }
+    }
 
     @Test
     fun `a join posts create and location with the raw token and the long client header`() {
-        val credentials = within { coordinator().join("default", "abc", create = true, connectionId = "conn-1") }
+        val credentials = within {
+            coordinator().join("default", "abc", create = true, connectionId = "conn-1")
+        }
 
         val join = fake.joins().single()
         assertEquals("POST", join.method)
@@ -117,7 +122,9 @@ class CoordinatorJoinTest {
 
         val join = fake.joins().single()
         assertFalse("connection_id" in join.query)
-        assertFalse(Json.parseToJsonElement(join.body).jsonObject.getValue("create").jsonPrimitive.boolean)
+        assertFalse(
+            Json.parseToJsonElement(join.body).jsonObject.getValue("create").jsonPrimitive.boolean
+        )
     }
 
     @Test
@@ -131,7 +138,9 @@ class CoordinatorJoinTest {
     fun `an expired token is renewed once and the join tried again`() {
         joinReplies += Reply(401, FakeCoordinator.refused(401, 40, "token is expired"))
 
-        val credentials = within { coordinator().join("default", "abc", create = false, connectionId = null) }
+        val credentials = within {
+            coordinator().join("default", "abc", create = false, connectionId = null)
+        }
 
         assertEquals("sfu-token-1", credentials.token)
         assertEquals(listOf(null, "user-token-1"), asked)
@@ -186,7 +195,9 @@ class CoordinatorJoinTest {
     fun `a server error then an answer joins`() {
         joinReplies += Reply(500, "not json")
 
-        val credentials = within { coordinator().join("default", "abc", create = false, connectionId = null) }
+        val credentials = within {
+            coordinator().join("default", "abc", create = false, connectionId = null)
+        }
 
         assertEquals("sfu-token-1", credentials.token)
         assertEquals(2, fake.joins().size)
@@ -194,7 +205,8 @@ class CoordinatorJoinTest {
 
     @Test
     fun `any other refusal stands at once`() {
-        joinReplies += Reply(403, FakeCoordinator.refused(403, 17, "User 'x' is not allowed to join"))
+        joinReplies +=
+            Reply(403, FakeCoordinator.refused(403, 17, "User 'x' is not allowed to join"))
 
         val e =
             assertFailsWith<SfuJoinException> {
@@ -241,7 +253,9 @@ class CoordinatorJoinTest {
 
     @Test
     fun `credentials never print the token or a TURN password`() {
-        val credentials = within { coordinator().join("default", "abc", create = false, connectionId = null) }
+        val credentials = within {
+            coordinator().join("default", "abc", create = false, connectionId = null)
+        }
 
         val shown = credentials.toString()
         assertFalse("sfu-token-1" in shown)
@@ -316,6 +330,7 @@ class CoordinatorJoinTest {
     }
 
     private companion object {
-        const val CLIENT = "stream-agents-android-v0.9.3|os=Android 14|api_version=34|device_model=Google Pixel 7"
+        const val CLIENT =
+            "stream-agents-android-v0.9.3|os=Android 14|api_version=34|device_model=Google Pixel 7"
     }
 }

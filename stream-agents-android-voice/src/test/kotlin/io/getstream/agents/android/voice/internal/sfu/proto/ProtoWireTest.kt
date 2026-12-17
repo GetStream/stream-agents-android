@@ -61,7 +61,13 @@ class ProtoWireTest {
                         publisher_sdp = "v=0 pub",
                         client_details =
                             ClientDetails(
-                                sdk = Sdk(type = SdkType.SDK_TYPE_UNSPECIFIED, major = "0", minor = "9", patch = "3"),
+                                sdk =
+                                    Sdk(
+                                        type = SdkType.SDK_TYPE_UNSPECIFIED,
+                                        major = "0",
+                                        minor = "9",
+                                        patch = "3",
+                                    ),
                                 webrtc_version = "156.0.7",
                             ),
                     )
@@ -73,14 +79,17 @@ class ProtoWireTest {
         assertNull(decoded.leave_call_request)
         assertEquals(
             LeaveCallRequest("session-1", "user"),
-            SfuRequest.ADAPTER.decode(SfuRequest(leave_call_request = LeaveCallRequest("session-1", "user")).encode())
+            SfuRequest.ADAPTER.decode(
+                    SfuRequest(leave_call_request = LeaveCallRequest("session-1", "user")).encode()
+                )
                 .leave_call_request,
         )
     }
 
     @Test
     fun `an event survives the wire`() {
-        val event = SfuEvent(subscriber_offer = SubscriberOffer(sdp = "v=0 offer", negotiation_id = 2))
+        val event =
+            SfuEvent(subscriber_offer = SubscriberOffer(sdp = "v=0 offer", negotiation_id = 2))
 
         val decoded = SfuEvent.ADAPTER.decode(event.encode())
 

@@ -93,8 +93,14 @@ class HelloSfuLiveTest {
                                 )
                             )
                         }
-                    assertTrue(joined.isSuccess, "no JoinResponse: ${joined.exceptionOrNull()?.javaClass?.simpleName}")
-                    assertNotNull(joined.getOrNull()?.call_state, "the JoinResponse has no call state")
+                    assertTrue(
+                        joined.isSuccess,
+                        "no JoinResponse: ${joined.exceptionOrNull()?.javaClass?.simpleName}",
+                    )
+                    assertNotNull(
+                        joined.getOrNull()?.call_state,
+                        "the JoinResponse has no call state",
+                    )
 
                     val next: SfuEvent? =
                         withTimeoutOrNull(10.seconds) {

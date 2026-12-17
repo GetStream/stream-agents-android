@@ -61,13 +61,13 @@ internal data class TwirpRetry(
  * `/twirp/stream.video.sfu.signal.SignalServer/<Rpc>` on the SFU's host.
  *
  * [baseUrl] is the SFU URL the join returned. Only its scheme, host and port are used: the SFU
- * serves Twirp at the root, and the URL it hands out may already end in `/twirp`. The SFU token goes
- * as the raw `Authorization` header (no scheme), read from [token] for every attempt, so one
+ * serves Twirp at the root, and the URL it hands out may already end in `/twirp`. The SFU token
+ * goes as the raw `Authorization` header (no scheme), read from [token] for every attempt, so one
  * refreshed in between is used. [clientHeader] is the short `X-Stream-Client`.
  *
  * A call is tried again, up to [TwirpRetry.maxAttempts] in all, when the connection failed before
- * an answer, when the SFU answered with a 5xx, or when its answer's error says `should_retry` and is
- * not one that ends the session ([isSessionFatal]). Anything else is thrown at once. The last
+ * an answer, when the SFU answered with a 5xx, or when its answer's error says `should_retry` and
+ * is not one that ends the session ([isSessionFatal]). Anything else is thrown at once. The last
  * failure is thrown as [SfuSignalException]; a cancellation is never caught.
  *
  * Nothing is logged here: the caller decides what a failure means.
@@ -106,12 +106,7 @@ internal class TwirpSignalClient(
         errorOf: (R) -> SfuError?,
     ): R {
         val url =
-            host
-                .newBuilder()
-                .encodedPath("/twirp/$SERVICE/$rpc")
-                .query(null)
-                .fragment(null)
-                .build()
+            host.newBuilder().encodedPath("/twirp/$SERVICE/$rpc").query(null).fragment(null).build()
         val body = request.encode()
         var attempt = 0
         while (true) {
@@ -135,7 +130,9 @@ internal class TwirpSignalClient(
         }
     }
 
-    /** One attempt: the answer, decoded, or [SfuSignalException] for a status or an unreadable body. */
+    /**
+     * One attempt: the answer, decoded, or [SfuSignalException] for a status or an unreadable body.
+     */
     private suspend fun <R : Any> exchange(
         rpc: String,
         url: HttpUrl,

@@ -17,9 +17,9 @@
 package io.getstream.agents.android.voice.internal.sfu.socket
 
 import io.getstream.agents.android.voice.internal.sfu.proto.event.JoinResponse
+import io.getstream.agents.android.voice.internal.sfu.proto.models.Error as SfuError
 import io.getstream.agents.android.voice.internal.sfu.proto.models.WebsocketReconnectStrategy
 import java.io.IOException
-import io.getstream.agents.android.voice.internal.sfu.proto.models.Error as SfuError
 
 /** Where one [SfuSocketSession] is. It goes forward only: a session is never opened again. */
 internal sealed interface SfuSocketState {
@@ -62,11 +62,15 @@ internal sealed interface SfuDisconnect {
         SfuDisconnect
 }
 
-/** What [SfuSocketSession.connect] fails with: the socket ended before the SFU answered the join. */
+/**
+ * What [SfuSocketSession.connect] fails with: the socket ended before the SFU answered the join.
+ */
 internal class SfuSocketClosed(val disconnect: SfuDisconnect) :
     IOException("The SFU socket closed before the join was answered: ${described(disconnect)}")
 
-/** [disconnect] in a few words for a log line: never a throwable's message, which can name a host. */
+/**
+ * [disconnect] in a few words for a log line: never a throwable's message, which can name a host.
+ */
 internal fun described(disconnect: SfuDisconnect): String =
     when (disconnect) {
         SfuDisconnect.ByUs -> "closed here"

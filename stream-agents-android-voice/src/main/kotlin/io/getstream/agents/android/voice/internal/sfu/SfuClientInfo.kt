@@ -65,7 +65,13 @@ internal object SfuClientInfo {
     fun clientDetails(webrtcVersion: String = "156.0.7"): ClientDetails {
         val (major, minor, patch) = versionParts(AGENTS_SDK_VERSION)
         return ClientDetails(
-            sdk = Sdk(type = SdkType.SDK_TYPE_UNSPECIFIED, major = major, minor = minor, patch = patch),
+            sdk =
+                Sdk(
+                    type = SdkType.SDK_TYPE_UNSPECIFIED,
+                    major = major,
+                    minor = minor,
+                    patch = patch,
+                ),
             os = OS(name = "Android", version = Build.VERSION.SDK_INT.toString()),
             device =
                 Device(name = "${Build.MANUFACTURER.orEmpty()} : ${Build.MODEL.orEmpty()}".trim()),

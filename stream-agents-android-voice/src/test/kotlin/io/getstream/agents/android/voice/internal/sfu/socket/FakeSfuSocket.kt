@@ -158,10 +158,6 @@ internal class FakeSfuSocket : AutoCloseable {
 
     private companion object {
         val HEALTHY: ByteArray =
-            SfuEvent.ADAPTER.encode(
-                SfuEvent(
-health_check_response = HealthCheckResponse()
-                )
-            )
+            SfuEvent.ADAPTER.encode(SfuEvent(health_check_response = HealthCheckResponse()))
     }
 }

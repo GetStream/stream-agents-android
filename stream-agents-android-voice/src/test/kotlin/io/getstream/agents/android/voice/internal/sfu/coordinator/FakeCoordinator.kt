@@ -53,7 +53,8 @@ class FakeCoordinator : AutoCloseable {
     /** Answers for the next requests, in order, each used once. */
     val replies = ConcurrentLinkedQueue<Reply>()
 
-    @Volatile var answer: (Arrived) -> Reply = { Reply(404, """{"code":16,"message":"nothing scripted"}""") }
+    @Volatile
+    var answer: (Arrived) -> Reply = { Reply(404, """{"code":16,"message":"nothing scripted"}""") }
 
     private val server: EmbeddedServer<*, *> =
         embeddedServer(CIO, port = 0, host = "127.0.0.1") {
@@ -99,12 +100,7 @@ class FakeCoordinator : AutoCloseable {
                 val request = chain.request()
                 hosts += request.url.host
                 val here =
-                    request.url
-                        .newBuilder()
-                        .scheme("http")
-                        .host("127.0.0.1")
-                        .port(port)
-                        .build()
+                    request.url.newBuilder().scheme("http").host("127.0.0.1").port(port).build()
                 chain.proceed(request.newBuilder().url(here).build())
             }
             .build()

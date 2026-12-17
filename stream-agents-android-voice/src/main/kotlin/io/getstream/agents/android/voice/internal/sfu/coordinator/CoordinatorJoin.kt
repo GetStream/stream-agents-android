@@ -64,12 +64,11 @@ internal class SfuJoinException(
 ) : IOException(message, cause)
 
 /**
- * [CoordinatorJoin] over REST: `POST {baseUrl}/video/call/{type}/{id}/join` with
- * `{create, location}`.
+ * [CoordinatorJoin] over REST: `POST {baseUrl}/video/call/{type}/{id}/join` with `{create,
+ * location}`.
  *
- * The user's token goes in `Authorization` as it is, beside `stream-auth-type: jwt`; the key and the
- * coordinator socket's connection id go in the query, the latter left out when there is none.
- *
+ * The user's token goes in `Authorization` as it is, beside `stream-auth-type: jwt`; the key and
+ * the coordinator socket's connection id go in the query, the latter left out when there is none.
  * - A 401, or Stream's code 40 (token expired), asks [token] once more with the refused token and
  *   tries once more; a second refusal stands.
  * - A 5xx, or no answer at all, is tried again, up to [attempts] in all, waiting 250 ms, then twice
@@ -77,7 +76,8 @@ internal class SfuJoinException(
  * - Any other status stands at once.
  *
  * @param token the user's token: asked with null first, then with the token that was refused.
- * @param clientHeader the long `X-Stream-Client`, from [io.getstream.agents.android.voice.internal.sfu.SfuClientInfo.longHeader].
+ * @param clientHeader the long `X-Stream-Client`, from
+ *   [io.getstream.agents.android.voice.internal.sfu.SfuClientInfo.longHeader].
  */
 internal class RestCoordinatorJoin(
     private val http: OkHttpClient,
@@ -170,13 +170,16 @@ internal class RestCoordinatorJoin(
             Answer(
                 status = response.code,
                 code = (envelope?.get("code") as? JsonPrimitive)?.intOrNull,
-                message = (envelope?.get("message") as? JsonPrimitive)?.takeIf { it.isString }?.content,
+                message =
+                    (envelope?.get("message") as? JsonPrimitive)?.takeIf { it.isString }?.content,
                 body = text,
             )
         }
     }
 
-    /** One answer from the coordinator, with Stream's error `code` and `message` when it has them. */
+    /**
+     * One answer from the coordinator, with Stream's error `code` and `message` when it has them.
+     */
     private class Answer(val status: Int, val code: Int?, val message: String?, val body: String) {
         fun refusal(): SfuJoinException =
             SfuJoinException(

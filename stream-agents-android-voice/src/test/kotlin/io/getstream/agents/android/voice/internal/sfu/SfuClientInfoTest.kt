@@ -30,20 +30,27 @@ class SfuClientInfoTest {
     @Test
     fun `the short header names the product and release`() {
         assertEquals("stream-agents-android-v$AGENTS_SDK_VERSION", SfuClientInfo.twirpHeader())
-        assertTrue(Regex("""stream-agents-android-v\d+\.\d+\.\d+.*""").matches(SfuClientInfo.twirpHeader()))
+        assertTrue(
+            Regex("""stream-agents-android-v\d+\.\d+\.\d+.*""").matches(SfuClientInfo.twirpHeader())
+        )
     }
 
     @Test
     fun `the long header adds the device in Stream's fields`() {
         assertEquals(
             "stream-agents-android-v$AGENTS_SDK_VERSION|os=Android 14|api_version=34|device_model=Google Pixel 7",
-            SfuClientInfo.longHeader(os = "Android 14", apiLevel = 34, deviceModel = "Google Pixel 7"),
+            SfuClientInfo.longHeader(
+                os = "Android 14",
+                apiLevel = 34,
+                deviceModel = "Google Pixel 7",
+            ),
         )
     }
 
     @Test
     fun `a field keeps printable ASCII and no separator`() {
-        val header = SfuClientInfo.longHeader(os = "Android 14", apiLevel = 34, deviceModel = "Ünï|x\n")
+        val header =
+            SfuClientInfo.longHeader(os = "Android 14", apiLevel = 34, deviceModel = "Ünï|x\n")
 
         assertTrue(header.endsWith("|device_model=_n__x_"), header)
         assertTrue(header.all { it in ' '..'~' })
@@ -51,7 +58,10 @@ class SfuClientInfoTest {
 
     @Test
     fun `an empty field is unknown`() {
-        assertTrue(SfuClientInfo.longHeader(os = " ", apiLevel = 0, deviceModel = "").endsWith("|os=unknown|api_version=0|device_model=unknown"))
+        assertTrue(
+            SfuClientInfo.longHeader(os = " ", apiLevel = 0, deviceModel = "")
+                .endsWith("|os=unknown|api_version=0|device_model=unknown")
+        )
     }
 
     @Test
@@ -74,7 +84,10 @@ class SfuClientInfoTest {
         assertEquals(patch, details.sdk?.patch)
         assertEquals("Android", details.os?.name)
         assertEquals("156.0.7", details.webrtc_version)
-        assertEquals("157.1.0", SfuClientInfo.clientDetails(webrtcVersion = "157.1.0").webrtc_version)
+        assertEquals(
+            "157.1.0",
+            SfuClientInfo.clientDetails(webrtcVersion = "157.1.0").webrtc_version,
+        )
         // What goes on the wire reads back the same.
         assertEquals(details, ClientDetails.ADAPTER.decode(ClientDetails.ADAPTER.encode(details)))
     }

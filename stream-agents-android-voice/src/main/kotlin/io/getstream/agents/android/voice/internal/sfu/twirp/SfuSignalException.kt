@@ -24,8 +24,8 @@ import java.io.IOException
  * A signalling call that failed, after any attempts again.
  *
  * Which of the three it was is kept apart: [error] is the SFU's own, in an answer it sent;
- * [httpStatus] alone is a status with no answer (Twirp's JSON error body is not read); neither, with
- * a [cause], is a connection lost before an answer came. The message names the call and what
+ * [httpStatus] alone is a status with no answer (Twirp's JSON error body is not read); neither,
+ * with a [cause], is a connection lost before an answer came. The message names the call and what
  * failed, never a host, a URL or the token.
  */
 internal class SfuSignalException(
