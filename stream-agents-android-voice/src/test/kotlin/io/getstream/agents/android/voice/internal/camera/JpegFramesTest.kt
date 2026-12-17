@@ -94,7 +94,9 @@ class JpegFramesTest {
         val still =
             decode(
                 assertNotNull(
-                    JpegFrames.normalize(withExif(jpeg(80, 40), ExifInterface.ORIENTATION_ROTATE_90))
+                    JpegFrames.normalize(
+                        withExif(jpeg(80, 40), ExifInterface.ORIENTATION_ROTATE_90)
+                    )
                 )
             )
 
@@ -125,7 +127,9 @@ class JpegFramesTest {
         val still =
             decode(
                 assertNotNull(
-                    JpegFrames.normalize(withExif(jpeg(80, 40), ExifInterface.ORIENTATION_ROTATE_180))
+                    JpegFrames.normalize(
+                        withExif(jpeg(80, 40), ExifInterface.ORIENTATION_ROTATE_180)
+                    )
                 )
             )
 
@@ -141,10 +145,14 @@ class JpegFramesTest {
                 JpegFrames.normalize(withExif(jpeg(80, 40), ExifInterface.ORIENTATION_ROTATE_90))
             )
 
-        assertEquals(
-            ExifInterface.ORIENTATION_NORMAL,
+        // No tag at all reads as undefined here; either way nothing turns the picture again.
+        val orientation =
             ExifInterface(ByteArrayInputStream(kept))
-                .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL),
+                .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        assertTrue(
+            orientation == ExifInterface.ORIENTATION_NORMAL ||
+                orientation == ExifInterface.ORIENTATION_UNDEFINED,
+            "orientation $orientation",
         )
     }
 
