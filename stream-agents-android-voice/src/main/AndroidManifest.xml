@@ -14,57 +14,17 @@
     See the License for the specific language governing permissions and
     limitations under the License.
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- The call runs in a microphone foreground service of its own, VoiceCallService. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
-    <!--
-        Stream Video declares these for ringing, telecom, screen sharing and livestreams. An agent's
-        call joins without ringing and runs in the microphone-only call service kept below.
-    -->
-    <uses-permission
-        android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.MANAGE_OWN_CALLS"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.USE_FULL_SCREEN_INTENT"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.VIBRATE"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"
-        tools:node="remove" />
-
     <application>
         <service
             android:name="io.getstream.agents.android.voice.internal.service.VoiceCallService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
-
-        <service
-            android:name="io.getstream.video.android.core.notifications.internal.service.CallService"
-            tools:node="remove" />
-        <service
-            android:name="io.getstream.video.android.core.notifications.internal.service.AudioCallService"
-            tools:node="remove" />
-        <service
-            android:name="io.getstream.video.android.core.notifications.internal.service.LivestreamCallService"
-            tools:node="remove" />
-        <service
-            android:name="io.getstream.video.android.core.notifications.internal.service.LivestreamViewerService"
-            tools:node="remove" />
-        <service
-            android:name="io.getstream.video.android.core.screenshare.StreamScreenShareService"
-            tools:node="remove" />
     </application>
 </manifest>

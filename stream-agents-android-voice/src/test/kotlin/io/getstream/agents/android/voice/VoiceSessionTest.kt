@@ -25,7 +25,6 @@ import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.StreamAgents
 import io.getstream.agents.android.core.TokenProvider
 import io.getstream.agents.android.core.User
-import io.getstream.video.android.core.DeviceStatus
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
@@ -54,8 +53,8 @@ private const val VOICE_SESSION =
 
 /**
  * Joins and leaves that overlap, caught at the first thing [VoiceSession.join] waits for: the token
- * Stream Video connects with, which the gate holds until the test lets it go. It lets go by
- * failing, since a token let through builds a `StreamVideo`, and that connects to Stream at once.
+ * the call is joined with, which the gate holds until the test lets it go. It lets go by failing,
+ * since a token let through would join a call on Stream.
  */
 class VoiceSessionTest {
     private val router = TestRouter().apply { answer = { Reply(200, VOICE_SESSION) } }
@@ -91,7 +90,7 @@ class VoiceSessionTest {
 
         assertTrue(returned)
         assertEquals(1, gate.asked.get())
-        assertNull(voice.call.value)
+        assertFalse(voice.isJoined.value)
         assertIs<Refused>(assertIs<AgentsException.Transport>(voice.failure.value).cause)
         voice.session.close()
     }
@@ -107,7 +106,7 @@ class VoiceSessionTest {
             gate.fail()
             joining.join()
 
-            assertNull(voice.call.value)
+            assertFalse(voice.isJoined.value)
             assertNull(voice.failure.value)
             assertFalse(voice.isCameraEnabled.value)
             voice.session.close()
@@ -165,13 +164,6 @@ class VoiceSessionTest {
 
     /** A microphone with none selected yet says nothing, so the mute set before it stays. */
     @Test
-    fun `mute follows the call's microphone once it has one`() {
-        assertEquals(false, mutedBy(DeviceStatus.Enabled))
-        assertEquals(true, mutedBy(DeviceStatus.Disabled))
-        assertNull(mutedBy(DeviceStatus.NotSelected))
-    }
-
-    @Test
     fun `a join after leaving asks for nothing`() = runBlocking {
         val voice = attach()
         voice.leave()
@@ -183,7 +175,7 @@ class VoiceSessionTest {
 
         assertTrue(returned)
         assertEquals(0, gate.asked.get())
-        assertNull(voice.call.value)
+        assertFalse(voice.isJoined.value)
         assertIs<AgentsException.Configuration>(
             voice.failure.value,
             "a join after leaving said nothing",
@@ -206,7 +198,7 @@ class VoiceSessionTest {
         again.join()
 
         assertTrue(askedAgain)
-        assertNull(voice.call.value)
+        assertFalse(voice.isJoined.value)
         voice.session.close()
     }
 
@@ -324,7 +316,7 @@ class VoiceSessionTest {
         withTimeoutOrNull(5.seconds) { while (!done()) delay(10) } != null
 }
 
-/** Holds every Stream Video token asked for until the test fails them, counting the asks. */
+/** Holds every Stream token asked for until the test fails them, counting the asks. */
 private class TokenGate : TokenProvider {
     val asked = AtomicInteger()
     private val waiting = CopyOnWriteArrayList<CompletableDeferred<String>>()

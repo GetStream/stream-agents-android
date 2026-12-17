@@ -21,49 +21,58 @@ package io.getstream.agents.android.voice
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import io.getstream.agents.android.core.AgentSession
 import io.getstream.agents.android.core.AgentTool
 import io.getstream.agents.android.core.AgentsException
-import io.getstream.agents.android.core.Backend
 import io.getstream.agents.android.core.CameraFrames
 import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.SessionOptions
 import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.StreamAgents
 import io.getstream.agents.android.core.StreamCredentials
-import io.getstream.result.Result
-import io.getstream.video.android.core.Call
-import io.getstream.video.android.core.CameraDirection
-import io.getstream.video.android.core.DeviceStatus
-import io.getstream.video.android.core.StreamVideo
-import io.getstream.video.android.core.StreamVideoBuilder
-import io.getstream.video.android.core.logging.HttpLoggingLevel
-import io.getstream.video.android.core.logging.LoggingLevel
-import io.getstream.video.android.core.notifications.internal.service.DefaultCallConfigurations
-import io.getstream.video.android.core.permission.android.StreamPermissionCheck
-import io.getstream.video.android.core.socket.common.token.TokenProvider
-import io.getstream.video.android.model.User
+import io.getstream.agents.android.voice.internal.camera.AppForeground
+import io.getstream.agents.android.voice.internal.camera.Camera2Vision
+import io.getstream.agents.android.voice.internal.camera.CameraState
+import io.getstream.agents.android.voice.internal.camera.VisionCamera
+import io.getstream.agents.android.voice.internal.service.VoiceCallService
+import io.getstream.agents.android.voice.internal.sfu.AndroidNetworkSignal
+import io.getstream.agents.android.voice.internal.sfu.SfuCall
+import io.getstream.agents.android.voice.internal.sfu.SfuClientInfo
+import io.getstream.agents.android.voice.internal.sfu.SfuDependencies
+import io.getstream.agents.android.voice.internal.sfu.audio.AudioRouting
+import io.getstream.agents.android.voice.internal.sfu.audio.AudioSwitchRouting
+import io.getstream.agents.android.voice.internal.sfu.coordinator.CoreCoordinatorLink
+import io.getstream.agents.android.voice.internal.sfu.coordinator.LocationHint
+import io.getstream.agents.android.voice.internal.sfu.coordinator.RestCoordinatorJoin
+import io.getstream.agents.android.voice.internal.sfu.rtc.RtcFactory
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.webrtc.AudioTrack
 
-private const val KIND = "video"
-
-/** The last client built here, so the process-wide instance can be told apart from the app's. */
-@Volatile private var builtHere: StreamVideo? = null
+private const val TAG = "StreamAgents"
 
 /** High-level voice state of the agent on a [VoiceSession] call. */
 public enum class VoiceAgentState {
@@ -75,27 +84,21 @@ public enum class VoiceAgentState {
 }
 
 /**
- * Hands over the app's own Stream Video client, so every call is joined on it.
- *
- * Stream Video keeps one client per process, so an app with one of its own hands it over rather
- * than have another built. It is never removed here.
- */
-public fun StreamAgents.use(video: StreamVideo) {
-    backend.give(KIND, video)
-}
-
-/**
  * A spoken conversation: the agent on a call, and this device on the same call.
  *
  * Two things happen, in this order:
  * 1. The router starts a session with voice on, which puts the agent on the session's own call,
  *    `agent:<session id>`.
- * 2. Stream's Video SDK joins that call as the user `setUser` named, and audio starts flowing.
+ * 2. This device joins that call as the user `setUser` named, and audio starts flowing.
+ *
+ * The call carries audio only. The camera, when it is on, stays on this device: the agent asks for
+ * what it showed over the session, and the call never carries it.
  *
  * The transcript comes over the session socket rather than out of the call, so what is said is
  * readable even before anybody is listening to it. That is [session], the same [AgentSession] a
  * text conversation uses. The app must hold `RECORD_AUDIO`, and `CAMERA` for a camera, before
- * [join]: asking for them is a screen's job, not this.
+ * [join]: asking for them is a screen's job, not this. While the call is joined, a foreground
+ * service with a notification keeps the microphone recording when the app is in the background.
  *
  * Always finish with [leave] or [end]. [end] closes [session]. [leave] closes it for a session this
  * device started, and for one made with [resume] lets go of it with [AgentSession.detach], leaving
@@ -130,7 +133,7 @@ private constructor(
         Handed,
     }
 
-    private val joined = MutableStateFlow<Call?>(null)
+    private val joined = MutableStateFlow<SfuCall?>(null)
     private val muted = MutableStateFlow(false)
     private val cameraOn = MutableStateFlow(false)
     private val stoppedBy = MutableStateFlow<AgentsException?>(null)
@@ -140,7 +143,20 @@ private constructor(
 
     /** What the camera showed lately, while it is on, for the agent to look at. */
     private val frames = CameraFrames()
-    private var looking: CameraFilter? = null
+
+    /** This device's camera, built the first time it is turned on. */
+    private val vision: VisionCamera by lazy { Camera2Vision(context, frames) }
+
+    /** Turns the camera off when the app goes to the background. Main thread only. */
+    private val foreground by lazy { AppForeground { setCameraEnabled(false) } }
+
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+
+    /** The level of what the agent says, from the call's remote audio. */
+    private val agentMeter = VoiceMeter(audible = 0.04f)
+
+    /** The level of what this device's microphone records. */
+    private val personMeter = VoiceMeter(audible = 0.02f)
 
     /**
      * Whether the call is being joined, is joined or was left. Joins and leaves arrive from any
@@ -149,88 +165,117 @@ private constructor(
     @Volatile private var phase = CallPhase()
     private val lock = Any()
 
-    /** Where [following] runs, for as long as the call is joined. */
+    /** Where [following] and [watching] run, for as long as the call is joined. */
     private val watch = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /**
-     * The call being joined, whose microphone a mute reaches before it is [joined]. Set under
-     * [lock].
-     */
-    private var pending: Call? = null
+    /** The call being joined, which a mute reaches before it is [joined]. Set under [lock]. */
+    private var pending: SfuCall? = null
 
     /** Follows [session] while the call is joined, to hang up when it ends. Set under [lock]. */
     private var following: Job? = null
 
     /**
-     * Follows the joined call's microphone, so [isMuted] says what the call does. Set under [lock].
+     * Follows the joined call: its end, a rejoin it needs and its remote audio. Set under [lock].
      */
-    private var hearing: Job? = null
+    private var watching: Job? = null
+
+    /** Turns the camera off when it fails. Set under [lock]. */
+    private var cameraWatch: Job? = null
+
+    /** Where the joined call's audio plays, held until the call is left. Set under [lock]. */
+    private var routing: AudioRouting? = null
+
+    /** Whether this device has joined the call and not left it. */
+    internal val isJoined: StateFlow<Boolean> =
+        joined.map { it != null }.stateIn(watch, SharingStarted.Eagerly, false)
+
+    /** This device's camera, for [VoiceCameraPreview]. */
+    internal val camera: VisionCamera
+        get() = vision
 
     /**
-     * What [setMuted] last asked for, until the call's microphone says so: what it said before is
-     * older, and is not followed. Set under [lock].
-     */
-    private var mutedAsked: Boolean? = null
-
-    /** The Stream call this device is on, once it has joined. */
-    public val call: StateFlow<Call?> = joined.asStateFlow()
-
-    /**
-     * Whether this device's microphone is off. Once the call is joined it follows the call's own
-     * microphone, whoever turned it on or off: [setMuted], or the call itself, as when muted by
-     * somebody else on it.
+     * Whether this device's microphone is off. The call records nothing while it is, and the others
+     * on it are told.
      */
     public val isMuted: StateFlow<Boolean> = muted.asStateFlow()
 
-    /** Whether this device's camera is on. */
+    /**
+     * Whether this device's camera is on. It goes off by itself when the app goes to the
+     * background, or when the camera fails or is taken by another app.
+     */
     public val isCameraEnabled: StateFlow<Boolean> = cameraOn.asStateFlow()
 
     /**
      * Why joining failed, or why the session stopped under the joined call, or null. Set rather
      * than thrown, since joining runs in an effect. A session that ended normally while the call
      * was joined leaves the call and says so here; one whose socket dropped keeps the call, since
-     * the agent may still be on it, and its failure shows here. What Stream Video or the device
-     * failed with is an [AgentsException.Transport], with it as the cause.
+     * the agent may still be on it, and its failure shows here. What the call or the device failed
+     * with is an [AgentsException.Transport], with it as the cause.
      */
     public val failure: StateFlow<AgentsException?> = stoppedBy.asStateFlow()
 
+    /** The participants speaking now, by whether each is this device (`true`) or not. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val speakers: StateFlow<List<Boolean>> =
+        joined
+            .flatMapLatest { call ->
+                call?.state?.map { state ->
+                    state.participants.values.filter { it.isSpeaking }.map { it.isLocal }
+                } ?: flowOf(emptyList())
+            }
+            .stateIn(watch, SharingStarted.Eagerly, emptyList())
+
+    /** Whether somebody else on the call, the agent, is speaking now, as the call measures it. */
+    public val isAgentSpeaking: StateFlow<Boolean> =
+        speakers.map { list -> list.any { !it } }.stateIn(watch, SharingStarted.Eagerly, false)
+
+    /** Whether the person at this device is speaking now, as the call measures it. */
+    public val isPersonSpeaking: StateFlow<Boolean> =
+        speakers.map { list -> list.any { it } }.stateIn(watch, SharingStarted.Eagerly, false)
+
     /**
      * What the agent is doing on the call: connecting until this device has joined, then speaking
-     * or listening as the call's active speakers say, and between turns thinking while the session
-     * works on a reply. Speaking comes from the call, since a reply is written before it is spoken.
-     * Idle once [failure] is set or this device has left the call.
+     * or listening as the call's speakers say, and between turns thinking while the session works
+     * on a reply. Speaking comes from the call, since a reply is written before it is spoken. Idle
+     * once [failure] is set or this device has left the call.
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
     public val agentState: StateFlow<VoiceAgentState> =
         combine(
                 combine(failure, left) { failure, left -> failure != null || left },
-                call,
-                call.flatMapLatest { it?.state?.activeSpeakers ?: flowOf(emptyList()) },
+                joined,
+                speakers,
                 session.socketState,
             ) { over, call, speakers, socketState ->
-                voiceAgentState(over, call != null, speakers.map { it.isLocal }, socketState.state)
+                voiceAgentState(over, call != null, speakers, socketState.state)
             }
             .stateIn(watch, SharingStarted.WhileSubscribed(), VoiceAgentState.Connecting)
+
+    /**
+     * How loud the agent was since the last read, from 0 to 1, or null while it has been quiet for
+     * a moment. Read it every frame or so, as an animation does: each read starts a new measure.
+     */
+    public fun agentLevel(): Float? = agentMeter.read()
+
+    /**
+     * How loud this device's microphone was since the last read, from 0 to 1, or null while it has
+     * been quiet for a moment, muted included. Read it as [agentLevel].
+     */
+    public fun personLevel(): Float? = personMeter.read()
 
     /**
      * Joins the call from this device.
      *
      * The agent is already there: it joined when the session was created. The microphone is on,
-     * unless [setMuted] turned it off before, and the call plays through the speaker; the camera is
-     * off unless [camera] is true, and starts on the back lens, since what an agent is shown is
-     * whatever the caller is pointing at. All of it is set before joining, so no front-facing frame
-     * and no muted microphone is ever published. While the camera is on, the agent can look through
-     * it: see [setCameraEnabled].
+     * unless [setMuted] turned it off before, and the call plays through the speaker unless a
+     * headset is connected. The camera is turned on once the call is joined when [camera] is true,
+     * on the back lens, since what an agent is shown is whatever the caller is pointing at: see
+     * [setCameraEnabled].
      *
-     * It joins on the client handed over with [use], or else on one built from the agents' key,
-     * user and token, which every voice session then shares. A client handed over and connected as
-     * somebody else than the user set is refused, and so is one once no user is set, as after
-     * signing out: it can only be the last user's.
-     *
-     * A join while one is under way, or after the call is joined, does nothing. One after [leave]
-     * or [end], which are for good, joins nothing either, and says so in [failure]. Leaving while
-     * it is under way wins: whatever it joined is left again. A join that failed or was cancelled
-     * leaves what it joined too, and can be tried again.
+     * It joins with the agents' key, user and token. A join while one is under way, or after the
+     * call is joined, does nothing. One after [leave] or [end], which are for good, joins nothing
+     * either, and says so in [failure]. Leaving while it is under way wins: whatever it joined is
+     * left again. A join that failed or was cancelled leaves what it joined too, and can be tried
+     * again.
      */
     public suspend fun join(camera: Boolean = false) {
         val generation =
@@ -241,8 +286,7 @@ private constructor(
                         phase.step == CallPhase.Step.Leaving || phase.step == CallPhase.Step.Ended
                     ) {
                         // Not a silent no-op: a screen that left when it stopped and joins again
-                        // when
-                        // it starts would otherwise show nothing happening, and never why.
+                        // when it starts would otherwise show nothing happening, and never why.
                         stoppedBy.value =
                             AgentsException.Configuration(
                                 "this voice session has left its call; start or attach a voice session again"
@@ -253,70 +297,69 @@ private constructor(
                 phase = next
                 phase.generation
             }
-        // The call from when Stream starts on it. Unless it became [call], because joining
-        // failed, was cancelled or lost to a leave, it is left again rather than kept open with
-        // its microphone on and nobody to hang it up.
-        var joining: Call? = null
+        // The call from when it starts. Unless it became [joined], because joining failed, was
+        // cancelled or lost to a leave, it is left again rather than kept open with its
+        // microphone on and nobody to hang it up. The service and routing go with it.
+        var joining: SfuCall? = null
+        var started: AudioRouting? = null
         var error: Exception? = null
         try {
-            val video = client()
-            val type = session.session.callType
-            // An agent's call is a voice call that may add the back camera, so its foreground
-            // service is Stream's microphone-only one. The default refuses to start without the
-            // camera permission, leaving the call with no service holding it, and the audio-call
-            // one runs as a phone call, which needs the telecom permissions this module's manifest
-            // removes. A type the app configured itself is left as it is.
-            val services = video.state.callConfigRegistry
-            if (services.get(type) == DefaultCallConfigurations.default) {
-                services.register(type, DefaultCallConfigurations.livestreamAudioCall)
-            }
+            val credentials = session.backend.streamCredentials()
             if (!phase.isCurrent(generation)) return
-            val call = video.call(type, session.session.callId)
-            joining = call
-            call.camera.setDirection(CameraDirection.Back)
-            call.camera.setEnabled(camera)
+            if (!granted(Manifest.permission.RECORD_AUDIO)) {
+                throw AgentsException.Configuration(
+                    "a voice call needs the RECORD_AUDIO permission: ask for it before joining"
+                )
+            }
+            // Before any audio: a microphone service has to start while the app is in front.
+            VoiceCallService.start(context, title = "")
+            started = AudioSwitchRouting(context).also { it.start(preferSpeaker = true) }
+            val call = newCall(credentials, started)
             // Muted before joining stays muted: a microphone turned on here would be published.
             // Held as pending under the lock, so a mute while it joins reaches this call at once.
             synchronized(lock) {
+                joining = call
                 pending = call
-                call.microphone.setEnabled(!muted.value)
             }
             // Created rather than only joined: which of this and the agent's own join arrives
             // first is a race, and the agent creates it the same way.
-            when (val result = call.join(create = true)) {
-                is Result.Failure -> throw AgentsException.CallFailed(result.value.message)
-                is Result.Success -> Unit
-            }
+            call.join(
+                session.session.callType,
+                session.session.callId,
+                create = true,
+                muted = muted.value,
+            )
             if (!phase.isCurrent(generation)) return
-            // Remote audio otherwise plays out of the earpiece, and an agent you talk to
-            // hands-free wants the speaker.
-            call.speaker.setSpeakerPhone(true)
             synchronized(lock) {
                 val on = phase.joined(generation) ?: return
-                // Before the phase says joined: if starting the filter throws, the join failed,
-                // and the finally below leaves the call, reports why and lets it be tried again.
-                if (camera) look(call)
-                // Muted or unmuted while the call was being joined, which [setMuted] could only
-                // remember: under the lock, so the call joins as the last word on it said.
-                call.microphone.setEnabled(!muted.value)
+                // Muted or unmuted while the call was being joined, which reached the call as it
+                // joined: under the lock, so the call joins as the last word on it said.
+                call.setMuted(muted.value)
                 phase = on
-                cameraOn.value = camera
                 stoppedBy.value = null
                 left.value = false
+                routing = started
+                started = null
                 joined.value = call
                 joining = null
                 following = watch.launch { hangUpWhenEnded() }
-                hearing = watch.launch { followMicrophone(call) }
+                watching = watch.launch { follow(call) }
             }
+            // Only after joining: a join that fails opens no camera.
+            if (camera) setCameraEnabled(true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Stream's SDK and the host's provider throw whatever they throw; all of it is a
-            // call that did not start, which is what `failure` reports.
+            // The coordinator, the SFU, WebRTC and the host's token provider throw what they
+            // throw; all of it is a call that did not start, which is what `failure` reports.
             error = e
         } finally {
             synchronized(lock) { pending = null }
-            joining?.leave()
+            joining?.leave("join failed")
+            started?.let {
+                it.stop()
+                VoiceCallService.stop(context)
+            }
             // A join a leave overtook reports nothing: leaving is what was asked for.
             synchronized(lock) {
                 phase.failed(generation)?.let { idle ->
@@ -336,33 +379,43 @@ private constructor(
         // Under the lock, so a leave on another thread takes the call first or after, never
         // between: a left call is not muted or unmuted.
         synchronized(lock) {
-            val call = joined.value ?: pending
-            // Only a change, which the microphone has yet to report, is waited for.
-            val changes = call != null && mutedBy(call.microphone.status.value) != muted
-            call?.microphone?.setEnabled(!muted)
+            (joined.value ?: pending)?.setMuted(muted)
             this.muted.value = muted
-            mutedAsked = muted.takeIf { changes }
         }
     }
 
     /**
-     * Turns this device's camera on or off. Re-enabling keeps the back lens.
+     * Turns this device's camera on or off, while the call is joined. It uses the back lens, or the
+     * front one on a device with no back camera.
      *
      * While it is on, the agent can look through it: its vision skill asks for what the camera
      * showed when a question was put, and [session] answers with those frames, sampled twice a
-     * second from what the call publishes. Turned off, what it showed is forgotten.
+     * second from the device's camera. They are kept on this device until asked for, and never sent
+     * on the call. Turned off, what it showed is forgotten. It goes off by itself when the app goes
+     * to the background, or when the camera fails, and stays off until turned on again.
      */
     public fun setCameraEnabled(enabled: Boolean) {
-        // Under the lock, as in [setMuted]: a filter started on a call already left would put
-        // itself back on it for good.
+        // Under the lock: a camera turned on for a call already left would stay on for good.
         synchronized(lock) {
-            val call = joined.value ?: return
-            if (enabled && call.camera.direction.value != CameraDirection.Back) {
-                call.camera.flip()
+            if (!enabled) {
+                stopLooking()
+                return
             }
-            call.camera.setEnabled(enabled)
-            if (enabled) look(call) else stopLooking()
-            cameraOn.value = enabled
+            if (joined.value == null || cameraOn.value) return
+            session.cameraFrames = frames
+            cameraOn.value = true
+            vision.start()
+            main.post { foreground.start() }
+            cameraWatch =
+                watch.launch {
+                    // A failure from a camera turned on before is not this one's.
+                    val failed =
+                        vision.state
+                            .dropWhile { it is CameraState.Failed }
+                            .first { it is CameraState.Failed } as CameraState.Failed
+                    Log.w(TAG, "The camera went off: ${failed.reason}")
+                    synchronized(lock) { stopLooking() }
+                }
         }
     }
 
@@ -370,9 +423,8 @@ private constructor(
      * Leaves this device's call. Closes the router session if this device started it; an attached
      * device navigating away lets go of it with [AgentSession.detach], leaving it running, and its
      * transcript stops changing here; one handed over with [of] is left as it was, still followed,
-     * since whoever handed it over carries on with it. The Video client stays connected for the
-     * next call, until [StreamAgents.disconnect]. After leaving, [join] does nothing: another call
-     * needs another [VoiceSession].
+     * since whoever handed it over carries on with it. After leaving, [join] does nothing: another
+     * call needs another [VoiceSession].
      */
     public suspend fun leave() {
         leaveCall(holding)
@@ -386,18 +438,138 @@ private constructor(
         leaveCall(Holding.Owned)
     }
 
-    /** Samples the call's camera for the agent, and lets [session] answer with what it showed. */
-    private fun look(call: Call) {
-        if (looking != null) return
-        looking = CameraFilter(call::videoFilter, frames).also { it.start() }
-        session.cameraFrames = frames
-    }
-
+    /** Turns the camera off and forgets what it showed. Under [lock]. */
     private fun stopLooking() {
-        looking?.stop()
-        looking = null
+        cameraWatch?.cancel()
+        cameraWatch = null
+        if (!cameraOn.value) return
+        vision.stop()
         frames.clear()
         session.cameraFrames = null
+        cameraOn.value = false
+        main.post { foreground.stop() }
+    }
+
+    private fun granted(permission: String): Boolean =
+        context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    /** A call on its own WebRTC, joined as [credentials]' user, with audio played by [audio]. */
+    private fun newCall(credentials: StreamCredentials, audio: AudioRouting): SfuCall {
+        val backend = session.backend
+        val http = backend.streamHttp
+        // The token the coordinator refused is refreshed, as for any other Stream client.
+        val held = AtomicReference(credentials.token)
+        val coordinator =
+            RestCoordinatorJoin(
+                http = http,
+                apiKey = credentials.apiKey,
+                token = { refused ->
+                    if (refused == null) held.get()
+                    else backend.refreshedStreamToken(refused).also(held::set)
+                },
+                clientHeader = SfuClientInfo.longHeader(),
+                location = LocationHint(http),
+            )
+        return SfuCall(
+                watch,
+                SfuDependencies(
+                    http = http,
+                    join = coordinator,
+                    link = CoreCoordinatorLink(backend),
+                    peers = RtcFactory(context),
+                    audio = audio,
+                    clientHeaderLong = SfuClientInfo.longHeader(),
+                    clientHeaderShort = SfuClientInfo.twirpHeader(),
+                    network = AndroidNetworkSignal(context),
+                ),
+            )
+            .also { call -> call.onMicSamples { samples, _, _ -> personMeter.measure(samples) } }
+    }
+
+    /**
+     * Follows the joined [call]: meters the agent's audio, hangs up when the call ends, and joins
+     * once more when the call can't come back by itself.
+     */
+    private suspend fun follow(call: SfuCall): Unit = coroutineScope {
+        launch { meterAgent(call) }
+        launch {
+            call.ended.first()
+            // Not from here: leaving cancels this.
+            watch.launch {
+                if (joined.value !== call) return@launch
+                leaveCall(
+                    if (holding == Holding.Handed) Holding.Handed else Holding.Watching,
+                    because =
+                        AgentsException.Configuration(
+                            "the call has ended; start or attach a voice session again"
+                        ),
+                )
+            }
+        }
+        call.needsRejoin.collect { cause -> rejoin(call, cause) }
+    }
+
+    /** Keeps [agentMeter] on the call's remote audio while [call] is the one joined. */
+    private suspend fun meterAgent(call: SfuCall) {
+        val metered = HashSet<AudioTrack>()
+        try {
+            call.remoteAudio.collect { tracks ->
+                if (joined.value !== call) return@collect
+                val now = tracks.values.toSet()
+                for (gone in metered - now) runCatching { gone.removeSink(agentMeter.sink) }
+                for (added in now - metered) runCatching { added.addSink(agentMeter.sink) }
+                metered.retainAll(now)
+                metered.addAll(now)
+            }
+        } finally {
+            for (track in metered) runCatching { track.removeSink(agentMeter.sink) }
+            metered.clear()
+        }
+    }
+
+    /**
+     * [lost] could not come back by itself: if the agent is still on the call, the call is left and
+     * joined once more, as the same user with the same microphone. Else, or if that fails, the
+     * failure is shown. The camera stays as it was: it is this device's, not the call's.
+     */
+    private suspend fun rejoin(lost: SfuCall, cause: Throwable) {
+        val audio = synchronized(lock) { routing.takeIf { joined.value === lost } } ?: return
+        lost.leave("rejoin")
+        if (!session.isOnCall || session.failure.value != null) {
+            synchronized(lock) {
+                if (joined.value === lost) stoppedBy.value = AgentsException.Transport(cause)
+            }
+            return
+        }
+        try {
+            val again = newCall(session.backend.streamCredentials(), audio)
+            synchronized(lock) { if (joined.value === lost) pending = again }
+            again.join(
+                session.session.callType,
+                session.session.callId,
+                create = true,
+                muted = muted.value,
+            )
+            val kept =
+                synchronized(lock) {
+                    pending = null
+                    if (joined.value !== lost) return@synchronized false
+                    again.setMuted(muted.value)
+                    joined.value = again
+                    watching?.cancel()
+                    watching = watch.launch { follow(again) }
+                    true
+                }
+            if (!kept) again.leave("left meanwhile")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "The call could not be joined again: ${e.javaClass.simpleName}")
+            synchronized(lock) {
+                pending = null
+                if (joined.value === lost) stoppedBy.value = AgentsException.Transport(e)
+            }
+        }
     }
 
     /**
@@ -424,104 +596,45 @@ private constructor(
         )
     }
 
-    /** Keeps [isMuted] to what [call]'s microphone does, while [call] is the one joined. */
-    private suspend fun followMicrophone(call: Call) {
-        call.microphone.status.collect { status ->
-            val off = mutedBy(status) ?: return@collect
-            synchronized(lock) {
-                if (joined.value !== call) return@synchronized
-                val asked = mutedAsked
-                if (asked != null && off != asked) return@synchronized
-                mutedAsked = null
-                muted.value = off
-            }
-        }
-    }
-
     private suspend fun leaveCall(held: Holding, because: AgentsException? = null) {
-        val call =
+        val (call, audio) =
             synchronized(lock) {
                 // A leave of its own is not the session ending under the call. Cancelling it from
                 // inside itself is harmless: detaching lets go whether or not it is cancelled, and
-                // the
-                // phase below is reached either way.
+                // the phase below is reached either way.
                 following?.cancel()
                 following = null
-                // Leaving turns the call's microphone off, which is not a mute.
-                hearing?.cancel()
-                hearing = null
+                watching?.cancel()
+                watching = null
                 phase = phase.leave()
                 stopLooking()
-                cameraOn.value = false
                 because?.let { stoppedBy.value = it }
                 left.value = true
-                joined.value.also { joined.value = null }
+                (joined.value to routing).also {
+                    joined.value = null
+                    routing = null
+                }
             }
         try {
-            call?.leave()
-            // Neither throws for the router being out of reach: closing tells it as a best effort.
-            when (held) {
-                Holding.Owned -> session.close()
-                Holding.Watching -> session.detach()
-                Holding.Handed -> Unit
+            // Whole, even from a coroutine that leaving cancelled: the SFU is told and WebRTC
+            // freed.
+            withContext(NonCancellable) {
+                call?.leave()
+                if (audio != null) {
+                    audio.stop()
+                    VoiceCallService.stop(context)
+                }
+                // Neither throws for the router being out of reach: closing tells it as a best
+                // effort.
+                when (held) {
+                    Holding.Owned -> session.close()
+                    Holding.Watching -> session.detach()
+                    Holding.Handed -> Unit
+                }
             }
         } finally {
             synchronized(lock) { phase = phase.left() }
         }
-    }
-
-    /**
-     * The shared Video client for the agents' user.
-     *
-     * Stream's Video SDK keeps one client per process and refuses a second, so one the host built
-     * without handing it over is used if it is signed in as the same user and refused otherwise.
-     */
-    private suspend fun client(): StreamVideo {
-        val backend = session.backend
-        val existing = StreamVideo.instanceOrNull()
-        if (existing != null && existing !== builtHere) {
-            if (existing.user.id != backend.user?.id) {
-                throw AgentsException.Configuration(
-                    "this process already has a StreamVideo, signed in as ${existing.user.id}: " +
-                        "sign it in as the user setUser named and hand it over with " +
-                        "agents.use(video), since Stream Video refuses a second"
-                )
-            }
-            backend.give(KIND, existing)
-        }
-        val video =
-            backend.shared(
-                KIND,
-                open = { build(backend, it) },
-                disconnect = { StreamVideo.removeClient() },
-            )
-        backend.checkConnectedAs("video", video.user.id, "call")
-        return video
-    }
-
-    private fun build(backend: Backend, credentials: StreamCredentials): StreamVideo {
-        // The provider is what the SDK calls when the token expires, an hour in. Asking the
-        // agents' token provider again is what keeps a long call from dropping.
-        val holding = AtomicReference(credentials.token)
-        val refresh =
-            object : TokenProvider {
-                override suspend fun loadToken(): String =
-                    backend.refreshedStreamToken(holding.get()).also(holding::set)
-            }
-        return StreamVideoBuilder(
-                context = context.applicationContext,
-                apiKey = credentials.apiKey,
-                user = User(id = credentials.user.id, name = credentials.user.name),
-                token = credentials.token,
-                tokenProvider = refresh,
-                // Video logs every request's URL by default, the key in its query included, in
-                // release
-                // builds too. Its own log level is left as it is.
-                loggingLevel = LoggingLevel(httpLoggingLevel = HttpLoggingLevel.NONE),
-                permissionCheck = VoicePermissions,
-            )
-            .build()
-            .also { builtHere = it }
     }
 
     public companion object {
@@ -568,43 +681,6 @@ private constructor(
         }
     }
 }
-
-/**
- * What a call with an agent needs from Android: the microphone, and the camera only while it is on.
- * Stream's own check goes by what the call allows, and an agent's call allows video, so it would
- * refuse a voice call without the camera permission.
- */
-private object VoicePermissions : StreamPermissionCheck {
-    override fun checkAndroidPermissionsGroup(
-        context: Context,
-        call: Call,
-    ): Pair<Boolean, Set<String>> {
-        val needed = buildSet {
-            add(Manifest.permission.RECORD_AUDIO)
-            if (call.camera.isEnabled.value) add(Manifest.permission.CAMERA)
-        }
-        val missing =
-            needed.filterTo(mutableSetOf()) {
-                context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
-            }
-        return missing.isEmpty() to missing
-    }
-
-    @Deprecated("Use checkAndroidPermissionsGroup instead")
-    override fun checkAndroidPermissions(context: Context, call: Call): Boolean =
-        checkAndroidPermissionsGroup(context, call).first
-}
-
-/**
- * Whether a microphone in [status] is muted, or null while it has none selected yet, which says
- * nothing either way.
- */
-internal fun mutedBy(status: DeviceStatus): Boolean? =
-    when (status) {
-        DeviceStatus.Enabled -> false
-        DeviceStatus.Disabled -> true
-        DeviceStatus.NotSelected -> null
-    }
 
 /**
  * What the agent is doing on a call: whether the call is [over] for this device, failed or left,
