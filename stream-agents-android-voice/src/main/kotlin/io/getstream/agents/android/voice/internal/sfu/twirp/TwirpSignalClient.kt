@@ -111,20 +111,17 @@ internal class TwirpSignalClient(
         var attempt = 0
         while (true) {
             attempt++
-            val failure: SfuSignalException
-            val again: Boolean
-            try {
-                val answered = exchange(rpc, url, body, answer)
-                val error = errorOf(answered) ?: return answered
-                failure = SfuSignalException(rpc, HTTP_OK, error)
-                again = error.should_retry && !error.isSessionFatal
-            } catch (e: SfuSignalException) {
-                failure = e
-                again = e.error == null && e.cause == null && e.httpStatus in 500..599
-            } catch (e: IOException) {
-                failure = SfuSignalException(rpc, null, null, e)
-                again = true
-            }
+            val (failure, again) =
+                try {
+                    val answered = exchange(rpc, url, body, answer)
+                    val error = errorOf(answered) ?: return answered
+                    SfuSignalException(rpc, HTTP_OK, error) to
+                        (error.should_retry && !error.isSessionFatal)
+                } catch (e: SfuSignalException) {
+                    e to (e.error == null && e.cause == null && e.httpStatus in 500..599)
+                } catch (e: IOException) {
+                    SfuSignalException(rpc, null, null, e) to true
+                }
             if (!again || attempt >= retry.maxAttempts) throw failure
             delay(retry.waitMs(attempt))
         }
