@@ -21,7 +21,7 @@ wire = "5.5.1"
 # Audio routing (speaker, wired, Bluetooth) for the voice module's calls.
 audioswitch = "1.2.0"
 # The audio-only WebRTC build. A local build until it is published: swap in the published version.
-stream-webrtc-audioonly = "156.0.7-ao2"
+stream-webrtc-audioonly = "156.0.7-ao4"
 # What stream-android-core 5.2.0 brings at runtime, so this adds no version an app does not get.
 lifecycle = "2.9.4"
 lifecycle-compose = "2.10.0"
