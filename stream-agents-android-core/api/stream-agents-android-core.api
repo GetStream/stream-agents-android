@@ -507,6 +507,7 @@ public final class io/getstream/agents/android/core/Backend : java/lang/AutoClos
 	public final fun checkConnectedAs (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public final fun clearUser ()V
 	public fun close ()V
+	public final fun coordinatorConnectionId ()Ljava/lang/String;
 	public final fun getApiKey ()Ljava/lang/String;
 	public final fun getAppContext ()Landroid/content/Context;
 	public final fun getAppId ()Ljava/lang/String;
