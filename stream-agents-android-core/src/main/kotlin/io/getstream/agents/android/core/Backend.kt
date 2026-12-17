@@ -287,6 +287,14 @@ public class Backend(
     internal val okHttp: OkHttpClient by lazy { okHttpClient ?: OkHttpClient() }
 
     /**
+     * The app's OkHttp client, or the one built here, for the voice module's own requests and
+     * sockets to Stream Video, so the app's interceptors, proxy and pinning apply to them too.
+     */
+    @InternalAgentsApi
+    public val streamHttp: OkHttpClient
+        get() = okHttp
+
+    /**
      * How long a client built next waits for the last user's to be disconnected: no longer than
      * OkHttp waits to connect and read an answer, since a token fetch or a connect can hang. Zero
      * when both of those wait for good, and so does this.
