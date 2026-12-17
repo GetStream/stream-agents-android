@@ -51,4 +51,9 @@
     <string name="stream_ai_voice_tool_status_completed">Completed</string>
     <string name="stream_ai_voice_tool_status_failed">Failed</string>
     <string name="stream_ai_voice_tool_status_cancelled">Cancelled</string>
+
+    <!-- The notification shown while a voice call runs -->
+    <string name="stream_ai_voice_call_channel">Voice calls</string>
+    <string name="stream_ai_voice_call_title">Voice call</string>
+    <string name="stream_ai_voice_call_text">Your microphone is on</string>
 </resources>

@@ -1,0 +1,144 @@
+/*
+ * Copyright (c) 2014-2026 Stream.io Inc. All rights reserved.
+ *
+ * Licensed under the Stream License;
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *    https://github.com/GetStream/stream-agents-android/blob/main/LICENSE
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package io.getstream.agents.android.voice.internal.service
+
+import android.Manifest
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** The call's microphone foreground service, its notification and its manifest entry. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class VoiceCallServiceTest {
+
+    private val app: Application = RuntimeEnvironment.getApplication()
+
+    @Test
+    fun startsWhenTheMicrophoneMayBeUsed() {
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+
+        VoiceCallService.start(app, "Juno")
+
+        val started = assertNotNull(shadowOf(app).nextStartedService)
+        assertEquals(VoiceCallService::class.java.name, started.component?.className)
+    }
+
+    @Test
+    fun startsNothingWithoutTheMicrophonePermission() {
+        shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+
+        VoiceCallService.start(app, "Juno")
+
+        assertNull(shadowOf(app).nextStartedService)
+    }
+
+    @Test
+    fun runsInTheForegroundAsAMicrophoneServiceWithTheCallsNotification() {
+        val service = Robolectric.buildService(VoiceCallService::class.java, started("Juno"))
+            .create()
+            .startCommand(0, 1)
+            .get()
+
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE, service.foregroundServiceType)
+        val shadow = shadowOf(service)
+        assertFalse(shadow.isForegroundStopped)
+        assertEquals(VoiceCallNotification.ID, shadow.lastForegroundNotificationId)
+        val notification = assertNotNull(shadow.lastForegroundNotification)
+        assertEquals("Juno", notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals(VoiceCallNotification.CHANNEL_ID, notification.channelId)
+        assertTrue((notification.flags and Notification.FLAG_ONGOING_EVENT) != 0)
+
+        val manager = app.getSystemService(NotificationManager::class.java)
+        val channel = assertNotNull(manager.getNotificationChannel(VoiceCallNotification.CHANNEL_ID))
+        assertEquals(NotificationManager.IMPORTANCE_LOW, channel.importance)
+    }
+
+    @Test
+    fun anEmptyTitleShowsTheGenericOne() {
+        val service = Robolectric.buildService(VoiceCallService::class.java, started(""))
+            .create()
+            .startCommand(0, 1)
+            .get()
+
+        val notification = assertNotNull(shadowOf(service).lastForegroundNotification)
+        assertEquals(
+            "Voice call",
+            notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString(),
+        )
+    }
+
+    @Test
+    fun stopsItselfWhenTheForegroundIsRefused() {
+        val controller = Robolectric.buildService(VoiceCallService::class.java, started("Juno"))
+        val service = controller.create().get()
+        shadowOf(service).setThrowInStartForeground(SecurityException("refused"))
+
+        controller.startCommand(0, 1)
+
+        assertTrue(shadowOf(service).isStoppedBySelf)
+    }
+
+    @Test
+    fun stopStopsTheService() {
+        VoiceCallService.stop(app)
+
+        val stopped = assertNotNull(shadowOf(app).nextStoppedService)
+        assertEquals(VoiceCallService::class.java.name, stopped.component?.className)
+    }
+
+    @Test
+    fun theManifestDeclaresAPrivateMicrophoneService() {
+        val info = app.packageManager.getServiceInfo(
+            ComponentName(app, VoiceCallService::class.java),
+            0,
+        )
+        assertFalse(info.exported)
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE, info.foregroundServiceType)
+
+        val requested = app.packageManager
+            .getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)
+            .requestedPermissions
+            .orEmpty()
+            .toSet()
+        assertTrue(Manifest.permission.FOREGROUND_SERVICE in requested)
+        assertTrue(Manifest.permission.FOREGROUND_SERVICE_MICROPHONE in requested)
+    }
+
+    /** The intent [VoiceCallService.start] starts the service with, for [title]. */
+    private fun started(title: String): Intent {
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        VoiceCallService.start(app, title)
+        return assertNotNull(shadowOf(app).nextStartedService)
+    }
+}

@@ -18,6 +18,10 @@
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- The call runs in a microphone foreground service of its own, VoiceCallService. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+
     <!--
         Stream Video declares these for ringing, telecom, screen sharing and livestreams. An agent's
         call joins without ringing and runs in the microphone-only call service kept below.
@@ -42,6 +46,11 @@
         tools:node="remove" />
 
     <application>
+        <service
+            android:name="io.getstream.agents.android.voice.internal.service.VoiceCallService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
         <service
             android:name="io.getstream.video.android.core.notifications.internal.service.CallService"
             tools:node="remove" />
