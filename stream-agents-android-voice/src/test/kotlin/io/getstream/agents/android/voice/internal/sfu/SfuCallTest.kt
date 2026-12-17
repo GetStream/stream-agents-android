@@ -1,0 +1,386 @@
+/*
+ * Copyright (c) 2014-2026 Stream.io Inc. All rights reserved.
+ *
+ * Licensed under the Stream License;
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *    https://github.com/GetStream/stream-agents-android/blob/main/LICENSE
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package io.getstream.agents.android.voice.internal.sfu
+
+import io.getstream.agents.android.voice.internal.sfu.audio.AudioRouting
+import io.getstream.agents.android.voice.internal.sfu.coordinator.CoordinatorJoin
+import io.getstream.agents.android.voice.internal.sfu.coordinator.JoinCredentials
+import io.getstream.agents.android.voice.internal.sfu.coordinator.NoCoordinatorLink
+import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
+import io.getstream.agents.android.voice.internal.sfu.proto.event.AudioLevel
+import io.getstream.agents.android.voice.internal.sfu.proto.event.AudioLevelChanged
+import io.getstream.agents.android.voice.internal.sfu.proto.event.CallEnded
+import io.getstream.agents.android.voice.internal.sfu.proto.event.Error as ErrorEvent
+import io.getstream.agents.android.voice.internal.sfu.proto.event.SfuEvent
+import io.getstream.agents.android.voice.internal.sfu.proto.event.SubscriberOffer
+import io.getstream.agents.android.voice.internal.sfu.proto.models.Error as SfuError
+import io.getstream.agents.android.voice.internal.sfu.proto.models.ErrorCode
+import io.getstream.agents.android.voice.internal.sfu.proto.models.ICETrickle
+import io.getstream.agents.android.voice.internal.sfu.proto.models.PeerType
+import io.getstream.agents.android.voice.internal.sfu.proto.models.TrackType
+import io.getstream.agents.android.voice.internal.sfu.proto.models.WebsocketReconnectStrategy
+import io.getstream.agents.android.voice.internal.sfu.proto.signal.ICERestartRequest
+import io.getstream.agents.android.voice.internal.sfu.proto.signal.SendAnswerRequest
+import io.getstream.agents.android.voice.internal.sfu.proto.signal.SetPublisherRequest
+import io.getstream.agents.android.voice.internal.sfu.proto.signal.UpdateMuteStatesRequest
+import io.getstream.agents.android.voice.internal.sfu.rtc.IceCandidateInit
+import io.getstream.agents.android.voice.internal.sfu.rtc.IceCandidates
+import io.getstream.agents.android.voice.internal.sfu.rtc.ScriptedPeerFactory
+import io.getstream.agents.android.voice.internal.sfu.rtc.SdpKind
+import io.getstream.agents.android.voice.internal.sfu.socket.SfuSocketClosed
+import io.getstream.agents.android.voice.until
+import java.nio.ByteBuffer
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.OkHttpClient
+
+/** [SfuCall] against a whole SFU on 127.0.0.1, with peer connections that have no WebRTC behind. */
+class SfuCallTest {
+    private val sfu = FakeSfu()
+    private val peers = ScriptedPeerFactory()
+    private val http = OkHttpClient()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val call = SfuCall(scope, dependencies(sfu.coordinator))
+
+    @AfterTest
+    fun tearDown() {
+        runBlocking { withTimeoutOrNull(5.seconds) { call.leave() } }
+        scope.cancel()
+        sfu.close()
+        http.dispatcher.executorService.shutdown()
+        http.connectionPool.evictAll()
+    }
+
+    @Test
+    fun `a join gets an SFU, joins it with audio-only offers and offers the microphone`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+
+            assertEquals(SfuConnection.Connected, call.state.value.connection)
+            assertEquals(1, sfu.coordinatorJoins.get())
+            val join = sfu.joins.single()
+            assertEquals(FakeSfu.TOKEN, join.token)
+            assertTrue(join.session_id.isNotEmpty())
+            assertEquals(join.session_id, call.state.value.localSessionId)
+            assertTrue("m=audio" in join.publisher_sdp)
+            assertFalse("m=video" in join.publisher_sdp)
+            assertFalse("m=video" in join.subscriber_sdp)
+            assertNotNull(join.client_details)
+            assertNull(join.reconnect_details)
+
+            val offered = sfu.await<SetPublisherRequest>("SetPublisher").single()
+            assertEquals(join.session_id, offered.session_id)
+            assertEquals(listOf(TrackType.TRACK_TYPE_AUDIO), offered.tracks.map { it.track_type })
+            val publisher = peers.publishers.single()
+            assertEquals(1, publisher.tracks.size)
+            assertEquals(SdpKind.ANSWER, publisher.remote?.first)
+        }
+
+    @Test
+    fun `who is on the call comes from the join and its audio levels`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+            until { "agent-session" in call.state.value.participants }
+            val me = call.state.value.localSessionId
+            assertEquals(true, call.state.value.participants[me]?.isLocal)
+            assertEquals(false, call.state.value.participants["agent-session"]?.isLocal)
+
+            sfu.send(
+                SfuEvent(
+                    audio_level_changed =
+                        AudioLevelChanged(
+                            audio_levels =
+                                listOf(
+                                    AudioLevel(
+                                        user_id = "agent",
+                                        session_id = "agent-session",
+                                        level = 0.5f,
+                                        is_speaking = true,
+                                    )
+                                )
+                        )
+                )
+            )
+
+            until { call.state.value.participants["agent-session"]?.isSpeaking == true }
+        }
+
+    @Test
+    fun `the SFU's offer is answered, with a candidate that came before it`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+            val candidate = IceCandidateInit("0", 0, CANDIDATE)
+
+            sfu.send(
+                SfuEvent(
+                    ice_trickle =
+                        ICETrickle(
+                            peer_type = PeerType.PEER_TYPE_SUBSCRIBER,
+                            ice_candidate = IceCandidates.encode(candidate),
+                        )
+                )
+            )
+            sfu.send(SfuEvent(subscriber_offer = SubscriberOffer(sdp = REMOTE_OFFER)))
+
+            val answer = sfu.await<SendAnswerRequest>("SendAnswer").single()
+            assertEquals(PeerType.PEER_TYPE_SUBSCRIBER, answer.peer_type)
+            assertEquals(sfu.joins.single().session_id, answer.session_id)
+            val subscriber = peers.subscribers.single()
+            assertEquals(SdpKind.OFFER, subscriber.remote?.first)
+            assertEquals(listOf(candidate), subscriber.applied)
+        }
+
+    @Test
+    fun `this device's candidates go to the SFU with its session and peer`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+
+            peers.publishers.single().gather(IceCandidateInit("0", 0, CANDIDATE))
+
+            val trickle = sfu.await<ICETrickle>("IceTrickle").single()
+            assertEquals(PeerType.PEER_TYPE_PUBLISHER_UNSPECIFIED, trickle.peer_type)
+            assertEquals(sfu.joins.single().session_id, trickle.session_id)
+            assertEquals(CANDIDATE, IceCandidates.decode(trickle.ice_candidate)?.candidate)
+        }
+
+    @Test
+    fun `a mute silences the track and the device, and tells the SFU`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+
+            call.setMuted(true)
+
+            val mute = sfu.await<UpdateMuteStatesRequest>("UpdateMuteStates").last()
+            assertEquals(sfu.joins.single().session_id, mute.session_id)
+            assertEquals(TrackType.TRACK_TYPE_AUDIO, mute.mute_states.single().track_type)
+            assertTrue(mute.mute_states.single().muted)
+            assertFalse(peers.publishers.single().tracks.single().isEnabled)
+            assertTrue(peers.micMuted)
+
+            call.setMuted(false)
+
+            until {
+                sfu.sent<UpdateMuteStatesRequest>("UpdateMuteStates")
+                    .lastOrNull()
+                    ?.mute_states
+                    ?.single()
+                    ?.muted == false
+            }
+            assertTrue(peers.publishers.single().tracks.single().isEnabled)
+            assertFalse(peers.micMuted)
+        }
+
+    @Test
+    fun `a call joined muted starts muted`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = true)
+
+            val mute = sfu.await<UpdateMuteStatesRequest>("UpdateMuteStates").single()
+            assertTrue(mute.mute_states.single().muted)
+            assertFalse(peers.publishers.single().tracks.single().isEnabled)
+            assertTrue(peers.micMuted)
+        }
+
+    @Test
+    fun `microphone samples are listened to through the call's WebRTC`() {
+        val listener: (ByteBuffer, Int, Int) -> Unit = { _, _, _ -> }
+
+        call.onMicSamples(listener)
+
+        assertSame(listener, peers.micSamples)
+    }
+
+    @Test
+    fun `a lost socket reconnects fast as the same session and restarts ICE on both sides`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+            val first = sfu.joins.single()
+
+            sfu.kill()
+
+            until(10) { sfu.joins.size == 2 }
+            val again = sfu.joins[1]
+            assertEquals(first.session_id, again.session_id)
+            assertEquals(FakeSfu.TOKEN, again.token)
+            val details = assertNotNull(again.reconnect_details)
+            assertEquals(
+                WebsocketReconnectStrategy.WEBSOCKET_RECONNECT_STRATEGY_FAST,
+                details.strategy,
+            )
+            assertEquals(1, details.reconnect_attempt)
+            assertEquals(FakeSfu.EDGE, details.from_sfu_id)
+            assertEquals(
+                listOf(TrackType.TRACK_TYPE_AUDIO),
+                details.announced_tracks.map { it.track_type },
+            )
+            assertTrue(details.subscriptions.isEmpty())
+
+            val offers = sfu.await<SetPublisherRequest>("SetPublisher", count = 2)
+            assertTrue("ufrag1" in offers[1].sdp, "the publisher's offer restarts ICE")
+            val restart = sfu.await<ICERestartRequest>("IceRestart").single()
+            assertEquals(PeerType.PEER_TYPE_SUBSCRIBER, restart.peer_type)
+            assertEquals(first.session_id, restart.session_id)
+            until { call.state.value.connection == SfuConnection.Connected }
+            assertEquals(1, sfu.coordinatorJoins.get())
+        }
+
+    @Test
+    fun `three failed fast reconnects ask for a rejoin`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+            sfu.refuseJoins.set(3)
+
+            sfu.kill()
+
+            val cause = withTimeout(30.seconds) { call.needsRejoin.first() }
+            assertIs<SfuSocketClosed>(cause)
+            assertIs<SfuConnection.Failed>(call.state.value.connection)
+            assertEquals(4, sfu.joins.size)
+            assertEquals(
+                listOf(1, 2, 3),
+                sfu.joins.drop(1).map { it.reconnect_details?.reconnect_attempt },
+            )
+        }
+
+    @Test
+    fun `an SFU asking for a rejoin gets one without a fast reconnect`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+
+            sfu.send(
+                SfuEvent(
+                    error =
+                        ErrorEvent(
+                            error =
+                                SfuError(
+                                    code = ErrorCode.ERROR_CODE_UNSPECIFIED,
+                                    message = "go elsewhere",
+                                ),
+                            reconnect_strategy =
+                                WebsocketReconnectStrategy.WEBSOCKET_RECONNECT_STRATEGY_REJOIN,
+                        )
+                )
+            )
+
+            val cause = withTimeout(5.seconds) { call.needsRejoin.first() }
+            assertIs<SfuSocketClosed>(cause)
+            assertEquals(1, sfu.joins.size)
+        }
+
+    @Test
+    fun `the SFU ending the call is heard and does not reconnect`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+
+            sfu.send(SfuEvent(call_ended = CallEnded()))
+
+            withTimeout(5.seconds) { call.ended.first() }
+            assertEquals(SfuConnection.Left, call.state.value.connection)
+            sfu.kill()
+            assertNull(withTimeoutOrNull(1.seconds) { until { sfu.joins.size > 1 } })
+        }
+
+    @Test
+    fun `leaving tells the SFU and frees the call's WebRTC, once`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+            val session = sfu.joins.single().session_id
+
+            call.leave("done")
+
+            until { sfu.requests.any { it.leave_call_request != null } }
+            val leave = sfu.requests.first { it.leave_call_request != null }.leave_call_request
+            assertEquals(session, leave?.session_id)
+            assertEquals("done", leave?.reason)
+            assertTrue(peers.publishers.single().closed)
+            assertTrue(peers.subscribers.single().closed)
+            assertTrue(peers.disposed)
+            assertEquals(SfuConnection.Left, call.state.value.connection)
+            assertTrue(call.state.value.participants.isEmpty())
+
+            call.leave("again")
+            assertEquals(1, sfu.requests.count { it.leave_call_request != null })
+        }
+
+    @Test
+    fun `a refused join fails the call and frees what it built`() =
+        runBlocking<Unit> {
+            val refusing =
+                object : CoordinatorJoin {
+                    override suspend fun join(
+                        callType: String,
+                        callId: String,
+                        create: Boolean,
+                        connectionId: String?,
+                    ): JoinCredentials = throw SfuJoinException(403, 17, "the join was refused")
+                }
+            val failing = SfuCall(scope, dependencies(refusing))
+
+            assertFailsWith<SfuJoinException> {
+                failing.join("agent", "call-1", create = true, muted = false)
+            }
+
+            assertIs<SfuConnection.Failed>(failing.state.value.connection)
+            assertTrue(peers.disposed)
+            assertTrue(sfu.joins.isEmpty())
+        }
+
+    private fun dependencies(join: CoordinatorJoin) =
+        SfuDependencies(
+            http = http,
+            join = join,
+            link = NoCoordinatorLink,
+            peers = peers,
+            audio = NoRouting,
+            clientHeaderLong =
+                "stream-agents-android-v0|os=Android 14|api_version=34|device_model=test",
+            clientHeaderShort = "stream-agents-android-v0",
+        )
+
+    private object NoRouting : AudioRouting {
+        override fun start(preferSpeaker: Boolean) = Unit
+
+        override fun stop() = Unit
+    }
+
+    private companion object {
+        const val CANDIDATE = "candidate:1 1 udp 2122260223 10.0.0.1 50000 typ host"
+
+        const val REMOTE_OFFER =
+            "v=0\r\no=- 5 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n" +
+                "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\na=sendonly\r\n" +
+                "a=msid:agentprefix:TRACK_TYPE_AUDIO track-1\r\n" +
+                "a=rtpmap:111 opus/48000/2\r\na=fmtp:111 minptime=10;stereo=1;useinbandfec=1\r\n"
+    }
+}

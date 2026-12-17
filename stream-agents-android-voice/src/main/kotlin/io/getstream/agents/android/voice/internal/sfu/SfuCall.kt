@@ -1,0 +1,485 @@
+/*
+ * Copyright (c) 2014-2026 Stream.io Inc. All rights reserved.
+ *
+ * Licensed under the Stream License;
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *    https://github.com/GetStream/stream-agents-android/blob/main/LICENSE
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package io.getstream.agents.android.voice.internal.sfu
+
+import io.getstream.agents.android.voice.internal.sfu.coordinator.JoinCredentials
+import io.getstream.agents.android.voice.internal.sfu.proto.event.JoinRequest
+import io.getstream.agents.android.voice.internal.sfu.proto.event.SfuEvent
+import io.getstream.agents.android.voice.internal.sfu.proto.models.ICETrickle
+import io.getstream.agents.android.voice.internal.sfu.proto.models.PeerType
+import io.getstream.agents.android.voice.internal.sfu.proto.models.TrackType
+import io.getstream.agents.android.voice.internal.sfu.proto.signal.TrackMuteState
+import io.getstream.agents.android.voice.internal.sfu.proto.signal.UpdateMuteStatesRequest
+import io.getstream.agents.android.voice.internal.sfu.rtc.IceState
+import io.getstream.agents.android.voice.internal.sfu.rtc.LocalAudio
+import io.getstream.agents.android.voice.internal.sfu.rtc.Publisher
+import io.getstream.agents.android.voice.internal.sfu.rtc.PublisherPeer
+import io.getstream.agents.android.voice.internal.sfu.rtc.RemoteAudioEvent
+import io.getstream.agents.android.voice.internal.sfu.rtc.RtcPeer
+import io.getstream.agents.android.voice.internal.sfu.rtc.Subscriber
+import io.getstream.agents.android.voice.internal.sfu.rtc.SubscriberPeer
+import io.getstream.agents.android.voice.internal.sfu.rtc.rtcWarn
+import io.getstream.agents.android.voice.internal.sfu.socket.SfuDisconnect
+import io.getstream.agents.android.voice.internal.sfu.socket.SfuSocketClosed
+import io.getstream.agents.android.voice.internal.sfu.socket.SfuSocketSession
+import io.getstream.agents.android.voice.internal.sfu.socket.SfuSocketState
+import io.getstream.agents.android.voice.internal.sfu.socket.described
+import io.getstream.agents.android.voice.internal.sfu.twirp.SignalClient
+import io.getstream.agents.android.voice.internal.sfu.twirp.TwirpSignalClient
+import java.nio.ByteBuffer
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.webrtc.AudioTrack
+
+/**
+ * One device on one audio call through Stream's SFU: asks the coordinator for an SFU, joins it as a
+ * new session, sends the microphone and plays everybody else's audio, and keeps the session up.
+ *
+ * Losing the SFU, a change of network, or ICE failing or disconnected for [ICE_GRACE_MS] reconnects
+ * fast: a new socket to the same SFU as the same session, then an ICE restart on both peer
+ * connections. When fast reconnects keep failing (see [Reconnector]), or the SFU asks for a rejoin,
+ * a migration or no reconnect, [needsRejoin] says so, and joining again is the caller's to do with
+ * a new [SfuCall].
+ *
+ * One-shot: it joins once, and [leave] frees everything, the WebRTC of [SfuDependencies.peers]
+ * included. Everything it does in the background runs one piece at a time on one thread.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies) {
+    private val job = SupervisorJob(scope.coroutineContext[Job])
+    private val work =
+        CoroutineScope(scope.coroutineContext + job + Dispatchers.Default.limitedParallelism(1))
+
+    private val _state = MutableStateFlow(SfuCallState())
+
+    /** Where the call is, and who is on it. */
+    val state: StateFlow<SfuCallState> = _state.asStateFlow()
+
+    private val _remoteAudio = MutableStateFlow<Map<String, AudioTrack>>(emptyMap())
+
+    /** The audio each other participant sends, by their session id, while it plays. */
+    val remoteAudio: StateFlow<Map<String, AudioTrack>> = _remoteAudio.asStateFlow()
+
+    private val rejoin = Channel<Throwable>(Channel.UNLIMITED)
+
+    /**
+     * Why this SFU session cannot go on, once reconnecting gave up. One collector. The call is
+     * [SfuConnection.Failed] by then; leave it, and join again with a new [SfuCall].
+     */
+    val needsRejoin: Flow<Throwable> = rejoin.receiveAsFlow()
+
+    private val endedHere = Channel<Unit>(Channel.UNLIMITED)
+
+    /** One item when the SFU, or the coordinator, says the call ended. One collector. */
+    val ended: Flow<Unit> = merge(endedHere.receiveAsFlow(), deps.link.callEnded)
+
+    private val started = AtomicBoolean(false)
+    private val leaving = AtomicBoolean(false)
+    private val freed = AtomicBoolean(false)
+    private val reconnector = Reconnector()
+    private val unifiedSessionId = UUID.randomUUID().toString()
+
+    /** The latest mute to tell the SFU about; only the last one counts. */
+    private val muteStates = Channel<Boolean>(Channel.CONFLATED)
+
+    @Volatile private var muted = false
+    @Volatile private var sessionId = ""
+    @Volatile private var credentials: JoinCredentials? = null
+    @Volatile private var signal: SignalClient? = null
+    @Volatile private var socket: SfuSocketSession? = null
+    @Volatile private var following: Job? = null
+    @Volatile private var publisherPeer: PublisherPeer? = null
+    @Volatile private var subscriberPeer: SubscriberPeer? = null
+    @Volatile private var publisher: Publisher? = null
+    @Volatile private var subscriber: Subscriber? = null
+    @Volatile private var microphone: LocalAudio? = null
+
+    /** The fast reconnect under way. Read and written on [work] only. */
+    private var reconnecting: Job? = null
+
+    /** Remote audio by media stream id. Read and written on [work] only. */
+    private val streams = LinkedHashMap<String, AudioTrack>()
+
+    /**
+     * Joins [callType]:[callId], creating it first when [create], with the microphone [muted] or
+     * not, and returns once the SFU answered and the microphone is offered.
+     *
+     * Throws what stopped it: `SfuJoinException` from the coordinator, [SfuSocketClosed] from the
+     * SFU's socket, `SfuSignalException` or `RtcException` from the offer. What it built is freed
+     * then, and the call is [SfuConnection.Failed]. A [leave] while it joins wins: the join returns
+     * without throwing.
+     */
+    suspend fun join(callType: String, callId: String, create: Boolean, muted: Boolean) {
+        check(started.compareAndSet(false, true)) { "An SFU call joins once" }
+        this.muted = muted
+        _state.update { it.copy(connection = SfuConnection.Joining) }
+        var joined = false
+        try {
+            val credentials = deps.join.join(callType, callId, create, deps.link.connectionId.value)
+            this.credentials = credentials
+            val signal =
+                TwirpSignalClient(
+                    deps.http,
+                    credentials.sfuUrl,
+                    { credentials.token },
+                    deps.clientHeaderShort,
+                )
+            this.signal = signal
+            val id = UUID.randomUUID().toString()
+            sessionId = id
+            _state.update { it.copy(localSessionId = id) }
+            val request =
+                JoinRequests.first(
+                    token = credentials.token,
+                    sessionId = id,
+                    unifiedSessionId = unifiedSessionId,
+                    subscriberSdp = deps.peers.throwawayOffer(publisher = false),
+                    publisherSdp = deps.peers.throwawayOffer(publisher = true),
+                )
+            val socket = connect(credentials, request)
+            if (leaving.get()) return
+
+            val publisherPeer = deps.peers.publisher(credentials.iceServers)
+            this.publisherPeer = publisherPeer
+            val subscriberPeer = deps.peers.subscriber(credentials.iceServers)
+            this.subscriberPeer = subscriberPeer
+            val publisher = Publisher(publisherPeer, signal) { sessionId }
+            this.publisher = publisher
+            subscriber = Subscriber(subscriberPeer, signal) { sessionId }
+            val microphone = deps.peers.localAudio()
+            this.microphone = microphone
+            muteHere(microphone, this.muted)
+            publisherPeer.addAudio(microphone)
+
+            follow(socket)
+            followPeer(publisherPeer, PeerType.PEER_TYPE_PUBLISHER_UNSPECIFIED)
+            followPeer(subscriberPeer, PeerType.PEER_TYPE_SUBSCRIBER)
+            work.launch { subscriberPeer.remoteAudio.collect { heard(it) } }
+
+            publisher.negotiate()
+            if (leaving.get()) return
+            work.launch { for (off in muteStates) tellMuted(off) }
+            if (this.muted) muteStates.trySend(true)
+            work.launch { deps.network.changes.collect { reconnect("the network changed") } }
+            _state.update {
+                if (it.connection == SfuConnection.Joining) {
+                    it.copy(connection = SfuConnection.Connected)
+                } else {
+                    it
+                }
+            }
+            joined = true
+        } catch (e: CancellationException) {
+            _state.update { it.copy(connection = SfuConnection.Left) }
+            throw e
+        } catch (e: Exception) {
+            if (leaving.get()) return
+            _state.update { it.copy(connection = SfuConnection.Failed(e)) }
+            throw e
+        } finally {
+            if (!joined) free()
+        }
+    }
+
+    /**
+     * Turns the microphone off or on: silence on the track, the audio device muted, and the SFU
+     * told. Before the microphone exists it is only remembered, and [join]'s own `muted` decides
+     * how the call starts.
+     */
+    fun setMuted(muted: Boolean) {
+        this.muted = muted
+        val microphone = microphone ?: return
+        muteHere(microphone, muted)
+        muteStates.trySend(muted)
+    }
+
+    /** What the microphone records, as 16-bit PCM, or null to stop listening. */
+    fun onMicSamples(listener: ((ByteBuffer, Int, Int) -> Unit)?) {
+        deps.peers.onMicSamples(listener)
+    }
+
+    /**
+     * Leaves the call: tells the SFU this session is leaving ([reason]), closes the socket and both
+     * peer connections, and frees the call's WebRTC. Idempotent. Never touches audio routing.
+     */
+    suspend fun leave(reason: String = "user") {
+        if (!leaving.compareAndSet(false, true)) return
+        job.cancelChildren()
+        val socket = socket
+        val id = sessionId
+        if (socket != null && id.isNotEmpty()) {
+            withContext(NonCancellable) { socket.leave(id, reason) }
+        }
+        free()
+        _remoteAudio.value = emptyMap()
+        _state.update { it.copy(connection = SfuConnection.Left, participants = emptyMap()) }
+        job.cancel()
+    }
+
+    /** Opens a socket to the SFU and sends [request] on it; throws [SfuSocketClosed] if refused. */
+    private suspend fun connect(
+        credentials: JoinCredentials,
+        request: JoinRequest,
+    ): SfuSocketSession {
+        val socket =
+            SfuSocketSession(credentials.wsEndpoint, deps.clientHeaderLong, deps.http, work)
+        this.socket = socket
+        socket.connect(request).getOrThrow()
+        return socket
+    }
+
+    /**
+     * Handles [socket]'s events in order until it ends, then reconnects if it ended other than by
+     * this side. Replaces whatever followed the socket before.
+     */
+    private fun follow(socket: SfuSocketSession) {
+        following?.cancel()
+        following =
+            work.launch {
+                socket.events.collect { handle(it) }
+                val ended = socket.state.value as? SfuSocketState.Disconnected ?: return@launch
+                if (socket === this@SfuCall.socket) lost(ended.cause)
+            }
+    }
+
+    /** Sends [peer]'s candidates to the SFU, and reconnects when its ICE stays down. */
+    private fun followPeer(peer: RtcPeer, type: PeerType) {
+        work.launch {
+            peer.localCandidates.collect { candidate ->
+                quietly("send an ICE candidate") {
+                    signal?.iceTrickle(
+                        ICETrickle(
+                            peer_type = type,
+                            ice_candidate = candidate,
+                            session_id = sessionId,
+                        )
+                    )
+                }
+            }
+        }
+        work.launch {
+            peer.iceState.collectLatest { ice ->
+                if (ice == IceState.FAILED || ice == IceState.DISCONNECTED) {
+                    delay(ICE_GRACE_MS)
+                    reconnect("ICE stayed ${ice.name.lowercase()}")
+                }
+            }
+        }
+    }
+
+    private suspend fun handle(event: SfuEvent) {
+        _state.update { it.reduce(event) }
+        publishRemoteAudio()
+        event.subscriber_offer?.let { offer ->
+            quietly("answer the SFU's offer") { subscriber?.onOffer(offer.sdp) }
+        }
+        event.ice_trickle?.let { trickle ->
+            val peer =
+                if (trickle.peer_type == PeerType.PEER_TYPE_SUBSCRIBER) subscriberPeer
+                else publisherPeer
+            quietly("add an ICE candidate") { peer?.addRemoteCandidate(trickle.ice_candidate) }
+        }
+        event.ice_restart?.let { restart ->
+            quietly("restart ICE") {
+                if (restart.peer_type == PeerType.PEER_TYPE_SUBSCRIBER) {
+                    subscriber?.restartIce()
+                } else {
+                    publisher?.negotiate(iceRestart = true)
+                }
+            }
+        }
+        if (event.call_ended != null) endedHere.trySend(Unit)
+    }
+
+    private fun heard(event: RemoteAudioEvent) {
+        when (event) {
+            is RemoteAudioEvent.Added -> streams[event.streamId] = event.track
+            is RemoteAudioEvent.Removed -> streams.remove(event.streamId)
+        }
+        publishRemoteAudio()
+    }
+
+    /** Puts each remote stream under the participant whose track lookup prefix names it. */
+    private fun publishRemoteAudio() {
+        val everyone = _state.value.participants.values
+        _remoteAudio.value = buildMap {
+            for ((stream, track) in streams) {
+                val prefix = stream.substringBefore(':')
+                everyone
+                    .firstOrNull { !it.isLocal && it.trackLookupPrefix == prefix }
+                    ?.let { put(it.sessionId, track) }
+            }
+        }
+    }
+
+    private fun muteHere(microphone: LocalAudio, muted: Boolean) {
+        microphone.setEnabled(!muted)
+        deps.peers.setMicMuted(muted)
+    }
+
+    private suspend fun tellMuted(muted: Boolean) {
+        quietly("tell the SFU about the microphone") {
+            signal?.updateMuteStates(
+                UpdateMuteStatesRequest(
+                    session_id = sessionId,
+                    mute_states =
+                        listOf(
+                            TrackMuteState(track_type = TrackType.TRACK_TYPE_AUDIO, muted = muted)
+                        ),
+                )
+            )
+        }
+    }
+
+    /** What to do about the socket ending for [cause]. On [work]. */
+    private fun lost(cause: SfuDisconnect) {
+        when (reconnector.onDisconnect(cause)) {
+            null -> Unit
+            Reconnector.Decision.Fast -> reconnect(described(cause))
+            Reconnector.Decision.Rejoin -> giveUp(SfuSocketClosed(cause))
+        }
+    }
+
+    /** Starts a fast reconnect, unless one is under way or the call is not up. On [work]. */
+    private fun reconnect(why: String) {
+        if (leaving.get() || reconnecting?.isActive == true) return
+        if (_state.value.connection != SfuConnection.Connected) return
+        rtcWarn("Reconnecting to the SFU: $why.")
+        reconnecting = work.launch { reconnectFast() }
+    }
+
+    private suspend fun reconnectFast() {
+        while (true) {
+            val attempt = reconnector.started()
+            _state.update { it.copy(connection = SfuConnection.Reconnecting(attempt)) }
+            val failure =
+                try {
+                    reconnectOnce(attempt)
+                    null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    e
+                }
+            if (failure == null) {
+                _state.update {
+                    if (it.connection is SfuConnection.Reconnecting) {
+                        it.copy(connection = SfuConnection.Connected)
+                    } else {
+                        it
+                    }
+                }
+                return
+            }
+            val refused =
+                (failure as? SfuSocketClosed)?.let {
+                    reconnector.onDisconnect(it.disconnect) == Reconnector.Decision.Rejoin
+                } == true
+            if (refused || reconnector.failed(nowMs()) == Reconnector.Decision.Rejoin) {
+                giveUp(failure)
+                return
+            }
+            rtcWarn("A fast reconnect failed: ${failure.javaClass.simpleName}.")
+            delay(reconnector.waitMs())
+        }
+    }
+
+    /**
+     * One fast reconnect: a new socket, the same session, the tracks it announced; then new ICE on
+     * both peer connections.
+     */
+    private suspend fun reconnectOnce(attempt: Int) {
+        val credentials = checkNotNull(credentials)
+        val publisher = checkNotNull(publisher)
+        val subscriber = checkNotNull(subscriber)
+        socket?.close()
+        val request =
+            JoinRequests.fast(
+                token = credentials.token,
+                sessionId = sessionId,
+                unifiedSessionId = unifiedSessionId,
+                subscriberSdp = deps.peers.throwawayOffer(publisher = false),
+                publisherSdp = deps.peers.throwawayOffer(publisher = true),
+                announced = publisher.announcedTracks(muted),
+                attempt = attempt,
+                fromSfuId = credentials.edgeName,
+            )
+        val socket = connect(credentials, request)
+        follow(socket)
+        publisher.negotiate(iceRestart = true)
+        subscriber.restartIce()
+    }
+
+    /** Ends this SFU session for [cause], and asks for a rejoin. On [work]. */
+    private fun giveUp(cause: Throwable) {
+        rtcWarn("The SFU session cannot go on: ${cause.javaClass.simpleName}.")
+        _state.update { it.copy(connection = SfuConnection.Failed(cause)) }
+        socket?.close()
+        rejoin.trySend(cause)
+    }
+
+    /** Closes the socket and both peer connections and frees the call's WebRTC, once. */
+    private fun free() {
+        if (!freed.compareAndSet(false, true)) return
+        job.cancelChildren()
+        socket?.close()
+        publisherPeer?.close()
+        subscriberPeer?.close()
+        deps.peers.dispose()
+    }
+
+    /**
+     * Runs [block], logging rather than throwing what WebRTC or the SFU refused: one signalling
+     * call failing is not the call failing, and a reconnect follows if the connection is gone.
+     */
+    private suspend fun quietly(what: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            rtcWarn("Could not $what: ${e.javaClass.simpleName}.")
+        }
+    }
+
+    private fun nowMs(): Long = System.nanoTime() / 1_000_000
+
+    companion object {
+        /** How long ICE may stay failed or disconnected before the call reconnects. */
+        const val ICE_GRACE_MS: Long = 3_000
+    }
+}
