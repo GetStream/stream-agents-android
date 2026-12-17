@@ -65,31 +65,37 @@ class VoiceCallServiceTest {
 
     @Test
     fun runsInTheForegroundAsAMicrophoneServiceWithTheCallsNotification() {
-        val service = Robolectric.buildService(VoiceCallService::class.java, started("Juno"))
-            .create()
-            .startCommand(0, 1)
-            .get()
+        val service =
+            Robolectric.buildService(VoiceCallService::class.java, started("Juno"))
+                .create()
+                .startCommand(0, 1)
+                .get()
 
         assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE, service.foregroundServiceType)
         val shadow = shadowOf(service)
         assertFalse(shadow.isForegroundStopped)
         assertEquals(VoiceCallNotification.ID, shadow.lastForegroundNotificationId)
         val notification = assertNotNull(shadow.lastForegroundNotification)
-        assertEquals("Juno", notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals(
+            "Juno",
+            notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString(),
+        )
         assertEquals(VoiceCallNotification.CHANNEL_ID, notification.channelId)
         assertTrue((notification.flags and Notification.FLAG_ONGOING_EVENT) != 0)
 
         val manager = app.getSystemService(NotificationManager::class.java)
-        val channel = assertNotNull(manager.getNotificationChannel(VoiceCallNotification.CHANNEL_ID))
+        val channel =
+            assertNotNull(manager.getNotificationChannel(VoiceCallNotification.CHANNEL_ID))
         assertEquals(NotificationManager.IMPORTANCE_LOW, channel.importance)
     }
 
     @Test
     fun anEmptyTitleShowsTheGenericOne() {
-        val service = Robolectric.buildService(VoiceCallService::class.java, started(""))
-            .create()
-            .startCommand(0, 1)
-            .get()
+        val service =
+            Robolectric.buildService(VoiceCallService::class.java, started(""))
+                .create()
+                .startCommand(0, 1)
+                .get()
 
         val notification = assertNotNull(shadowOf(service).lastForegroundNotification)
         assertEquals(
@@ -119,18 +125,17 @@ class VoiceCallServiceTest {
 
     @Test
     fun theManifestDeclaresAPrivateMicrophoneService() {
-        val info = app.packageManager.getServiceInfo(
-            ComponentName(app, VoiceCallService::class.java),
-            0,
-        )
+        val info =
+            app.packageManager.getServiceInfo(ComponentName(app, VoiceCallService::class.java), 0)
         assertFalse(info.exported)
         assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE, info.foregroundServiceType)
 
-        val requested = app.packageManager
-            .getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)
-            .requestedPermissions
-            .orEmpty()
-            .toSet()
+        val requested =
+            app.packageManager
+                .getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)
+                .requestedPermissions
+                .orEmpty()
+                .toSet()
         assertTrue(Manifest.permission.FOREGROUND_SERVICE in requested)
         assertTrue(Manifest.permission.FOREGROUND_SERVICE_MICROPHONE in requested)
     }

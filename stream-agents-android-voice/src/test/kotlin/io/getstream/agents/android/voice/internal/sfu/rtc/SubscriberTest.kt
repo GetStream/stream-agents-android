@@ -41,7 +41,8 @@ class SubscriberTest {
             "a=msid:prefix:TRACK_TYPE_AUDIO track-1\r\n" +
             "a=rtpmap:111 opus/48000/2\r\na=fmtp:111 minptime=10;stereo=1;useinbandfec=1\r\n"
 
-    private val videoSection = "m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:1\r\na=sendonly\r\na=rtpmap:96 VP8/90000\r\n"
+    private val videoSection =
+        "m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:1\r\na=sendonly\r\na=rtpmap:96 VP8/90000\r\n"
 
     @Test
     fun `the offer is answered with stereo, set locally and sent with the session id`() = runTest {
@@ -71,7 +72,9 @@ class SubscriberTest {
         assertEquals(1, signal.sent<SendAnswerRequest>().size)
         val warnings = Log.logged.drop(before).filter { it.priority == Log.WARN }
         assertTrue(warnings.any { "video" in it.message.orEmpty() })
-        assertTrue(warnings.none { "a=" in it.message.orEmpty() || "127.0.0.1" in it.message.orEmpty() })
+        assertTrue(
+            warnings.none { "a=" in it.message.orEmpty() || "127.0.0.1" in it.message.orEmpty() }
+        )
     }
 
     @Test

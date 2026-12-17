@@ -17,8 +17,8 @@
 package io.getstream.agents.android.voice.internal.sfu.rtc
 
 /**
- * One m-section of a session description: its media [kind] (`audio`, `video`, ...), [port] (0 is
- * a rejected section), `a=mid`, direction attribute, and the `a=msid` stream and track ids.
+ * One m-section of a session description: its media [kind] (`audio`, `video`, ...), [port] (0 is a
+ * rejected section), `a=mid`, direction attribute, and the `a=msid` stream and track ids.
  */
 internal data class SdpMedia(
     val kind: String,
@@ -44,14 +44,16 @@ internal object SdpTracks {
                 kind = mLine.getOrElse(0) { "" },
                 port = mLine.getOrNull(1)?.substringBefore('/')?.toIntOrNull(),
                 mid = lines.firstOrNull { it.startsWith("a=mid:") }?.removePrefix("a=mid:"),
-                direction = lines.firstOrNull { it.removePrefix("a=") in DIRECTIONS }?.removePrefix("a="),
+                direction =
+                    lines.firstOrNull { it.removePrefix("a=") in DIRECTIONS }?.removePrefix("a="),
                 msidStream = msid?.getOrNull(0),
                 msidTrack = msid?.getOrNull(1),
             )
         }
 
     /** The audio sections this side sends from, in order. */
-    fun sentAudio(sdp: String): List<SdpMedia> = media(sdp).filter { it.kind == "audio" && it.sends }
+    fun sentAudio(sdp: String): List<SdpMedia> =
+        media(sdp).filter { it.kind == "audio" && it.sends }
 
     /** Whether any section carries video, accepted or not. */
     fun hasVideo(sdp: String): Boolean = media(sdp).any { it.kind == "video" }
@@ -60,9 +62,8 @@ internal object SdpTracks {
 }
 
 /**
- * A session description cut into its session part and m-sections, as lines without their
- * separator, so a change to one line can be written back with the separator and the trailing one
- * it had.
+ * A session description cut into its session part and m-sections, as lines without their separator,
+ * so a change to one line can be written back with the separator and the trailing one it had.
  */
 internal class Sdp
 private constructor(
@@ -84,7 +85,8 @@ private constructor(
             val session = lines.takeWhile { !it.startsWith("m=") }
             val sections = mutableListOf<MutableList<String>>()
             for (line in lines.drop(session.size)) {
-                if (line.startsWith("m=")) sections += mutableListOf(line) else sections.last() += line
+                if (line.startsWith("m=")) sections += mutableListOf(line)
+                else sections.last() += line
             }
             return Sdp(session, sections, separator, trailing)
         }

@@ -48,8 +48,8 @@ import org.webrtc.SessionDescription
  * [RtcPeer] over a WebRTC `PeerConnection`, unified plan, one bundle. Audio only: the only
  * transceivers ever added are audio ones.
  *
- * Every channel is made before the connection, since WebRTC calls the observer from its own
- * thread as soon as the connection exists.
+ * Every channel is made before the connection, since WebRTC calls the observer from its own thread
+ * as soon as the connection exists.
  */
 internal open class WebRtcPeer(factory: PeerConnectionFactory, ice: List<IceServerDto>) :
     RtcPeer, PeerConnection.Observer {
@@ -70,8 +70,9 @@ internal open class WebRtcPeer(factory: PeerConnectionFactory, ice: List<IceServ
 
     override val localCandidates: Flow<String> = candidates.receiveAsFlow()
 
-    override suspend fun createOffer(iceRestart: Boolean): String =
-        create { connection.createOffer(it, if (iceRestart) RESTART else DEFAULT) }
+    override suspend fun createOffer(iceRestart: Boolean): String = create {
+        connection.createOffer(it, if (iceRestart) RESTART else DEFAULT)
+    }
 
     override suspend fun createAnswer(): String = create { connection.createAnswer(it, DEFAULT) }
 
@@ -159,7 +160,9 @@ internal open class WebRtcPeer(factory: PeerConnectionFactory, ice: List<IceServ
     override fun onIceCandidate(candidate: IceCandidate?) {
         candidate ?: return
         candidates.trySend(
-            IceCandidates.encode(IceCandidateInit(candidate.sdpMid, candidate.sdpMLineIndex, candidate.sdp))
+            IceCandidates.encode(
+                IceCandidateInit(candidate.sdpMid, candidate.sdpMLineIndex, candidate.sdp)
+            )
         )
     }
 

@@ -46,12 +46,13 @@ internal object IceCandidates {
             .toString()
 
     /**
-     * The candidate in [json], or null when it is not one: not JSON, no candidate line, or
-     * neither a mid nor an m-line index to place it by. An empty candidate (the end of a
-     * generation) is null too; WebRTC needs nothing for it.
+     * The candidate in [json], or null when it is not one: not JSON, no candidate line, or neither
+     * a mid nor an m-line index to place it by. An empty candidate (the end of a generation) is
+     * null too; WebRTC needs nothing for it.
      */
     fun decode(json: String): IceCandidateInit? {
-        val obj = runCatching { Json.parseToJsonElement(json) }.getOrNull() as? JsonObject ?: return null
+        val obj =
+            runCatching { Json.parseToJsonElement(json) }.getOrNull() as? JsonObject ?: return null
         val candidate = obj.string("candidate")?.takeIf { it.isNotEmpty() } ?: return null
         val mid = obj.string("sdpMid")
         val index = (obj["sdpMLineIndex"] as? JsonPrimitive)?.intOrNull

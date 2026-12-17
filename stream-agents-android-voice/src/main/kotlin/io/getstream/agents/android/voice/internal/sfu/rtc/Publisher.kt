@@ -39,9 +39,9 @@ internal class Publisher(
     @Volatile private var announcedOffer: String? = null
 
     /**
-     * Offer → local description → `SetPublisher` with the session id and the audio track by its
-     * mid → the SFU's answer as the remote description. With [iceRestart], the offer gathers new
-     * ICE credentials. Nothing is sent while no audio track is added.
+     * Offer → local description → `SetPublisher` with the session id and the audio track by its mid
+     * → the SFU's answer as the remote description. With [iceRestart], the offer gathers new ICE
+     * credentials. Nothing is sent while no audio track is added.
      */
     suspend fun negotiate(iceRestart: Boolean = false) {
         negotiating.withLock {
@@ -54,11 +54,7 @@ internal class Publisher(
             peer.setLocal(SdpKind.OFFER, offer)
             val response =
                 signal.setPublisher(
-                    SetPublisherRequest(
-                        sdp = offer,
-                        session_id = sessionId(),
-                        tracks = tracks,
-                    )
+                    SetPublisherRequest(sdp = offer, session_id = sessionId(), tracks = tracks)
                 )
             announcedOffer = offer
             peer.setRemote(SdpKind.ANSWER, response.sdp)

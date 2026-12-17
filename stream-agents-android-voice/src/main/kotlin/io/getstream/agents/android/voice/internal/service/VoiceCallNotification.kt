@@ -40,7 +40,9 @@ internal object VoiceCallNotification {
         ensureChannel(context)
         return NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.stream_agents_ic_call)
-            .setContentTitle(title.ifEmpty { context.getString(R.string.stream_ai_voice_call_title) })
+            .setContentTitle(
+                title.ifEmpty { context.getString(R.string.stream_ai_voice_call_title) }
+            )
             .setContentText(context.getString(R.string.stream_ai_voice_call_text))
             .setContentIntent(openApp(context))
             .setCategory(NotificationCompat.CATEGORY_CALL)

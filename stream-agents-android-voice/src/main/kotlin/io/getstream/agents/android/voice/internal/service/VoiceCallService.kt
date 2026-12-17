@@ -32,8 +32,8 @@ import androidx.core.content.ContextCompat
  * The microphone foreground service a voice call runs in, so the call keeps its microphone while
  * the app is in the background.
  *
- * It declares only the `microphone` type: the camera closes when the app goes to the background,
- * so the call never needs it there. Start it with [start] once the call is joined and stop it with
+ * It declares only the `microphone` type: the camera closes when the app goes to the background, so
+ * the call never needs it there. Start it with [start] once the call is joined and stop it with
  * [stop] when the call ends.
  */
 internal class VoiceCallService : Service() {

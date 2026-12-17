@@ -82,7 +82,8 @@ class PublisherTest {
         peer.addAudio(FakeLocalAudio("mic"))
         publisher.negotiate()
         peer.addAudio(FakeLocalAudio("second"))
-        signal.refuseNext = SfuError(code = ErrorCode.ERROR_CODE_REQUEST_VALIDATION_FAILED, message = "no")
+        signal.refuseNext =
+            SfuError(code = ErrorCode.ERROR_CODE_REQUEST_VALIDATION_FAILED, message = "no")
 
         val error = assertFailsWith<SfuSignalException> { publisher.negotiate() }
 

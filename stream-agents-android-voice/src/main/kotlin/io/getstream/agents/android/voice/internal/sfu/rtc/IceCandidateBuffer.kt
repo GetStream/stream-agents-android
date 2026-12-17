@@ -17,8 +17,8 @@
 package io.getstream.agents.android.voice.internal.sfu.rtc
 
 /**
- * Remote candidates that came before the remote description, which WebRTC cannot take until one
- * is set. Thread safe; it keeps at most [capacity], dropping the oldest.
+ * Remote candidates that came before the remote description, which WebRTC cannot take until one is
+ * set. Thread safe; it keeps at most [capacity], dropping the oldest.
  */
 internal class IceCandidateBuffer(private val capacity: Int = 128) {
     private val pending = ArrayDeque<IceCandidateInit>()

@@ -23,7 +23,8 @@ import kotlin.test.assertTrue
 
 class StereoSdpTest {
     private fun sdp(vararg sections: String) =
-        (listOf("v=0", "o=- 1 2 IN IP4 127.0.0.1", "s=-", "t=0 0") + sections.flatMap { it.lines() })
+        (listOf("v=0", "o=- 1 2 IN IP4 127.0.0.1", "s=-", "t=0 0") +
+                sections.flatMap { it.lines() })
             .joinToString("\r\n", postfix = "\r\n")
 
     private fun audio(mid: String, fmtp: String, direction: String = "sendonly") =
@@ -77,10 +78,15 @@ class StereoSdpTest {
 
     @Test
     fun `the payload type is read from the rtpmap, whatever its number, and LF endings are kept`() {
-        val offer = "v=0\nm=audio 9 RTP/SAVPF 109\na=mid:a\na=fmtp:109 stereo=1\na=rtpmap:109 OPUS/48000/2\n"
-        val answer = "v=0\nm=audio 9 RTP/SAVPF 109\na=mid:a\na=rtpmap:109 opus/48000/2\na=fmtp:109 minptime=10\n"
+        val offer =
+            "v=0\nm=audio 9 RTP/SAVPF 109\na=mid:a\na=fmtp:109 stereo=1\na=rtpmap:109 OPUS/48000/2\n"
+        val answer =
+            "v=0\nm=audio 9 RTP/SAVPF 109\na=mid:a\na=rtpmap:109 opus/48000/2\na=fmtp:109 minptime=10\n"
 
-        assertEquals(answer.replace("minptime=10", "minptime=10;stereo=1"), StereoSdp.enable(offer, answer))
+        assertEquals(
+            answer.replace("minptime=10", "minptime=10;stereo=1"),
+            StereoSdp.enable(offer, answer),
+        )
     }
 
     @Test

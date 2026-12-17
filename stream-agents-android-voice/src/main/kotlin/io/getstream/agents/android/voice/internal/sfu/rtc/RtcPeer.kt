@@ -41,8 +41,8 @@ internal enum class IceState {
 }
 
 /**
- * One peer connection to the SFU, audio only. Session descriptions are SDP text; ICE candidates
- * are the JSON the SFU carries in `ICETrickle.ice_candidate`.
+ * One peer connection to the SFU, audio only. Session descriptions are SDP text; ICE candidates are
+ * the JSON the SFU carries in `ICETrickle.ice_candidate`.
  *
  * Every suspending call throws [RtcException] when WebRTC refuses it.
  */
@@ -86,8 +86,8 @@ internal interface SubscriberPeer : RtcPeer {
 }
 
 /**
- * A remote audio track arriving or leaving, by its media stream id. The SFU names a stream
- * `<track lookup prefix>:<track type>`, which says whose it is.
+ * A remote audio track arriving or leaving, by its media stream id. The SFU names a stream `<track
+ * lookup prefix>:<track type>`, which says whose it is.
  */
 internal sealed interface RemoteAudioEvent {
     val streamId: String

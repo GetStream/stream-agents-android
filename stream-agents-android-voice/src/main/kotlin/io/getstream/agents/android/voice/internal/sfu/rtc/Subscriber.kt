@@ -48,12 +48,12 @@ internal class Subscriber(
             val answer = StereoSdp.enable(offer = sdp, answer = peer.createAnswer())
             peer.setLocal(SdpKind.ANSWER, answer)
             signal.sendAnswer(
-                    SendAnswerRequest(
-                        peer_type = PeerType.PEER_TYPE_SUBSCRIBER,
-                        sdp = answer,
-                        session_id = sessionId(),
-                    )
+                SendAnswerRequest(
+                    peer_type = PeerType.PEER_TYPE_SUBSCRIBER,
+                    sdp = answer,
+                    session_id = sessionId(),
                 )
+            )
         }
     }
 

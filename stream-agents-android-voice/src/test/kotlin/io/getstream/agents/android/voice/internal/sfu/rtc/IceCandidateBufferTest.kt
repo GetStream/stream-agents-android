@@ -24,7 +24,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 class IceCandidateBufferTest {
-    private fun candidate(n: Int) = IceCandidateInit("0", 0, "candidate:$n 1 udp 2122260223 10.0.0.$n 5000 typ host")
+    private fun candidate(n: Int) =
+        IceCandidateInit("0", 0, "candidate:$n 1 udp 2122260223 10.0.0.$n 5000 typ host")
 
     @Test
     fun `candidates before the remote description are kept, then handed over in order`() {
@@ -83,7 +84,9 @@ class IceCandidateBufferTest {
     fun `the SFU's candidate is read with or without a mid or a fragment`() {
         assertEquals(
             IceCandidateInit("1", 1, "candidate:x"),
-            IceCandidates.decode("""{"candidate":"candidate:x","sdpMid":"1","sdpMLineIndex":1,"usernameFragment":null}"""),
+            IceCandidates.decode(
+                """{"candidate":"candidate:x","sdpMid":"1","sdpMLineIndex":1,"usernameFragment":null}"""
+            ),
         )
         assertEquals(
             IceCandidateInit(null, 2, "candidate:y"),

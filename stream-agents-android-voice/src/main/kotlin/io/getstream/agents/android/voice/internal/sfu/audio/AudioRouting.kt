@@ -19,14 +19,14 @@ package io.getstream.agents.android.voice.internal.sfu.audio
 /**
  * Where a call's audio is played and recorded from, for as long as the call runs.
  *
- * [start] puts the device in `MODE_IN_COMMUNICATION` and takes audio focus; [stop] gives focus
- * back and returns the device to the mode it had before, `MODE_NORMAL` when that was a call mode.
+ * [start] puts the device in `MODE_IN_COMMUNICATION` and takes audio focus; [stop] gives focus back
+ * and returns the device to the mode it had before, `MODE_NORMAL` when that was a call mode.
  */
 internal interface AudioRouting {
     /**
      * Starts routing the call's audio. A Bluetooth or wired headset wins when one is connected;
-     * otherwise the speaker when [preferSpeaker], else the earpiece. Calling it again while
-     * started changes nothing.
+     * otherwise the speaker when [preferSpeaker], else the earpiece. Calling it again while started
+     * changes nothing.
      */
     fun start(preferSpeaker: Boolean = true)
 

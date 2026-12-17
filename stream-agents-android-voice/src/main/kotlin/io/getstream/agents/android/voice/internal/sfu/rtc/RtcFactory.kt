@@ -108,14 +108,18 @@ internal class RtcFactory(context: Context) : PeerFactory {
     private val factoryLazy = lazy {
         check(!disposed.get()) { "The call's WebRTC was already disposed." }
         initialize(context)
-        PeerConnectionFactory.builder().setAudioDeviceModule(audioDevice).createPeerConnectionFactory()
+        PeerConnectionFactory.builder()
+            .setAudioDeviceModule(audioDevice)
+            .createPeerConnectionFactory()
     }
 
     private val factory: PeerConnectionFactory by factoryLazy
 
-    override fun publisher(ice: List<IceServerDto>): PublisherPeer = WebRtcPublisherPeer(factory, ice)
+    override fun publisher(ice: List<IceServerDto>): PublisherPeer =
+        WebRtcPublisherPeer(factory, ice)
 
-    override fun subscriber(ice: List<IceServerDto>): SubscriberPeer = WebRtcSubscriberPeer(factory, ice)
+    override fun subscriber(ice: List<IceServerDto>): SubscriberPeer =
+        WebRtcSubscriberPeer(factory, ice)
 
     override suspend fun throwawayOffer(publisher: Boolean): String {
         val peer = WebRtcPeer(factory, emptyList())

@@ -125,23 +125,22 @@ internal class ScriptedPeer(
     }
 
     companion object {
-        fun offer(tracks: List<LocalAudio>, ufrag: String = "ufrag0"): String =
-            buildString {
-                append("v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n")
-                if (tracks.isNotEmpty()) {
-                    append("a=group:BUNDLE ${tracks.indices.joinToString(" ")}\r\n")
-                }
-                tracks.forEachIndexed { mid, track ->
-                    append("m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n")
-                    append("c=IN IP4 0.0.0.0\r\n")
-                    append("a=ice-ufrag:$ufrag\r\n")
-                    append("a=mid:$mid\r\n")
-                    append("a=sendonly\r\n")
-                    append("a=msid:stream$mid ${track.trackId}\r\n")
-                    append("a=rtpmap:111 opus/48000/2\r\n")
-                    append("a=fmtp:111 minptime=10;useinbandfec=1\r\n")
-                }
+        fun offer(tracks: List<LocalAudio>, ufrag: String = "ufrag0"): String = buildString {
+            append("v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n")
+            if (tracks.isNotEmpty()) {
+                append("a=group:BUNDLE ${tracks.indices.joinToString(" ")}\r\n")
             }
+            tracks.forEachIndexed { mid, track ->
+                append("m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n")
+                append("c=IN IP4 0.0.0.0\r\n")
+                append("a=ice-ufrag:$ufrag\r\n")
+                append("a=mid:$mid\r\n")
+                append("a=sendonly\r\n")
+                append("a=msid:stream$mid ${track.trackId}\r\n")
+                append("a=rtpmap:111 opus/48000/2\r\n")
+                append("a=fmtp:111 minptime=10;useinbandfec=1\r\n")
+            }
+        }
 
         const val MONO_ANSWER: String =
             "v=0\r\no=- 3 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n" +
@@ -175,9 +174,11 @@ internal class ScriptedPeerFactory : PeerFactory {
 
     private var tracks = 0
 
-    override fun publisher(ice: List<IceServerDto>): PublisherPeer = ScriptedPeer().also { publishers += it }
+    override fun publisher(ice: List<IceServerDto>): PublisherPeer =
+        ScriptedPeer().also { publishers += it }
 
-    override fun subscriber(ice: List<IceServerDto>): SubscriberPeer = ScriptedPeer().also { subscribers += it }
+    override fun subscriber(ice: List<IceServerDto>): SubscriberPeer =
+        ScriptedPeer().also { subscribers += it }
 
     /** The capabilities offer of a single audio transceiver, as the real factory makes. */
     override suspend fun throwawayOffer(publisher: Boolean): String =

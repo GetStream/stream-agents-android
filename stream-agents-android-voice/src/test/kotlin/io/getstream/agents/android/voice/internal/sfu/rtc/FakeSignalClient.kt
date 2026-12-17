@@ -33,8 +33,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * The SFU's signalling calls with no network: it keeps every request it was sent, in order, and
- * answers as scripted. As the real client does, a call the SFU refused throws
- * [SfuSignalException] with the SFU's error.
+ * answers as scripted. As the real client does, a call the SFU refused throws [SfuSignalException]
+ * with the SFU's error.
  */
 internal class FakeSignalClient(
     /** The SDP `SetPublisher` answers with. */
@@ -63,7 +63,9 @@ internal class FakeSignalClient(
         return ICETrickleResponse()
     }
 
-    override suspend fun updateMuteStates(request: UpdateMuteStatesRequest): UpdateMuteStatesResponse {
+    override suspend fun updateMuteStates(
+        request: UpdateMuteStatesRequest
+    ): UpdateMuteStatesResponse {
         record("UpdateMuteStates", request)
         return UpdateMuteStatesResponse()
     }
