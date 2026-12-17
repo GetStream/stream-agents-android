@@ -17,8 +17,10 @@
 package io.getstream.agents.android.voice.internal.sfu.coordinator
 
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -164,16 +166,22 @@ internal class RestCoordinatorJoin(
                 .header("X-Stream-Client", clientHeader)
                 .post(body.toRequestBody(JSON))
                 .build()
-        return http.newCall(request).await().use { response ->
-            val text = response.body.string()
-            val envelope = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
-            Answer(
-                status = response.code,
-                code = (envelope?.get("code") as? JsonPrimitive)?.intOrNull,
-                message =
-                    (envelope?.get("message") as? JsonPrimitive)?.takeIf { it.isString }?.content,
-                body = text,
-            )
+        // The body is read off the caller's thread, which can be the main one.
+        return withContext(Dispatchers.IO) {
+            http.newCall(request).await().use { response ->
+                val text = response.body.string()
+                val envelope =
+                    runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+                Answer(
+                    status = response.code,
+                    code = (envelope?.get("code") as? JsonPrimitive)?.intOrNull,
+                    message =
+                        (envelope?.get("message") as? JsonPrimitive)
+                            ?.takeIf { it.isString }
+                            ?.content,
+                    body = text,
+                )
+            }
         }
     }
 

@@ -353,6 +353,7 @@ private constructor(
             // The coordinator, the SFU, WebRTC and the host's token provider throw what they
             // throw; all of it is a call that did not start, which is what `failure` reports.
             error = e
+            Log.w(TAG, "The call could not be joined: ${e.javaClass.simpleName}")
         } finally {
             synchronized(lock) { pending = null }
             joining?.leave("join failed")

@@ -31,8 +31,10 @@ import io.getstream.agents.android.voice.internal.sfu.proto.signal.UpdateMuteSta
 import io.getstream.agents.android.voice.internal.sfu.proto.signal.UpdateMuteStatesResponse
 import java.io.IOException
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
@@ -144,14 +146,17 @@ internal class TwirpSignalClient(
                 .header("Accept", PROTOBUF)
                 .post(body.toRequestBody(PROTOBUF.toMediaType()))
                 .build()
-        http.newCall(request).await().use { response ->
-            if (!response.isSuccessful) throw SfuSignalException(rpc, response.code, null)
-            // A read that fails here is the connection's, and is tried again as one.
-            val bytes = response.body.bytes()
-            return try {
-                answer.decode(bytes)
-            } catch (e: IOException) {
-                throw SfuSignalException(rpc, response.code, null, e)
+        // The body is read off the caller's thread, which can be the main one.
+        return withContext(Dispatchers.IO) {
+            http.newCall(request).await().use { response ->
+                if (!response.isSuccessful) throw SfuSignalException(rpc, response.code, null)
+                // A read that fails here is the connection's, and is tried again as one.
+                val bytes = response.body.bytes()
+                try {
+                    answer.decode(bytes)
+                } catch (e: IOException) {
+                    throw SfuSignalException(rpc, response.code, null, e)
+                }
             }
         }
     }
