@@ -30,7 +30,11 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -70,10 +74,19 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 current.value = voice
                 voice.join()
-                // The agent leaving is the call being over, so let go of it and offer to start
-                // another rather than leaving dead controls on screen.
+                // The agent leaving is the call being over, and so is the call failing, as it is
+                // joined or any time after: let go of it, which takes the agent off it, and offer
+                // to start another rather than leaving dead controls on screen.
                 watching = launch {
-                    voice.session.socketState.first { it.state == SessionSocketState.State.Ended }
+                    val over =
+                        voice.session.socketState
+                            .filter { it.state == SessionSocketState.State.Ended }
+                            .map { null }
+                    val lost = merge(over, voice.failure.filterNotNull()).first()
+                    // A session that ended says so as a failure too, and is not one.
+                    val ended =
+                        voice.session.socketState.value.state == SessionSocketState.State.Ended
+                    if (lost != null && !ended) failed.value = lost.message
                     hangUp()
                 }
             } catch (e: AgentsException) {

@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -240,6 +241,15 @@ fun VoiceMode(viewModel: ChatViewModel, session: AgentSession, modifier: Modifie
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 )
+            }
+            if (current == null && failure != null) {
+                // No call any more, or none yet: nothing to mute or hang up, only to try again.
+                Button(
+                    onClick = viewModel::callAgain,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 24.dp),
+                ) {
+                    Text("Call again")
+                }
             }
             if (current != null) {
                 CallControls(
