@@ -597,7 +597,12 @@ private constructor(
         )
     }
 
+    /**
+     * Leaves the call and lets go of the session as [held] says. Never from inside [watching]: it
+     * waits for that to stop.
+     */
     private suspend fun leaveCall(held: Holding, because: AgentsException? = null) {
+        var watched: Job? = null
         val (call, audio) =
             synchronized(lock) {
                 // A leave of its own is not the session ending under the call. Cancelling it from
@@ -605,6 +610,7 @@ private constructor(
                 // the phase below is reached either way.
                 following?.cancel()
                 following = null
+                watched = watching
                 watching?.cancel()
                 watching = null
                 phase = phase.leave()
@@ -620,9 +626,14 @@ private constructor(
             // Whole, even from a coroutine that leaving cancelled: the SFU is told and WebRTC
             // freed.
             withContext(NonCancellable) {
-                call?.leave()
+                // Cancelled is not stopped: the meter takes its sink off the agent's track as it
+                // stops, and the call frees that track. One after the other, never both at once.
+                watched?.join()
+                // Whatever WebRTC throws while it is freed, the rest of the hang-up still happens:
+                // the routing, the service and the session are let go of.
+                finishing("leave the call") { call?.leave() }
                 if (audio != null) {
-                    audio.stop()
+                    finishing("stop the call's audio routing") { audio.stop() }
                     VoiceCallService.stop(context)
                 }
                 // Neither throws for the router being out of reach: closing tells it as a best
@@ -635,6 +646,17 @@ private constructor(
             }
         } finally {
             synchronized(lock) { phase = phase.left() }
+        }
+    }
+
+    /** Runs one step of a hang-up, logging rather than throwing what it failed with. */
+    private suspend fun finishing(what: String, step: suspend () -> Unit) {
+        try {
+            step()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not $what: ${e.javaClass.simpleName}")
         }
     }
 
