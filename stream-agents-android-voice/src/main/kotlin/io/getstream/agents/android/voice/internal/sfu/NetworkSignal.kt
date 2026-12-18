@@ -19,8 +19,11 @@ package io.getstream.agents.android.voice.internal.sfu
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import io.getstream.agents.android.voice.internal.sfu.rtc.rtcWarn
+import java.io.IOException
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -33,11 +36,40 @@ internal interface NetworkSignal {
      * network hears that from its socket and its peer connections.
      */
     val changes: Flow<Unit>
+
+    /**
+     * Whether the device has a network now. With none, a reconnect or a rejoin can only fail, so
+     * they wait for one rather than spend their tries. True when it cannot be told.
+     */
+    fun isOnline(): Boolean
 }
 
-/** No network changes are heard; the socket's health and ICE still are. */
+/**
+ * Waits until the device has a network, for [limitMs] at most, and returns whether it has one. It
+ * looks every [NETWORK_POLL_MS]: a network that comes back is not always announced.
+ */
+internal suspend fun NetworkSignal.awaitOnline(limitMs: Long): Boolean {
+    var waited = 0L
+    while (!isOnline()) {
+        if (waited >= limitMs) return false
+        delay(NETWORK_POLL_MS)
+        waited += NETWORK_POLL_MS
+    }
+    return true
+}
+
+internal const val NETWORK_POLL_MS: Long = 500
+
+/** The call lost the SFU for longer than it can come back from by the way it was trying. */
+internal class SfuLostTooLong(message: String) : IOException(message)
+
+/**
+ * No network changes are heard, and the device counts as online; the socket's health and ICE say.
+ */
 internal object NoNetworkSignal : NetworkSignal {
     override val changes: Flow<Unit> = emptyFlow()
+
+    override fun isOnline(): Boolean = true
 }
 
 /**
@@ -48,6 +80,18 @@ internal object NoNetworkSignal : NetworkSignal {
 internal class AndroidNetworkSignal(context: Context) : NetworkSignal {
     private val connectivity =
         (context.applicationContext ?: context).getSystemService(ConnectivityManager::class.java)
+
+    override fun isOnline(): Boolean {
+        val manager = connectivity ?: return true
+        return try {
+            val network = manager.activeNetwork ?: return false
+            manager
+                .getNetworkCapabilities(network)
+                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ?: false
+        } catch (_: SecurityException) {
+            true
+        }
+    }
 
     override val changes: Flow<Unit> = callbackFlow {
         val manager = connectivity

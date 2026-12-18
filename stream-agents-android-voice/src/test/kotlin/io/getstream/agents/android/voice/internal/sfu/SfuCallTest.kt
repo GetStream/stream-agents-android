@@ -65,6 +65,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -76,6 +78,7 @@ import okhttp3.OkHttpClient
 class SfuCallTest {
     private val sfu = FakeSfu()
     private val peers = ScriptedPeerFactory()
+    private val network = FakeNetwork()
     private val http = OkHttpClient()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val call = SfuCall(scope, dependencies(sfu.coordinator))
@@ -375,6 +378,64 @@ class SfuCallTest {
         }
 
     @Test
+    fun `with no network a reconnect waits for one, and spends no try meanwhile`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+            network.online = false
+
+            sfu.kill()
+            until { call.state.value.connection is SfuConnection.Reconnecting }
+            // Longer than three tries over no network took before they gave the session up.
+            delay(7_000)
+
+            assertIs<SfuConnection.Reconnecting>(call.state.value.connection)
+            assertEquals(1, sfu.joins.size)
+            network.online = true
+
+            until(10) { sfu.joins.size == 2 }
+            val details = assertNotNull(sfu.joins[1].reconnect_details)
+            assertEquals(1, details.reconnect_attempt)
+            assertEquals(sfu.joins[0].session_id, sfu.joins[1].session_id)
+            until { call.state.value.connection == SfuConnection.Connected }
+        }
+
+    @Test
+    fun `a network back after the SFU let go of the session asks for a rejoin at once`() =
+        runBlocking<Unit> {
+            sfu.fastReconnectDeadlineSeconds = 1
+            call.join("agent", "call-1", create = true, muted = false)
+            network.online = false
+
+            sfu.kill()
+            until { call.state.value.connection is SfuConnection.Reconnecting }
+            delay(2_000)
+            assertNull(withTimeoutOrNull(500) { call.needsRejoin.first() })
+            network.online = true
+
+            val cause = withTimeout(5.seconds) { call.needsRejoin.first() }
+            assertIs<SfuLostTooLong>(cause)
+            assertIs<SfuConnection.Failed>(call.state.value.connection)
+            assertEquals(1, sfu.joins.size, "no fast reconnect the SFU would refuse")
+        }
+
+    @Test
+    fun `a network that never comes back gives the session up after the limit`() =
+        runBlocking<Unit> {
+            val patient = SfuCall(scope, dependencies(sfu.coordinator, offlineLimitMs = 1_500))
+            patient.join("agent", "call-1", create = true, muted = false)
+            network.online = false
+
+            sfu.kill()
+
+            assertNull(withTimeoutOrNull(1_000) { patient.needsRejoin.first() })
+            val cause = withTimeout(5.seconds) { patient.needsRejoin.first() }
+            assertIs<SfuLostTooLong>(cause)
+            assertIs<SfuConnection.Failed>(patient.state.value.connection)
+            assertEquals(1, sfu.joins.size)
+            patient.leave()
+        }
+
+    @Test
     fun `three failed fast reconnects ask for a rejoin`() =
         runBlocking<Unit> {
             call.join("agent", "call-1", create = true, muted = false)
@@ -523,7 +584,10 @@ class SfuCallTest {
             assertTrue(sfu.joins.isEmpty())
         }
 
-    private fun dependencies(join: CoordinatorJoin) =
+    private fun dependencies(
+        join: CoordinatorJoin,
+        offlineLimitMs: Long = SfuCall.OFFLINE_LIMIT_MS,
+    ) =
         SfuDependencies(
             http = http,
             join = join,
@@ -533,7 +597,18 @@ class SfuCallTest {
             clientHeaderLong =
                 "stream-agents-android-v0|os=Android 14|api_version=34|device_model=test",
             clientHeaderShort = "stream-agents-android-v0",
+            network = network,
+            offlineLimitMs = offlineLimitMs,
         )
+
+    /** The device's network, which a test takes away and gives back. */
+    private class FakeNetwork : NetworkSignal {
+        @Volatile var online = true
+
+        override val changes: Flow<Unit> = emptyFlow()
+
+        override fun isOnline(): Boolean = online
+    }
 
     private object NoRouting : AudioRouting {
         override fun start(preferSpeaker: Boolean) = Unit

@@ -34,7 +34,9 @@ import okhttp3.OkHttpClient
  *   joins does, around [SfuCall.join] and [SfuCall.leave].
  * @param clientHeaderLong the long `X-Stream-Client`, for the SFU socket.
  * @param clientHeaderShort the short one, for the SFU's signalling calls.
- * @param network the device's default network changing, which reconnects the call.
+ * @param network the device's default network: a change of it reconnects the call, and a reconnect
+ *   waits while there is none.
+ * @param offlineLimitMs how long a call that lost the SFU waits for a network before it gives up.
  */
 internal class SfuDependencies(
     val http: OkHttpClient,
@@ -45,4 +47,5 @@ internal class SfuDependencies(
     val clientHeaderLong: String,
     val clientHeaderShort: String,
     val network: NetworkSignal = NoNetworkSignal,
+    val offlineLimitMs: Long = SfuCall.OFFLINE_LIMIT_MS,
 )

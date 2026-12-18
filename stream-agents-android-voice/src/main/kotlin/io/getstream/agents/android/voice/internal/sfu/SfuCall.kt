@@ -73,10 +73,12 @@ import org.webrtc.AudioTrack
  * Losing the SFU, a change of network, or ICE failing or disconnected for [ICE_GRACE_MS] reconnects
  * fast: a new socket to the same SFU as the same session, then an ICE restart on both peer
  * connections. So does an offer of the SFU's that could not be answered, or an ICE restart it asked
- * for that could not be made. When fast reconnects keep failing (see [Reconnector]), or the SFU
- * asks for a rejoin or a migration, [needsRejoin] says so, and joining again is the caller's to do
- * with a new [SfuCall]. An SFU that says not to reconnect has taken this device off the call: that
- * is [ended], and is not for joining again.
+ * for that could not be made. With no network there is nothing to try: the reconnect waits for one,
+ * without spending a try, for [SfuDependencies.offlineLimitMs] at most. When fast reconnects keep
+ * failing (see [Reconnector]), or the SFU was lost for longer than it keeps a session for one, or
+ * the SFU asks for a rejoin or a migration, [needsRejoin] says so, and joining again is the
+ * caller's to do with a new [SfuCall]. An SFU that says not to reconnect has taken this device off
+ * the call: that is [ended], and is not for joining again.
  *
  * One-shot: it joins once, and [leave] frees everything, the WebRTC of [SfuDependencies.peers]
  * included. Everything it does in the background runs one piece at a time on one thread.
@@ -133,6 +135,9 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
     @Volatile private var publisher: Publisher? = null
     @Volatile private var subscriber: Subscriber? = null
     @Volatile private var microphone: LocalAudio? = null
+
+    /** How long the SFU keeps this session for a fast reconnect, as its last answer said. */
+    @Volatile private var fastDeadlineMs = FAST_DEADLINE_MS
 
     /** The fast reconnect under way. Read and written on [work] only. */
     private var reconnecting: Job? = null
@@ -274,7 +279,10 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         val socket =
             SfuSocketSession(credentials.wsEndpoint, deps.clientHeaderLong, deps.http, work)
         this.socket = socket
-        socket.connect(request).getOrThrow()
+        val answer = socket.connect(request).getOrThrow()
+        if (answer.fast_reconnect_deadline_seconds > 0) {
+            fastDeadlineMs = answer.fast_reconnect_deadline_seconds * 1_000L
+        }
         return socket
     }
 
@@ -400,7 +408,28 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
     }
 
     private suspend fun reconnectFast() {
+        val lostAt = nowMs()
+        var last: Exception? = null
         while (true) {
+            if (!deps.network.isOnline()) {
+                // Over no network a try can only fail, and three of those would end the session
+                // within seconds of a loss that a little patience outlasts.
+                rtcWarn("No network: the reconnect waits for one.")
+                _state.update {
+                    if (it.connection is SfuConnection.Reconnecting) it
+                    else it.copy(connection = SfuConnection.Reconnecting(reconnector.attempts + 1))
+                }
+                val left = deps.offlineLimitMs - (nowMs() - lostAt)
+                if (!deps.network.awaitOnline(left)) {
+                    giveUp(last ?: SfuLostTooLong("the network did not come back"))
+                    return
+                }
+            }
+            if (nowMs() - lostAt > fastDeadlineMs) {
+                // The SFU has let go of the session by now: only a new join gets back on the call.
+                giveUp(last ?: SfuLostTooLong("the SFU was out of reach for too long"))
+                return
+            }
             val attempt = reconnector.started()
             _state.update { it.copy(connection = SfuConnection.Reconnecting(attempt)) }
             val failure =
@@ -436,6 +465,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
                 return
             }
             rtcWarn("A fast reconnect failed: ${failure.javaClass.simpleName}.")
+            last = failure
             delay(reconnector.waitMs())
         }
     }
@@ -542,5 +572,14 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
     companion object {
         /** How long ICE may stay failed or disconnected before the call reconnects. */
         const val ICE_GRACE_MS: Long = 3_000
+
+        /**
+         * How long a call that lost the SFU waits for a network before it gives up, as Stream Video
+         * leaves a call after 30 s disconnected.
+         */
+        const val OFFLINE_LIMIT_MS: Long = 30_000
+
+        /** How long the SFU keeps a session for a fast reconnect, unless its answer says. */
+        const val FAST_DEADLINE_MS: Long = 10_000
     }
 }

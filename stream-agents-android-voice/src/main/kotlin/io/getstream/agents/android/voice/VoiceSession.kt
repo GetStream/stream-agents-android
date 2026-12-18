@@ -40,15 +40,18 @@ import io.getstream.agents.android.voice.internal.camera.CameraState
 import io.getstream.agents.android.voice.internal.camera.VisionCamera
 import io.getstream.agents.android.voice.internal.service.VoiceCallService
 import io.getstream.agents.android.voice.internal.sfu.AndroidNetworkSignal
+import io.getstream.agents.android.voice.internal.sfu.NetworkSignal
 import io.getstream.agents.android.voice.internal.sfu.RejoinBudget
 import io.getstream.agents.android.voice.internal.sfu.SfuCall
 import io.getstream.agents.android.voice.internal.sfu.SfuClientInfo
 import io.getstream.agents.android.voice.internal.sfu.SfuDependencies
 import io.getstream.agents.android.voice.internal.sfu.audio.AudioRouting
 import io.getstream.agents.android.voice.internal.sfu.audio.AudioSwitchRouting
+import io.getstream.agents.android.voice.internal.sfu.awaitOnline
 import io.getstream.agents.android.voice.internal.sfu.coordinator.CoreCoordinatorLink
 import io.getstream.agents.android.voice.internal.sfu.coordinator.LocationHint
 import io.getstream.agents.android.voice.internal.sfu.coordinator.RestCoordinatorJoin
+import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
 import io.getstream.agents.android.voice.internal.sfu.rtc.RtcFactory
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
@@ -59,6 +62,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -183,6 +187,9 @@ private constructor(
 
     /** Keeps a call that cannot stay up from being joined again without end. */
     private val rejoins = RejoinBudget()
+
+    /** The device's network, which a call reconnects over and a rejoin waits for. */
+    private val network: NetworkSignal by lazy { AndroidNetworkSignal(context) }
 
     /** Turns the camera off when it fails. Set under [lock]. */
     private var cameraWatch: Job? = null
@@ -486,7 +493,7 @@ private constructor(
                     audio = audio,
                     clientHeaderLong = SfuClientInfo.longHeader(),
                     clientHeaderShort = SfuClientInfo.twirpHeader(),
-                    network = AndroidNetworkSignal(context),
+                    network = network,
                 ),
             )
             .also { call -> call.onMicSamples { samples, _, _ -> personMeter.measure(samples) } }
@@ -535,20 +542,42 @@ private constructor(
 
     /**
      * [lost] could not come back by itself: if the agent is still on the call, the call is left and
-     * joined once more, as the same user with the same microphone. Else, or if that fails, or after
-     * more rejoins than [RejoinBudget] allows, there is no call any more: the failure is shown and
-     * what the call held is let go of, see [dropCall]. The camera stays as it was through a rejoin:
-     * it is this device's, not the call's.
+     * joined again, as the same user with the same microphone. A join that failed for want of an
+     * answer is tried again after [REJOIN_WAIT_MS], once the device has a network, since the first
+     * moments after a network returns are when a join fails most. When the agent has gone, the join
+     * was refused, no network came back within [SfuCall.OFFLINE_LIMIT_MS] or there were more
+     * rejoins than [RejoinBudget] allows, there is no call any more: the failure is shown and what
+     * the call held is let go of, see [dropCall]. The camera stays as it was through a rejoin: it
+     * is this device's, not the call's.
      */
     private suspend fun rejoin(lost: SfuCall, cause: Throwable) {
         val audio = synchronized(lock) { routing.takeIf { joined.value === lost } } ?: return
         lost.leave("rejoin")
-        val agentGone = !session.isOnCall || session.failure.value != null
-        if (agentGone || !rejoins.allows(SystemClock.elapsedRealtime())) {
-            if (!agentGone) Log.w(TAG, "The call was joined again too often; it is given up.")
-            dropCall(lost, cause)
-            return
+        var last = cause
+        // The lost call waited for a network for as long as a call may: only later tries wait.
+        var wait = 0L
+        while (synchronized(lock) { joined.value === lost }) {
+            val agentGone = !session.isOnCall || session.failure.value != null
+            if (agentGone || !network.awaitOnline(wait)) break
+            if (!rejoins.allows(SystemClock.elapsedRealtime())) {
+                Log.w(TAG, "The call was joined again too often; it is given up.")
+                break
+            }
+            val failed = rejoinOnce(lost, audio) ?: return
+            last = failed
+            if (failed is SfuJoinException && failed.httpStatus in 400..499) break
+            delay(REJOIN_WAIT_MS)
+            wait = SfuCall.OFFLINE_LIMIT_MS
         }
+        dropCall(lost, last)
+    }
+
+    /**
+     * Joins the call [lost] was on with a new call, which takes its place when it joins. Returns
+     * what the join failed with, or null when there is nothing more to do: it joined, or this
+     * device left meanwhile.
+     */
+    private suspend fun rejoinOnce(lost: SfuCall, audio: AudioRouting): Exception? {
         var again: SfuCall? = null
         var kept = false
         try {
@@ -571,11 +600,13 @@ private constructor(
                     watching = watch.launch { follow(call) }
                     true
                 }
+            return null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "The call could not be joined again: ${e.javaClass.simpleName}")
-            dropCall(lost, e)
+            synchronized(lock) { pending = null }
+            return e
         } finally {
             // Left meanwhile, cancelled or failed: a call that was not kept is left, so nothing of
             // it stays behind.
@@ -695,6 +726,9 @@ private constructor(
     }
 
     public companion object {
+        /** How long after a join that failed the call is joined again. */
+        private const val REJOIN_WAIT_MS = 2_000L
+
         /**
          * Starts an agent on the new session's own call, `agent:<session id>`, and prepares to join
          * it.

@@ -84,6 +84,9 @@ internal class FakeSfu : AutoCloseable {
     /** How many of the next joins close their socket instead of answering. */
     val refuseJoins = AtomicInteger()
 
+    /** How long the SFU says it keeps a session for a fast reconnect; 0 says nothing. */
+    @Volatile var fastReconnectDeadlineSeconds = 0
+
     /** The participant the agent is, on the call before the device. */
     val agent =
         Participant(
@@ -212,6 +215,7 @@ internal class FakeSfu : AutoCloseable {
                 JoinResponse(
                     call_state = CallState(participants = listOf(agent, me)),
                     reconnected = join.reconnect_details != null,
+                    fast_reconnect_deadline_seconds = fastReconnectDeadlineSeconds,
                 )
         )
     }
