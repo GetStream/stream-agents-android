@@ -21,6 +21,7 @@ package io.getstream.agents.androidassistant
 import android.Manifest
 import android.app.Application
 import android.net.Uri
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.getstream.agents.android.a2ui.generativeui.A2UIRenderer
@@ -259,6 +260,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
      * runs no tools: the chat's socket stays open and runs them. The microphone is asked for first.
      * The agent leaving, or voice stopping here or on another device, ends voice mode.
      */
+    /** What a call is better with on this Android, and does not need. */
+    private fun callExtras(): Array<String> =
+        listOfNotNull(
+                Manifest.permission.POST_NOTIFICATIONS.takeIf {
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                },
+                Manifest.permission.BLUETOOTH_CONNECT.takeIf {
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                },
+            )
+            .toTypedArray()
+
     fun startVoice() {
         val session = this.session.value ?: return
         if (voiceJob != null) return
@@ -268,6 +281,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     voiceFailed.value = "Talking to Juno needs the microphone."
                     return@launch
                 }
+                // Asked for once the microphone is granted, and the call starts whatever the
+                // answer: without them it only has no notification, or plays on the loudspeaker
+                // with a Bluetooth headset connected.
+                Permissions.allOf(getApplication(), *callExtras())
                 try {
                     session.startVoice()
                     val voice = VoiceSession.resume(getApplication(), Assistant.agents, session.id)

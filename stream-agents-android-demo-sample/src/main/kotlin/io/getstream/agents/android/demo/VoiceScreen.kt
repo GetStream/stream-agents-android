@@ -17,7 +17,9 @@
 package io.getstream.agents.android.demo
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -165,8 +167,12 @@ private fun Talk(
 ) {
     val context = LocalContext.current
     var refused by remember { mutableStateOf(false) }
-    val microphone =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    // The microphone is what the call needs. The notification and Bluetooth permissions are asked
+    // for with it, and the call starts whatever their answer: without them it only has no
+    // notification, or plays on the loudspeaker with a Bluetooth headset connected.
+    val permissions =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            val granted = context.holds(Manifest.permission.RECORD_AUDIO)
             refused = !granted
             if (granted) onTalk()
         }
@@ -188,10 +194,8 @@ private fun Talk(
         Button(
             enabled = !starting,
             onClick = {
-                val granted =
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                        PackageManager.PERMISSION_GRANTED
-                if (granted) onTalk() else microphone.launch(Manifest.permission.RECORD_AUDIO)
+                val missing = callPermissions().filterNot { context.holds(it) }
+                if (missing.isEmpty()) onTalk() else permissions.launch(missing.toTypedArray())
             },
             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
         ) {
@@ -589,3 +593,18 @@ private fun CallControls(
         }
     }
 }
+
+/** The microphone, and what a call is better with on this Android and does not need. */
+private fun callPermissions(): List<String> =
+    listOfNotNull(
+        Manifest.permission.RECORD_AUDIO,
+        Manifest.permission.POST_NOTIFICATIONS.takeIf {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        },
+        Manifest.permission.BLUETOOTH_CONNECT.takeIf {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        },
+    )
+
+private fun Context.holds(permission: String): Boolean =
+    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED

@@ -29,6 +29,11 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <!-- Voice mode, both asked for with the microphone and neither needed for the call: the
+         call's notification while Juno listens (Android 13 and later), and a Bluetooth headset
+         instead of the loudspeaker (Android 12 and later). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Showing Juno the camera in voice mode, asked for the first time it is turned on. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- A phone without a camera installs it all the same; it just has nothing to show Juno. -->
