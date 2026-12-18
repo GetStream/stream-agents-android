@@ -142,6 +142,12 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
     /** The fast reconnect under way. Read and written on [work] only. */
     private var reconnecting: Job? = null
 
+    /**
+     * An exchange of descriptions that failed while a fast reconnect was under way, which that
+     * reconnect then did not mend. Read and written on [work] only.
+     */
+    private var unrecovered: Exception? = null
+
     /** Remote audio by media stream id. Read and written on [work] only. */
     private val streams = LinkedHashMap<String, AudioTrack>()
 
@@ -454,12 +460,14 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
             }
             val attempt = reconnector.started()
             _state.update { it.copy(connection = SfuConnection.Reconnecting(attempt)) }
+            unrecovered = null
             val failure =
                 try {
                     reconnectOnce(attempt)
                     // A new socket that ended while ICE was restarted is a reconnect that failed:
-                    // the signalling calls go over HTTP, and succeed without it.
-                    endedMeanwhile()?.let { SfuSocketClosed(it) }
+                    // the signalling calls go over HTTP, and succeed without it. So is one whose
+                    // new offer from the SFU could not be answered meanwhile.
+                    endedMeanwhile()?.let { SfuSocketClosed(it) } ?: unrecovered
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -582,10 +590,12 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
             rtcWarn("Could not $what: ${e.javaClass.simpleName}.")
             if (leaving.get() || _state.value.connection is SfuConnection.Failed) return
             val fatal = e is SfuSignalException && e.isSessionFatal
-            if (fatal || reconnector.failed(nowMs()) == Reconnector.Decision.Rejoin) {
-                giveUp(e)
-            } else {
-                reconnect("could not $what")
+            when {
+                fatal -> giveUp(e)
+                // The reconnect under way takes it as its own failure, and tries again.
+                reconnecting?.isActive == true -> unrecovered = e
+                reconnector.failed(nowMs()) == Reconnector.Decision.Rejoin -> giveUp(e)
+                else -> reconnect("could not $what")
             }
         }
     }

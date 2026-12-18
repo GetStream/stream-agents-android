@@ -359,6 +359,28 @@ class SfuCallTest {
         }
 
     @Test
+    fun `an offer that could not be answered while the call reconnects is asked for again`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+            val gate = CompletableDeferred<Unit>()
+            val publisher = peers.publishers.single()
+            val subscriber = peers.subscribers.single()
+            publisher.holdOffers = gate
+            sfu.kill()
+            until(10) { sfu.joins.size == 2 && publisher.offering }
+
+            subscriber.failNextSet = "the description was refused"
+            sfu.send(SfuEvent(subscriber_offer = SubscriberOffer(sdp = REMOTE_OFFER)))
+            until { subscriber.failNextSet == null }
+            gate.complete(Unit)
+
+            until(15) { sfu.joins.size == 3 }
+            assertEquals(2, sfu.joins[2].reconnect_details?.reconnect_attempt)
+            sfu.await<ICERestartRequest>("IceRestart", count = 2)
+            until { call.state.value.connection == SfuConnection.Connected }
+        }
+
+    @Test
     fun `offers that keep failing ask for a rejoin`() =
         runBlocking<Unit> {
             call.join("agent", "call-1", create = true, muted = false)
