@@ -58,6 +58,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -294,6 +295,47 @@ class SfuCallTest {
 
             val offers = sfu.await<SetPublisherRequest>("SetPublisher", count = 2)
             assertTrue(offers[1].tracks.single().muted)
+        }
+
+    @Test
+    fun `a socket lost while the call joins is reconnected once it has joined`() =
+        runBlocking<Unit> {
+            val gate = CompletableDeferred<Unit>()
+            peers.holdPublisherOffers = gate
+            val joining =
+                launch(Dispatchers.IO) {
+                    call.join("agent", "call-1", create = true, muted = false)
+                }
+            until { peers.publishers.singleOrNull()?.offering == true }
+
+            sfu.kill()
+            // Long enough for the call to see its socket end while it still joins.
+            delay(500)
+            gate.complete(Unit)
+            joining.join()
+
+            until(10) { sfu.joins.size == 2 }
+            assertNotNull(sfu.joins[1].reconnect_details)
+            until { call.state.value.connection == SfuConnection.Connected }
+        }
+
+    @Test
+    fun `a socket lost while the call reconnects is reconnected again`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+            val gate = CompletableDeferred<Unit>()
+            val publisher = peers.publishers.single()
+            publisher.holdOffers = gate
+            sfu.kill()
+            until(10) { sfu.joins.size == 2 && publisher.offering }
+
+            sfu.kill()
+            delay(500)
+            gate.complete(Unit)
+
+            until(15) { sfu.joins.size == 3 }
+            assertEquals(2, sfu.joins[2].reconnect_details?.reconnect_attempt)
+            until { call.state.value.connection == SfuConnection.Connected }
         }
 
     @Test

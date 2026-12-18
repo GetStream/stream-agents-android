@@ -20,6 +20,7 @@ import io.getstream.agents.android.voice.internal.sfu.coordinator.IceServerDto
 import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +57,13 @@ internal class ScriptedPeer(
     /** The remote candidates WebRTC would now hold, in the order it got them. */
     val applied: MutableList<IceCandidateInit> = CopyOnWriteArrayList()
 
+    /** While set and not complete, every offer waits for it. [offering] says one is waiting. */
+    @Volatile var holdOffers: CompletableDeferred<Unit>? = null
+
+    @Volatile
+    var offering: Boolean = false
+        private set
+
     /** When set, the next description set fails as WebRTC would, with this reason. */
     var failNextSet: String? = null
 
@@ -90,6 +98,11 @@ internal class ScriptedPeer(
     }
 
     override suspend fun createOffer(iceRestart: Boolean): String {
+        holdOffers?.let { gate ->
+            offering = true
+            gate.await()
+            offering = false
+        }
         if (iceRestart) generation++
         return offer(tracks, "ufrag$generation")
     }
@@ -197,8 +210,16 @@ internal class ScriptedPeerFactory : PeerFactory {
 
     private var tracks = 0
 
+    /**
+     * What the publishers built from now on hold their offers for: see [ScriptedPeer.holdOffers].
+     */
+    @Volatile var holdPublisherOffers: CompletableDeferred<Unit>? = null
+
     override fun publisher(ice: List<IceServerDto>): PublisherPeer =
-        ScriptedPeer().also { publishers += it }
+        ScriptedPeer().also {
+            it.holdOffers = holdPublisherOffers
+            publishers += it
+        }
 
     override fun subscriber(ice: List<IceServerDto>): SubscriberPeer =
         ScriptedPeer().also { subscribers += it }

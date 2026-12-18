@@ -202,6 +202,11 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
                     it
                 }
             }
+            // A socket that ended while the call was joining was not acted on then.
+            work.launch {
+                val ended = endedMeanwhile() ?: return@launch
+                if (_state.value.connection == SfuConnection.Connected) lost(ended)
+            }
             joined = true
         } catch (e: CancellationException) {
             _state.update { it.copy(connection = SfuConnection.Left) }
@@ -394,7 +399,9 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
             val failure =
                 try {
                     reconnectOnce(attempt)
-                    null
+                    // A new socket that ended while ICE was restarted is a reconnect that failed:
+                    // the signalling calls go over HTTP, and succeed without it.
+                    endedMeanwhile()?.let { SfuSocketClosed(it) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -448,6 +455,13 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         publisher.negotiate(iceRestart = true, muted = muted)
         subscriber.restartIce()
     }
+
+    /**
+     * Why the socket the call is on has ended, or null while it is up. A loss seen while the call
+     * joins or reconnects starts nothing, so both look here once they are through. On [work].
+     */
+    private fun endedMeanwhile(): SfuDisconnect? =
+        (socket?.state?.value as? SfuSocketState.Disconnected)?.cause
 
     /** Ends this SFU session for [cause], and asks for a rejoin. On [work]. */
     private fun giveUp(cause: Throwable) {
