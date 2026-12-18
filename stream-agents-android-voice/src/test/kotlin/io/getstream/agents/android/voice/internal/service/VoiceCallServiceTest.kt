@@ -182,6 +182,25 @@ class VoiceCallServiceTest {
     }
 
     @Test
+    fun theAppSwipedAwayTellsTheCallsThatHoldTheService() {
+        var told = 0
+        val listener: () -> Unit = { told++ }
+        VoiceCallService.whenTaskRemoved += listener
+        val service =
+            Robolectric.buildService(VoiceCallService::class.java, started("Juno"))
+                .create()
+                .startCommand(0, 1)
+                .get()
+
+        service.onTaskRemoved(null)
+        assertEquals(1, told)
+
+        VoiceCallService.whenTaskRemoved -= listener
+        service.onTaskRemoved(null)
+        assertEquals(1, told)
+    }
+
+    @Test
     fun stopStopsTheService() {
         VoiceCallService.stop(app)
 

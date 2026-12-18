@@ -191,6 +191,9 @@ private constructor(
     /** The device's network, which a call reconnects over and a rejoin waits for. */
     private val network: NetworkSignal by lazy { AndroidNetworkSignal(context) }
 
+    /** Leaves the call when the app is swiped away from the recent apps, as [leave] does. */
+    private val swipedAway: () -> Unit = { watch.launch { leaveCall(holding) } }
+
     /** Turns the camera off when it fails. Set under [lock]. */
     private var cameraWatch: Job? = null
 
@@ -324,6 +327,7 @@ private constructor(
                 )
             }
             // Before any audio: a microphone service has to start while the app is in front.
+            VoiceCallService.whenTaskRemoved += swipedAway
             VoiceCallService.start(context, title = "")
             started = AudioSwitchRouting(context).also { it.start(preferSpeaker = true) }
             val call = newCall(credentials, started)
@@ -371,7 +375,7 @@ private constructor(
             joining?.leave("join failed")
             started?.let {
                 it.stop()
-                VoiceCallService.stop(context)
+                stopService()
             }
             // A join a leave overtook reports nothing: leaving is what was asked for.
             synchronized(lock) {
@@ -633,7 +637,7 @@ private constructor(
         withContext(NonCancellable) {
             if (audio != null) {
                 finishing("stop the call's audio routing") { audio.stop() }
-                VoiceCallService.stop(context)
+                stopService()
             }
         }
     }
@@ -699,7 +703,7 @@ private constructor(
                 finishing("leave the call") { call?.leave() }
                 if (audio != null) {
                     finishing("stop the call's audio routing") { audio.stop() }
-                    VoiceCallService.stop(context)
+                    stopService()
                 }
                 // Neither throws for the router being out of reach: closing tells it as a best
                 // effort.
@@ -712,6 +716,12 @@ private constructor(
         } finally {
             synchronized(lock) { phase = phase.left() }
         }
+    }
+
+    /** Lets go of the foreground service this call held, and of hearing the app swiped away. */
+    private fun stopService() {
+        VoiceCallService.whenTaskRemoved -= swipedAway
+        VoiceCallService.stop(context)
     }
 
     /** Runs one step of a hang-up, logging rather than throwing what it failed with. */

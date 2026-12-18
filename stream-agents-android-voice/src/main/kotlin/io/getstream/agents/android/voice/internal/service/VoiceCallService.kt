@@ -27,6 +27,7 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * The microphone foreground service a voice call runs in, so the call keeps its microphone while
@@ -66,6 +67,16 @@ internal class VoiceCallService : Service() {
         return START_NOT_STICKY
     }
 
+    /**
+     * The app was swiped away from the recent apps. Nothing of it is on screen any more, so a call
+     * that went on would record with nobody there to see it: the calls are told, and leave, which
+     * stops this service.
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        whenTaskRemoved.forEach { it() }
+    }
+
     override fun onDestroy() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         super.onDestroy()
@@ -80,6 +91,11 @@ internal class VoiceCallService : Service() {
         private const val MICROPHONE = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
 
         private val lock = Any()
+
+        /**
+         * What each call does when the app is swiped away, kept while the call holds the service.
+         */
+        val whenTaskRemoved: MutableSet<() -> Unit> = CopyOnWriteArraySet()
 
         /** Whether [start] asked for the service and it has not yet gone to the foreground. */
         private var starting = false
