@@ -34,6 +34,10 @@ class NetworkSignalTest {
 
         override val changes: Flow<Unit> = emptyFlow()
 
+        override fun current(): Any? = null
+
+        override fun isGone(network: Any): Boolean = true
+
         override fun isOnline(): Boolean = ++looks >= onlineFrom
     }
 

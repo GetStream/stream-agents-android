@@ -17,6 +17,7 @@
 package io.getstream.agents.android.voice.internal.sfu
 
 import io.getstream.agents.android.voice.internal.sfu.coordinator.JoinCredentials
+import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
 import io.getstream.agents.android.voice.internal.sfu.proto.event.JoinRequest
 import io.getstream.agents.android.voice.internal.sfu.proto.event.SfuEvent
 import io.getstream.agents.android.voice.internal.sfu.proto.models.ICETrickle
@@ -51,6 +52,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -64,6 +66,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.webrtc.AudioTrack
 
 /**
@@ -120,6 +123,14 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
     private val freed = AtomicBoolean(false)
     private val reconnector = Reconnector()
     private val unifiedSessionId = UUID.randomUUID().toString()
+
+    /** Whether whoever joins gave the join up while it waited; see [abandon]. */
+    @Volatile private var abandoned = false
+
+    /**
+     * The network the socket the call is on was opened over, as [NetworkSignal.current] named it.
+     */
+    @Volatile private var socketNetwork: Any? = null
 
     /** The latest mute to tell the SFU about; only the last one counts. */
     private val muteStates = Channel<Boolean>(Channel.CONFLATED)
@@ -183,7 +194,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
 
     /** The join itself; false when a [leave] came while it ran. */
     private suspend fun joinHere(callType: String, callId: String, create: Boolean): Boolean {
-        val credentials = deps.join.join(callType, callId, create, deps.link.connectionId.value)
+        val (credentials, socket) = joinFirst(callType, callId, create) ?: return false
         this.credentials = credentials
         val signal =
             TwirpSignalClient(
@@ -193,8 +204,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
                 deps.clientHeaderShort,
             )
         this.signal = signal
-        val socket = connectFirst(credentials) ?: return false
-        if (leaving.get()) return false
+        if (stopped()) return false
 
         val publisherPeer = deps.peers.publisher(credentials.iceServers)
         this.publisherPeer = publisherPeer
@@ -217,7 +227,15 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         if (leaving.get()) return false
         work.launch { for (off in muteStates) tellMuted(off) }
         if (this.muted) muteStates.trySend(true)
-        work.launch { deps.network.changes.collect { reconnect("the network changed") } }
+        work.launch {
+            deps.network.changes.collect {
+                // Only when the network the socket is on is gone: the device gaining or losing
+                // another one leaves a socket that works, and replacing that has the SFU take
+                // this device off the call.
+                val on = socketNetwork
+                if (on == null || deps.network.isGone(on)) reconnect("the network changed")
+            }
+        }
         _state.update {
             if (it.connection == SfuConnection.Joining) {
                 it.copy(connection = SfuConnection.Connected)
@@ -251,6 +269,15 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
     }
 
     /**
+     * Gives up a [join] that is waiting, for a network or between two tries: it returns without
+     * throwing, with nothing joined and everything freed. A join past its waiting is not stopped by
+     * this: [leave] it once it has returned.
+     */
+    fun abandon() {
+        abandoned = true
+    }
+
+    /**
      * Leaves the call: tells the SFU this session is leaving ([reason]), closes the socket and both
      * peer connections, and frees the call's WebRTC, after everything the call was doing in the
      * background has stopped. Idempotent. Never touches audio routing. Not to be called from the
@@ -274,37 +301,104 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
     }
 
     /**
-     * Joins the SFU as a new session, and once or twice more after a socket that failed, timed out
-     * or was closed before the SFU answered: one such failure is not the SFU refusing the join.
-     * Each try is a session of its own, since the SFU may have taken the one before. What the SFU
-     * refused with an error of its own is not tried again. Null when a [leave] came meanwhile.
+     * The first half of a join: asks the coordinator for an SFU and joins it as a new session.
+     *
+     * One failure for want of an answer is not the join refused: no answer from the coordinator, or
+     * an SFU socket that failed, timed out or was closed before the SFU answered, is tried again,
+     * [JOIN_TRIES] times in all and each as a session of its own, since the SFU may have taken the
+     * one before. With no network there is nothing to try: the join waits for one, and what failed
+     * while there was none is not counted. All of it within [SfuDependencies.joinLimitMs], after
+     * which it fails with what it failed with last. What the coordinator or the SFU refused with an
+     * answer of its own is thrown at once.
+     *
+     * Null when a [leave] or an [abandon] came meanwhile.
      */
-    private suspend fun connectFirst(credentials: JoinCredentials): SfuSocketSession? {
+    private suspend fun joinFirst(
+        callType: String,
+        callId: String,
+        create: Boolean,
+    ): Pair<JoinCredentials, SfuSocketSession>? {
+        val startedAt = nowMs()
         var tries = 0
+        var last: Exception? = null
         while (true) {
-            val id = UUID.randomUUID().toString()
-            sessionId = id
-            _state.update { it.copy(localSessionId = id) }
-            val request =
-                JoinRequests.first(
-                    token = credentials.token,
-                    sessionId = id,
-                    unifiedSessionId = unifiedSessionId,
-                    subscriberSdp = deps.peers.throwawayOffer(publisher = false),
-                    publisherSdp = deps.peers.throwawayOffer(publisher = true),
-                )
-            try {
-                return connect(credentials, request)
-            } catch (e: SfuSocketClosed) {
-                tries++
-                val refused = e.disconnect is SfuDisconnect.Refused
-                if (refused || e.disconnect == SfuDisconnect.ByUs || tries >= JOIN_TRIES) throw e
-                rtcWarn("The SFU did not answer the join (${described(e.disconnect)}); again.")
-                delay(if (tries == 1) FIRST_JOIN_WAIT_MS else JOIN_WAIT_MS)
-                if (leaving.get()) return null
+            val left = deps.joinLimitMs - (nowMs() - startedAt)
+            if (!awaitNetwork(left)) {
+                if (stopped()) return null
+                throw last ?: SfuJoinException(null, null, NO_ANSWER)
             }
+            val failure =
+                try {
+                    return withTimeout(left) { joinOnce(callType, callId, create) }
+                } catch (e: TimeoutCancellationException) {
+                    throw last ?: SfuJoinException(null, null, NO_ANSWER, e)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    e
+                }
+            if (!isForWantOfAnAnswer(failure)) throw failure
+            last = failure
+            // What failed with no network says nothing about the coordinator or the SFU.
+            if (deps.network.isOnline() && ++tries >= JOIN_TRIES) throw failure
+            rtcWarn("The join had no answer (${failure.javaClass.simpleName}); again.")
+            val wait = if (tries <= 1) FIRST_JOIN_WAIT_MS else JOIN_WAIT_MS
+            if (nowMs() - startedAt + wait >= deps.joinLimitMs) throw failure
+            delay(wait)
+            if (stopped()) return null
         }
     }
+
+    /** One try of [joinFirst]. */
+    private suspend fun joinOnce(
+        callType: String,
+        callId: String,
+        create: Boolean,
+    ): Pair<JoinCredentials, SfuSocketSession> {
+        val credentials = deps.join.join(callType, callId, create, deps.link.connectionId.value)
+        val id = UUID.randomUUID().toString()
+        sessionId = id
+        _state.update { it.copy(localSessionId = id) }
+        val request =
+            JoinRequests.first(
+                token = credentials.token,
+                sessionId = id,
+                unifiedSessionId = unifiedSessionId,
+                subscriberSdp = deps.peers.throwawayOffer(publisher = false),
+                publisherSdp = deps.peers.throwawayOffer(publisher = true),
+            )
+        return credentials to connect(credentials, request)
+    }
+
+    /** Whether [failure] is a join that got no answer, rather than one that was refused. */
+    private fun isForWantOfAnAnswer(failure: Exception): Boolean =
+        when (failure) {
+            is SfuJoinException -> failure.httpStatus == null || failure.httpStatus >= 500
+            is SfuSocketClosed ->
+                failure.disconnect !is SfuDisconnect.Refused &&
+                    failure.disconnect != SfuDisconnect.ByUs
+            else -> false
+        }
+
+    /**
+     * Waits for the device to have a network, for [limitMs] at most; false when there is none by
+     * then, or when the join was stopped meanwhile.
+     */
+    private suspend fun awaitNetwork(limitMs: Long): Boolean {
+        var waited = 0L
+        var said = false
+        while (!stopped()) {
+            if (deps.network.isOnline()) return true
+            if (waited >= limitMs) return false
+            if (!said) rtcWarn("No network: the join waits for one.")
+            said = true
+            delay(NETWORK_POLL_MS)
+            waited += NETWORK_POLL_MS
+        }
+        return false
+    }
+
+    private fun stopped(): Boolean = leaving.get() || abandoned
 
     /**
      * Closes the idle connections [SfuDependencies.http] keeps, so what a reconnect asks the SFU
@@ -331,6 +425,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
                 joinTimeoutMs = answerWithinMs,
             )
         this.socket = socket
+        socketNetwork = deps.network.current()
         val answer = socket.connect(request).getOrThrow()
         if (answer.fast_reconnect_deadline_seconds > 0) {
             fastDeadlineMs = answer.fast_reconnect_deadline_seconds * 1_000L
@@ -645,8 +740,13 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         /** How long a reconnect waits for it: half the time the SFU keeps a session by default. */
         const val RECONNECT_ANSWER_MS: Long = 5_000
 
-        /** How often a first join is tried at the SFU, as Stream Video tries a join three times. */
+        /** How often a first join is tried, as Stream Video tries a join three times. */
         const val JOIN_TRIES: Int = 3
+
+        /** How long a first join may take with its tries and its waits, as Stream Video's. */
+        const val JOIN_LIMIT_MS: Long = 30_000
+
+        private const val NO_ANSWER = "the join had no answer"
 
         /** How long after the first failed try of a join the second starts, and the third. */
         const val FIRST_JOIN_WAIT_MS: Long = 500

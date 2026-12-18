@@ -696,6 +696,9 @@ private constructor(
                 // the phase below is reached either way.
                 following?.cancel()
                 following = null
+                // A join still waiting, for a network or between two tries, is given up now rather
+                // than when its wait is over.
+                pending?.abandon()
                 watched = watching
                 watching?.cancel()
                 watching = null

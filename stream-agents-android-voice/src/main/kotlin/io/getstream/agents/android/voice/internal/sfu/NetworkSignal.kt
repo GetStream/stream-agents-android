@@ -31,14 +31,25 @@ import kotlinx.coroutines.flow.emptyFlow
 /** Tells a call when the device moved to another network, such as from Wi-Fi to mobile data. */
 internal interface NetworkSignal {
     /**
-     * One item each time the call's way to the SFU is gone and there is another: the device is back
-     * on a network after having none, or moved to another network from one that is no longer there.
-     * The network the device is on when collecting starts is not a change, and neither is losing
-     * it: a call with no network hears that from its socket and its peer connections. Nor is a new
-     * default network while the one before it is still up: the call goes on over that one until it
-     * ends, which the socket says.
+     * One item each time the device's default network becomes another one, or is there again after
+     * there was none. The network the device is on when collecting starts is not a change, and
+     * neither is losing it: a call with no network hears that from its socket and its peer
+     * connections. A change does not say the call's socket is gone: see [isGone].
      */
     val changes: Flow<Unit>
+
+    /**
+     * The network a connection opened now goes over, which is the default one, to ask [isGone]
+     * about later; null when it cannot be told.
+     */
+    fun current(): Any?
+
+    /**
+     * Whether [network], from [current], is no longer there, and with it every connection opened
+     * over it. A device that gains or loses another network keeps the one a socket is on, and that
+     * socket still works. True when it cannot be told.
+     */
+    fun isGone(network: Any): Boolean
 
     /**
      * Whether the device has a network now. With none, a reconnect or a rejoin can only fail, so
@@ -72,6 +83,10 @@ internal class SfuLostTooLong(message: String) : IOException(message)
 internal object NoNetworkSignal : NetworkSignal {
     override val changes: Flow<Unit> = emptyFlow()
 
+    override fun current(): Any? = null
+
+    override fun isGone(network: Any): Boolean = true
+
     override fun isOnline(): Boolean = true
 }
 
@@ -96,10 +111,19 @@ internal class AndroidNetworkSignal(context: Context) : NetworkSignal {
         }
     }
 
-    /** Whether [network] is no longer connected; true when it cannot be told. */
-    private fun isGone(network: Network): Boolean =
+    override fun current(): Any? =
         try {
-            connectivity?.getNetworkCapabilities(network) == null
+            connectivity?.activeNetwork
+        } catch (_: SecurityException) {
+            null
+        }
+
+    override fun isGone(network: Any): Boolean =
+        try {
+            val manager = connectivity
+            manager == null ||
+                network !is Network ||
+                manager.getNetworkCapabilities(network) == null
         } catch (_: SecurityException) {
             true
         }
@@ -119,13 +143,9 @@ internal class AndroidNetworkSignal(context: Context) : NetworkSignal {
                 override fun onAvailable(network: Network) {
                     val previous = current
                     current = network
-                    // The first is where the device already is. A return after a loss is a change,
-                    // and so is a move from a network that is gone. A move from one that is still
-                    // up, as when Wi-Fi comes back while mobile data carries the call, is not: the
-                    // call still works over the one it is on, and replacing a socket that works
-                    // has the SFU take this device off the call.
-                    val moved = seen && previous != network
-                    if (moved && (previous == null || isGone(previous))) trySend(Unit)
+                    // The first is where the device already is. Any other is a move, or a return
+                    // after a loss.
+                    if (seen && previous != network) trySend(Unit)
                     seen = true
                 }
 

@@ -46,10 +46,13 @@ import io.getstream.agents.android.voice.internal.sfu.rtc.SdpKind
 import io.getstream.agents.android.voice.internal.sfu.socket.SfuDisconnect
 import io.getstream.agents.android.voice.internal.sfu.socket.SfuSocketClosed
 import io.getstream.agents.android.voice.until
+import java.io.IOException
 import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -67,9 +70,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -655,7 +659,8 @@ class SfuCallTest {
             assertEquals(3, sfu.joins.map { it.session_id }.toSet().size)
             assertTrue(sfu.joins.all { it.reconnect_details == null })
             assertEquals(sfu.joins.last().session_id, call.state.value.localSessionId)
-            assertEquals(1, sfu.coordinatorJoins.get())
+            // Each try is the whole join: the coordinator may hand out another SFU.
+            assertEquals(3, sfu.coordinatorJoins.get())
             val offered = sfu.await<SetPublisherRequest>("SetPublisher").single()
             assertEquals(sfu.joins.last().session_id, offered.session_id)
         }
@@ -712,10 +717,196 @@ class SfuCallTest {
             assertTrue(sfu.joins.isEmpty())
         }
 
+    @Test
+    fun `a join the coordinator refused is asked for once`() =
+        runBlocking<Unit> {
+            val asked = AtomicInteger()
+            val refusing = coordinator {
+                asked.set(it)
+                throw SfuJoinException(404, 16, "no such call")
+            }
+            val failing = SfuCall(scope, dependencies(refusing))
+
+            val refused =
+                assertFailsWith<SfuJoinException> {
+                    failing.join("agent", "call-1", create = true, muted = false)
+                }
+
+            assertEquals(404, refused.httpStatus)
+            assertEquals(1, asked.get())
+        }
+
+    @Test
+    fun `a network lost while the coordinator is asked is waited for, and the join goes on`() =
+        runBlocking<Unit> {
+            val flapping = coordinator { asked ->
+                if (asked == 1) {
+                    network.online = false
+                    throw SfuJoinException(null, null, "the join had no answer", IOException())
+                }
+            }
+            val joining = SfuCall(scope, dependencies(flapping))
+            val join =
+                launch(Dispatchers.IO) {
+                    joining.join("agent", "call-1", create = true, muted = false)
+                }
+            delay(1_500)
+            assertTrue(join.isActive, "the join gave up while the network was away")
+            assertTrue(sfu.joins.isEmpty())
+
+            network.online = true
+            join.join()
+
+            assertEquals(SfuConnection.Connected, joining.state.value.connection)
+            assertEquals(1, sfu.joins.size)
+            joining.leave()
+        }
+
+    @Test
+    fun `a network lost while the SFU is joined is waited for, and the join goes on`() =
+        runBlocking<Unit> {
+            sfu.refuseJoins.set(1)
+            // The network goes as the coordinator has answered, so the SFU's socket fails over
+            // none.
+            val flapping = coordinator { asked -> if (asked == 1) network.online = false }
+            val joining = SfuCall(scope, dependencies(flapping))
+            val join =
+                launch(Dispatchers.IO) {
+                    joining.join("agent", "call-1", create = true, muted = false)
+                }
+            until { sfu.joins.size == 1 }
+            delay(1_500)
+            assertTrue(join.isActive, "the join gave up while the network was away")
+            assertEquals(1, sfu.joins.size)
+
+            network.online = true
+            join.join()
+
+            assertEquals(SfuConnection.Connected, joining.state.value.connection)
+            assertEquals(2, sfu.joins.size)
+            assertTrue(sfu.joins.all { it.reconnect_details == null })
+            joining.leave()
+        }
+
+    @Test
+    fun `a join started with no network joins when there is one`() =
+        runBlocking<Unit> {
+            network.online = false
+            val join =
+                launch(Dispatchers.IO) {
+                    call.join("agent", "call-1", create = true, muted = false)
+                }
+            // Longer than a join with no network took to fail.
+            delay(3_000)
+            assertTrue(join.isActive)
+            assertEquals(0, sfu.coordinatorJoins.get())
+
+            network.online = true
+            join.join()
+
+            assertEquals(SfuConnection.Connected, call.state.value.connection)
+            assertEquals(1, sfu.coordinatorJoins.get())
+            assertEquals(1, sfu.joins.size)
+        }
+
+    @Test
+    fun `a join with no network past its limit fails once, as a join with no answer`() =
+        runBlocking<Unit> {
+            network.online = false
+            val limited = SfuCall(scope, dependencies(sfu.coordinator, joinLimitMs = 1_500))
+
+            val failure =
+                assertFailsWith<SfuJoinException> {
+                    limited.join("agent", "call-1", create = true, muted = false)
+                }
+
+            assertEquals("the join had no answer", failure.message)
+            assertNull(failure.httpStatus)
+            assertIs<SfuConnection.Failed>(limited.state.value.connection)
+            assertEquals(0, sfu.coordinatorJoins.get())
+            assertTrue(peers.disposed)
+        }
+
+    @Test
+    fun `a join cancelled while it waits for a network leaves no call and nothing behind`() =
+        runBlocking<Unit> {
+            network.online = false
+            val join =
+                launch(Dispatchers.IO) {
+                    call.join("agent", "call-1", create = true, muted = false)
+                }
+            delay(700)
+
+            withTimeout(2.seconds) { join.cancelAndJoin() }
+
+            assertEquals(SfuConnection.Left, call.state.value.connection)
+            assertTrue(peers.disposed)
+            assertTrue(peers.publishers.isEmpty())
+            network.online = true
+            delay(700)
+            assertEquals(0, sfu.coordinatorJoins.get())
+        }
+
+    @Test
+    fun `a join given up while it waits for a network returns at once with nothing joined`() =
+        runBlocking<Unit> {
+            network.online = false
+            val join =
+                launch(Dispatchers.IO) {
+                    call.join("agent", "call-1", create = true, muted = false)
+                }
+            delay(700)
+
+            call.abandon()
+
+            withTimeout(2.seconds) { join.join() }
+            assertFalse(join.isCancelled)
+            assertTrue(peers.disposed)
+            assertEquals(0, sfu.coordinatorJoins.get())
+        }
+
+    @Test
+    fun `another network coming and going leaves the socket the call is on alone`() =
+        runBlocking<Unit> {
+            network.default = "mobile"
+            call.join("agent", "call-1", create = true, muted = false)
+
+            // Wi-Fi comes back and becomes the default, then goes again: the socket is on mobile
+            // data all along.
+            network.moveTo("wifi")
+            delay(500)
+            network.gone += "wifi"
+            network.moveTo("mobile")
+            delay(1_000)
+
+            assertEquals(1, sfu.joins.size)
+            assertEquals(SfuConnection.Connected, call.state.value.connection)
+        }
+
+    @Test
+    fun `the network the socket is on going reconnects at once, over the one that is left`() =
+        runBlocking<Unit> {
+            network.default = "wifi"
+            call.join("agent", "call-1", create = true, muted = false)
+
+            network.gone += "wifi"
+            network.moveTo("mobile")
+
+            until(3) { sfu.joins.size == 2 }
+            assertNotNull(sfu.joins[1].reconnect_details)
+            until { call.state.value.connection == SfuConnection.Connected }
+
+            // The socket is on mobile data now: Wi-Fi back is no reason to replace it.
+            network.moveTo("wifi")
+            delay(1_000)
+            assertEquals(2, sfu.joins.size)
+        }
+
     private fun dependencies(
         join: CoordinatorJoin,
         offlineLimitMs: Long = SfuCall.OFFLINE_LIMIT_MS,
         reconnectAnswerMs: Long = SfuCall.RECONNECT_ANSWER_MS,
+        joinLimitMs: Long = SfuCall.JOIN_LIMIT_MS,
     ) =
         SfuDependencies(
             http = http,
@@ -729,15 +920,51 @@ class SfuCallTest {
             network = network,
             offlineLimitMs = offlineLimitMs,
             reconnectAnswerMs = reconnectAnswerMs,
+            joinLimitMs = joinLimitMs,
         )
 
     /** The device's network, which a test takes away and gives back. */
     private class FakeNetwork : NetworkSignal {
         @Volatile var online = true
 
-        override val changes: Flow<Unit> = emptyFlow()
+        /** The default network, by name, which a socket opened now is on. */
+        @Volatile var default: String = "wifi"
+
+        /** The networks that are no longer there. */
+        val gone: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+        private val moved = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
+
+        override val changes: Flow<Unit> = moved
+
+        override fun current(): Any = default
+
+        override fun isGone(network: Any): Boolean = network in gone
 
         override fun isOnline(): Boolean = online
+
+        /** The default network becomes [network], as the platform would say. */
+        fun moveTo(network: String) {
+            default = network
+            gone -= network
+            moved.tryEmit(Unit)
+        }
+    }
+
+    /** A coordinator that runs [before] each time it is asked, then answers as [sfu]'s does. */
+    private fun coordinator(before: suspend (asked: Int) -> Unit): CoordinatorJoin {
+        val asked = AtomicInteger()
+        return object : CoordinatorJoin {
+            override suspend fun join(
+                callType: String,
+                callId: String,
+                create: Boolean,
+                connectionId: String?,
+            ): JoinCredentials {
+                before(asked.incrementAndGet())
+                return sfu.coordinator.join(callType, callId, create, connectionId)
+            }
+        }
     }
 
     private object NoRouting : AudioRouting {

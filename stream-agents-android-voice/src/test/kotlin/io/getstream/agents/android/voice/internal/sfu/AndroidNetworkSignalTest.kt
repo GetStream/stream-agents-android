@@ -21,6 +21,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -47,38 +48,46 @@ class AndroidNetworkSignalTest {
     private val mobile: Network = ShadowNetwork.newInstance(102)
 
     @Test
-    fun aNewDefaultNetworkIsAChangeOnlyWhenTheOneBeforeItIsGone() = runBlocking {
+    fun everyNewDefaultNetworkIsAChangeAndASocketsNetworkIsGoneOnlyWhenItIs() = runBlocking {
         val heard = AtomicInteger()
         val before = shadowOf(manager).networkCallbacks.toSet()
+        val signal = AndroidNetworkSignal(app)
         val listening =
-            launch(Dispatchers.Default) {
-                AndroidNetworkSignal(app).changes.collect { heard.incrementAndGet() }
-            }
+            launch(Dispatchers.Default) { signal.changes.collect { heard.incrementAndGet() } }
         assertTrue(eventually { (shadowOf(manager).networkCallbacks - before).size == 1 })
         val callback = (shadowOf(manager).networkCallbacks - before).single()
 
         // Where the device is when the call starts.
         up(mobile)
         callback.onAvailable(mobile)
-        // Wi-Fi comes back while mobile data still carries the call.
-        up(wifi)
-        callback.onAvailable(wifi)
         delay(200)
         assertEquals(0, heard.get())
 
-        // Wi-Fi is gone, and the device moved to mobile data.
+        // Wi-Fi comes back while mobile data still carries the call: a change, and the network
+        // the call's socket is on is still there.
+        up(wifi)
+        callback.onAvailable(wifi)
+        assertTrue(eventually { heard.get() == 1 })
+        assertFalse(signal.isGone(mobile))
+
+        // Wi-Fi goes again and the device is back on mobile data: a change, and a socket opened
+        // over Wi-Fi is gone, while one that stayed on mobile data is not.
         down(wifi)
         callback.onAvailable(mobile)
-        assertTrue(eventually { heard.get() == 1 })
+        assertTrue(eventually { heard.get() == 2 })
+        assertTrue(signal.isGone(wifi))
+        assertFalse(signal.isGone(mobile))
 
-        // No network at all, then one again.
+        // No network at all, which is not a change, then one again, which is.
         down(mobile)
         callback.onLost(mobile)
         delay(200)
-        assertEquals(1, heard.get())
+        assertEquals(2, heard.get())
+        assertTrue(signal.isGone(mobile))
         up(mobile)
         callback.onAvailable(mobile)
-        assertTrue(eventually { heard.get() == 2 })
+        assertTrue(eventually { heard.get() == 3 })
+        assertFalse(signal.isGone(mobile))
 
         listening.cancelAndJoin()
         assertTrue((shadowOf(manager).networkCallbacks - before).isEmpty())
