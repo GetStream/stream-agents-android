@@ -93,6 +93,20 @@ wire {
     kotlin { rpcRole = "none" }
 }
 
+/**
+ * The Wire plugin adds the runtime of its own version to `api`, and has no switch for it. That is
+ * the 5.x the catalogue keeps the plugin on, whose decoder crashes on a malformed message, and it
+ * would be published as this module's dependency beside the one below. It is taken out again, so
+ * the only Wire runtime this module declares, in every form it is published in, is the catalogue's
+ * `wire-runtime`, and as `implementation`: the generated classes are internal, and no Wire type is
+ * part of this module's API.
+ */
+afterEvaluate {
+    configurations.named("api") {
+        dependencies.removeIf { it.group == "com.squareup.wire" && it.name == "wire-runtime" }
+    }
+}
+
 dependencies {
     api(project(":stream-agents-android-core"))
     // The audio-only WebRTC the SFU client is built on. Never `api`: no WebRTC type is part of
