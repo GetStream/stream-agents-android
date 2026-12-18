@@ -53,6 +53,7 @@ import io.getstream.agents.android.voice.internal.sfu.coordinator.LocationHint
 import io.getstream.agents.android.voice.internal.sfu.coordinator.RestCoordinatorJoin
 import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
 import io.getstream.agents.android.voice.internal.sfu.rtc.RtcFactory
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -231,7 +232,9 @@ private constructor(
      * than thrown, since joining runs in an effect. A session that ended normally while the call
      * was joined leaves the call and says so here; one whose socket dropped keeps the call, since
      * the agent may still be on it, and its failure shows here. What the call or the device failed
-     * with is an [AgentsException.Transport], with it as the cause.
+     * with is an [AgentsException.Transport], with it as the cause. A call that was lost and could
+     * not be joined again is over for this device, and [agentState] is idle: finish with [leave] or
+     * [end], which takes the agent off it, before starting another.
      */
     public val failure: StateFlow<AgentsException?> = stoppedBy.asStateFlow()
 
@@ -632,14 +635,15 @@ private constructor(
     /**
      * [lost] is gone and no call replaces it: shows [cause] in [failure], and lets go of what the
      * call held, which are the camera, the audio routing and the foreground service. The session is
-     * left as it is, for [leave] or [end] to close or let go of as they always do.
+     * left as it is, as it is after a join that failed: the agent may still be on the call, and
+     * whoever holds this voice session finishes with [leave] or [end], as always.
      */
     private suspend fun dropCall(lost: SfuCall, cause: Throwable) {
         val audio =
             synchronized(lock) {
                 pending = null
                 if (joined.value !== lost) return
-                stoppedBy.value = AgentsException.Transport(cause)
+                stoppedBy.value = AgentsException.Transport(CallLost(cause))
                 stopLooking()
                 joined.value = null
                 routing.also { routing = null }
@@ -818,3 +822,7 @@ internal fun voiceAgentState(
                 else -> VoiceAgentState.Idle
             }
     }
+
+/** The joined call was lost and could not be joined again; [cause] is what stopped it last. */
+private class CallLost(cause: Throwable) :
+    IOException("the call was lost and could not be joined again", cause)
