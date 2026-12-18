@@ -104,9 +104,9 @@ public enum class VoiceAgentState {
  * readable even before anybody is listening to it. That is [session], the same [AgentSession] a
  * text conversation uses. The app must hold `RECORD_AUDIO`, and `CAMERA` for a camera, before
  * [join]: asking for them is a screen's job, not this. While the call is joined, a foreground
- * service with a notification keeps the microphone recording when the app is in the background.
- * The app declares and asks for two more, which the call works without: `POST_NOTIFICATIONS`, or
- * that notification is not shown on Android 13 and later, and `BLUETOOTH_CONNECT`, or a Bluetooth
+ * service with a notification keeps the microphone recording when the app is in the background. The
+ * app declares and asks for two more, which the call works without: `POST_NOTIFICATIONS`, or that
+ * notification is not shown on Android 13 and later, and `BLUETOOTH_CONNECT`, or a Bluetooth
  * headset is not used on Android 12 and later.
  *
  * Always finish with [leave] or [end]. [end] closes [session]. [leave] closes it for a session this
@@ -367,6 +367,7 @@ private constructor(
                 following = watch.launch { hangUpWhenEnded() }
                 watching = watch.launch { follow(call) }
             }
+            Log.i(TAG, "The call is joined.")
             // Only after joining: a join that fails opens no camera.
             if (camera) setCameraEnabled(true)
         } catch (e: CancellationException) {
@@ -610,6 +611,7 @@ private constructor(
                     watching = watch.launch { follow(call) }
                     true
                 }
+            if (kept) Log.i(TAG, "The call is joined again.")
             return null
         } catch (e: CancellationException) {
             throw e

@@ -444,6 +444,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
                     e
                 }
             if (failure == null) {
+                rtcWarn("Reconnected to the SFU.")
                 _state.update {
                     if (it.connection is SfuConnection.Reconnecting) {
                         it.copy(connection = SfuConnection.Connected)
