@@ -191,6 +191,9 @@ private constructor(
     /** The device's network, which a call reconnects over and a rejoin waits for. */
     private val network: NetworkSignal by lazy { AndroidNetworkSignal(context) }
 
+    /** Where this device is, asked once and kept for every join and rejoin of this session. */
+    private val location by lazy { LocationHint(session.backend.streamHttp) }
+
     /** Leaves the call when the app is swiped away from the recent apps, as [leave] does. */
     private val swipedAway: () -> Unit = { watch.launch { leaveCall(holding) } }
 
@@ -485,7 +488,7 @@ private constructor(
                     else backend.refreshedStreamToken(refused).also(held::set)
                 },
                 clientHeader = SfuClientInfo.longHeader(),
-                location = LocationHint(http),
+                location = location,
             )
         return SfuCall(
                 watch,
