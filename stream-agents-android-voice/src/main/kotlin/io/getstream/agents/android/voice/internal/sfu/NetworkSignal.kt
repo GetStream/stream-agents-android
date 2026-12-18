@@ -31,9 +31,12 @@ import kotlinx.coroutines.flow.emptyFlow
 /** Tells a call when the device moved to another network, such as from Wi-Fi to mobile data. */
 internal interface NetworkSignal {
     /**
-     * One item each time the default network becomes a different one than it was. The network the
-     * device is on when collecting starts is not a change, and neither is losing it: a call with no
-     * network hears that from its socket and its peer connections.
+     * One item each time the call's way to the SFU is gone and there is another: the device is back
+     * on a network after having none, or moved to another network from one that is no longer there.
+     * The network the device is on when collecting starts is not a change, and neither is losing
+     * it: a call with no network hears that from its socket and its peer connections. Nor is a new
+     * default network while the one before it is still up: the call goes on over that one until it
+     * ends, which the socket says.
      */
     val changes: Flow<Unit>
 
@@ -93,6 +96,14 @@ internal class AndroidNetworkSignal(context: Context) : NetworkSignal {
         }
     }
 
+    /** Whether [network] is no longer connected; true when it cannot be told. */
+    private fun isGone(network: Network): Boolean =
+        try {
+            connectivity?.getNetworkCapabilities(network) == null
+        } catch (_: SecurityException) {
+            true
+        }
+
     override val changes: Flow<Unit> = callbackFlow {
         val manager = connectivity
         if (manager == null) {
@@ -108,9 +119,13 @@ internal class AndroidNetworkSignal(context: Context) : NetworkSignal {
                 override fun onAvailable(network: Network) {
                     val previous = current
                     current = network
-                    // The first is where the device already is. Any other is a move, or a return
-                    // after a loss, and either way the call's path through it is new.
-                    if (seen && previous != network) trySend(Unit)
+                    // The first is where the device already is. A return after a loss is a change,
+                    // and so is a move from a network that is gone. A move from one that is still
+                    // up, as when Wi-Fi comes back while mobile data carries the call, is not: the
+                    // call still works over the one it is on, and replacing a socket that works
+                    // has the SFU take this device off the call.
+                    val moved = seen && previous != network
+                    if (moved && (previous == null || isGone(previous))) trySend(Unit)
                     seen = true
                 }
 
