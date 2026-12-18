@@ -190,7 +190,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
             followPeer(subscriberPeer, PeerType.PEER_TYPE_SUBSCRIBER)
             work.launch { subscriberPeer.remoteAudio.collect { heard(it) } }
 
-            publisher.negotiate()
+            publisher.negotiate(muted = this.muted)
             if (leaving.get()) return
             work.launch { for (off in muteStates) tellMuted(off) }
             if (this.muted) muteStates.trySend(true)
@@ -323,7 +323,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
                 if (restart.peer_type == PeerType.PEER_TYPE_SUBSCRIBER) {
                     subscriber?.restartIce()
                 } else {
-                    publisher?.negotiate(iceRestart = true)
+                    publisher?.negotiate(iceRestart = true, muted = muted)
                 }
             }
         }
@@ -445,7 +445,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
             )
         val socket = connect(credentials, request)
         follow(socket)
-        publisher.negotiate(iceRestart = true)
+        publisher.negotiate(iceRestart = true, muted = muted)
         subscriber.restartIce()
     }
 

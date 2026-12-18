@@ -41,12 +41,13 @@ internal class Publisher(
     /**
      * Offer → local description → `SetPublisher` with the session id and the audio track by its mid
      * → the SFU's answer as the remote description. With [iceRestart], the offer gathers new ICE
-     * credentials. Nothing is sent while no audio track is added.
+     * credentials. The track is announced with [muted] as the microphone is now: the SFU takes what
+     * an offer says over what it was told before. Nothing is sent while no audio track is added.
      */
-    suspend fun negotiate(iceRestart: Boolean = false) {
+    suspend fun negotiate(iceRestart: Boolean = false, muted: Boolean = false) {
         negotiating.withLock {
             val offer = peer.createOffer(iceRestart)
-            val tracks = tracksOf(offer, muted = false)
+            val tracks = tracksOf(offer, muted)
             if (tracks.isEmpty()) {
                 rtcWarn("The publisher has no audio to offer; nothing was negotiated.")
                 return

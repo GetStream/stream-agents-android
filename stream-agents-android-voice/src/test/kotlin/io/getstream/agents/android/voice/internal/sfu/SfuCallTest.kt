@@ -25,6 +25,7 @@ import io.getstream.agents.android.voice.internal.sfu.proto.event.AudioLevel
 import io.getstream.agents.android.voice.internal.sfu.proto.event.AudioLevelChanged
 import io.getstream.agents.android.voice.internal.sfu.proto.event.CallEnded
 import io.getstream.agents.android.voice.internal.sfu.proto.event.Error as ErrorEvent
+import io.getstream.agents.android.voice.internal.sfu.proto.event.ICERestart
 import io.getstream.agents.android.voice.internal.sfu.proto.event.SfuEvent
 import io.getstream.agents.android.voice.internal.sfu.proto.event.SubscriberOffer
 import io.getstream.agents.android.voice.internal.sfu.proto.models.Error as SfuError
@@ -212,6 +213,8 @@ class SfuCallTest {
 
             val mute = sfu.await<UpdateMuteStatesRequest>("UpdateMuteStates").single()
             assertTrue(mute.mute_states.single().muted)
+            val offered = sfu.await<SetPublisherRequest>("SetPublisher").single()
+            assertTrue(offered.tracks.single().muted, "the offer announces the track muted")
             assertFalse(peers.publishers.single().tracks.single().isEnabled)
             assertTrue(peers.micMuted)
         }
@@ -257,6 +260,40 @@ class SfuCallTest {
             assertEquals(first.session_id, restart.session_id)
             until { call.state.value.connection == SfuConnection.Connected }
             assertEquals(1, sfu.coordinatorJoins.get())
+        }
+
+    @Test
+    fun `a reconnect while muted offers the microphone as muted`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+            call.setMuted(true)
+            sfu.await<UpdateMuteStatesRequest>("UpdateMuteStates")
+
+            sfu.kill()
+
+            val offers = sfu.await<SetPublisherRequest>("SetPublisher", count = 2)
+            assertFalse(offers[0].tracks.single().muted)
+            assertTrue(offers[1].tracks.single().muted, "the new offer says unmuted")
+            assertTrue(
+                assertNotNull(sfu.joins[1].reconnect_details).announced_tracks.single().muted
+            )
+        }
+
+    @Test
+    fun `an ICE restart the SFU asks for while muted offers the microphone as muted`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+            call.setMuted(true)
+            sfu.await<UpdateMuteStatesRequest>("UpdateMuteStates")
+
+            sfu.send(
+                SfuEvent(
+                    ice_restart = ICERestart(peer_type = PeerType.PEER_TYPE_PUBLISHER_UNSPECIFIED)
+                )
+            )
+
+            val offers = sfu.await<SetPublisherRequest>("SetPublisher", count = 2)
+            assertTrue(offers[1].tracks.single().muted)
         }
 
     @Test
