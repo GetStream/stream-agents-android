@@ -23,6 +23,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import io.getstream.agents.android.core.AgentSession
 import io.getstream.agents.android.core.AgentTool
@@ -39,6 +40,7 @@ import io.getstream.agents.android.voice.internal.camera.CameraState
 import io.getstream.agents.android.voice.internal.camera.VisionCamera
 import io.getstream.agents.android.voice.internal.service.VoiceCallService
 import io.getstream.agents.android.voice.internal.sfu.AndroidNetworkSignal
+import io.getstream.agents.android.voice.internal.sfu.RejoinBudget
 import io.getstream.agents.android.voice.internal.sfu.SfuCall
 import io.getstream.agents.android.voice.internal.sfu.SfuClientInfo
 import io.getstream.agents.android.voice.internal.sfu.SfuDependencies
@@ -178,6 +180,9 @@ private constructor(
      * Follows the joined call: its end, a rejoin it needs and its remote audio. Set under [lock].
      */
     private var watching: Job? = null
+
+    /** Keeps a call that cannot stay up from being joined again without end. */
+    private val rejoins = RejoinBudget()
 
     /** Turns the camera off when it fails. Set under [lock]. */
     private var cameraWatch: Job? = null
@@ -530,14 +535,17 @@ private constructor(
 
     /**
      * [lost] could not come back by itself: if the agent is still on the call, the call is left and
-     * joined once more, as the same user with the same microphone. Else, or if that fails, there is
-     * no call any more: the failure is shown and what the call held is let go of, see [dropCall].
-     * The camera stays as it was through a rejoin: it is this device's, not the call's.
+     * joined once more, as the same user with the same microphone. Else, or if that fails, or after
+     * more rejoins than [RejoinBudget] allows, there is no call any more: the failure is shown and
+     * what the call held is let go of, see [dropCall]. The camera stays as it was through a rejoin:
+     * it is this device's, not the call's.
      */
     private suspend fun rejoin(lost: SfuCall, cause: Throwable) {
         val audio = synchronized(lock) { routing.takeIf { joined.value === lost } } ?: return
         lost.leave("rejoin")
-        if (!session.isOnCall || session.failure.value != null) {
+        val agentGone = !session.isOnCall || session.failure.value != null
+        if (agentGone || !rejoins.allows(SystemClock.elapsedRealtime())) {
+            if (!agentGone) Log.w(TAG, "The call was joined again too often; it is given up.")
             dropCall(lost, cause)
             return
         }

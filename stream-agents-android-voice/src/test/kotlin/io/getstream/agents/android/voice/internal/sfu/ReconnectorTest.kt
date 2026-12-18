@@ -42,7 +42,7 @@ class ReconnectorTest {
     }
 
     @Test
-    fun `the SFU's strategy decides between fast and rejoin, unspecified being fast`() {
+    fun `the SFU's strategy decides between fast, rejoin and the end, unspecified being fast`() {
         val expected =
             mapOf(
                 WebsocketReconnectStrategy.WEBSOCKET_RECONNECT_STRATEGY_UNSPECIFIED to
@@ -54,7 +54,7 @@ class ReconnectorTest {
                 WebsocketReconnectStrategy.WEBSOCKET_RECONNECT_STRATEGY_MIGRATE to
                     Reconnector.Decision.Rejoin,
                 WebsocketReconnectStrategy.WEBSOCKET_RECONNECT_STRATEGY_DISCONNECT to
-                    Reconnector.Decision.Rejoin,
+                    Reconnector.Decision.End,
             )
         expected.forEach { (strategy, decision) ->
             assertEquals(decision, reconnector.onDisconnect(SfuDisconnect.Refused(strategy, null)))

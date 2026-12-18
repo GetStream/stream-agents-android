@@ -74,8 +74,9 @@ import org.webrtc.AudioTrack
  * fast: a new socket to the same SFU as the same session, then an ICE restart on both peer
  * connections. So does an offer of the SFU's that could not be answered, or an ICE restart it asked
  * for that could not be made. When fast reconnects keep failing (see [Reconnector]), or the SFU
- * asks for a rejoin, a migration or no reconnect, [needsRejoin] says so, and joining again is the
- * caller's to do with a new [SfuCall].
+ * asks for a rejoin or a migration, [needsRejoin] says so, and joining again is the caller's to do
+ * with a new [SfuCall]. An SFU that says not to reconnect has taken this device off the call: that
+ * is [ended], and is not for joining again.
  *
  * One-shot: it joins once, and [leave] frees everything, the WebRTC of [SfuDependencies.peers]
  * included. Everything it does in the background runs one piece at a time on one thread.
@@ -106,7 +107,10 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
 
     private val endedHere = Channel<Unit>(Channel.UNLIMITED)
 
-    /** One item when the SFU, or the coordinator, says the call ended. One collector. */
+    /**
+     * One item when the call is over for this device: the SFU, or the coordinator, says it ended,
+     * or the SFU disconnected this device and wants no reconnect. One collector.
+     */
     val ended: Flow<Unit> = merge(endedHere.receiveAsFlow(), deps.link.callEnded)
 
     private val started = AtomicBoolean(false)
@@ -383,6 +387,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
             null -> Unit
             Reconnector.Decision.Fast -> reconnect(described(cause))
             Reconnector.Decision.Rejoin -> giveUp(SfuSocketClosed(cause))
+            Reconnector.Decision.End -> end(SfuSocketClosed(cause))
         }
     }
 
@@ -419,10 +424,13 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
                 }
                 return
             }
-            val refused =
-                (failure as? SfuSocketClosed)?.let {
-                    reconnector.onDisconnect(it.disconnect) == Reconnector.Decision.Rejoin
-                } == true
+            val asked =
+                (failure as? SfuSocketClosed)?.let { reconnector.onDisconnect(it.disconnect) }
+            if (asked == Reconnector.Decision.End) {
+                end(failure)
+                return
+            }
+            val refused = asked == Reconnector.Decision.Rejoin
             if (refused || reconnector.failed(nowMs()) == Reconnector.Decision.Rejoin) {
                 giveUp(failure)
                 return
@@ -471,6 +479,14 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         _state.update { it.copy(connection = SfuConnection.Failed(cause)) }
         socket?.close()
         rejoin.trySend(cause)
+    }
+
+    /** Ends the call for this device for [cause], with no rejoin asked for. On [work]. */
+    private fun end(cause: Throwable) {
+        rtcWarn("The SFU took this device off the call.")
+        _state.update { it.copy(connection = SfuConnection.Failed(cause)) }
+        socket?.close()
+        endedHere.trySend(Unit)
     }
 
     /** Closes the socket and both peer connections and frees the call's WebRTC, once. */

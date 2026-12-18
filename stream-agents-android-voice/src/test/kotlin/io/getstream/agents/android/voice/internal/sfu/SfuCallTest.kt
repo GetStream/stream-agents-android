@@ -418,6 +418,32 @@ class SfuCallTest {
         }
 
     @Test
+    fun `an SFU that disconnects this device ends the call, with no reconnect and no rejoin`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+
+            sfu.send(
+                SfuEvent(
+                    error =
+                        ErrorEvent(
+                            error =
+                                SfuError(
+                                    code = ErrorCode.ERROR_CODE_UNSPECIFIED,
+                                    message = "removed from the call",
+                                ),
+                            reconnect_strategy =
+                                WebsocketReconnectStrategy.WEBSOCKET_RECONNECT_STRATEGY_DISCONNECT,
+                        )
+                )
+            )
+
+            withTimeout(5.seconds) { call.ended.first() }
+            assertIs<SfuConnection.Failed>(call.state.value.connection)
+            assertNull(withTimeoutOrNull(1.seconds) { call.needsRejoin.first() })
+            assertEquals(1, sfu.joins.size)
+        }
+
+    @Test
     fun `the SFU ending the call is heard and does not reconnect`() =
         runBlocking<Unit> {
             call.join("agent", "call-1", create = true, muted = false)

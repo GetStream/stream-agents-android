@@ -21,8 +21,9 @@ import io.getstream.agents.android.voice.internal.sfu.socket.SfuDisconnect
 
 /**
  * How a call comes back after losing the SFU: a fast reconnect to the same SFU as the same session,
- * or, when those keep failing or the SFU says so, a rejoin, which is the caller's to make. Pure:
- * the time is passed in, so the same answers come for the same inputs.
+ * or, when those keep failing or the SFU says so, a rejoin, which is the caller's to make. An SFU
+ * that says not to reconnect ends the call for this device. Pure: the time is passed in, so the
+ * same answers come for the same inputs.
  *
  * Not thread-safe; [SfuCall] uses it from its serial loop only.
  */
@@ -34,6 +35,9 @@ internal class Reconnector {
 
         /** Give up on this SFU session: leave, and join the call again. */
         Rejoin,
+
+        /** The SFU wants this device off the call: leave, and do not join it again. */
+        End,
     }
 
     /** When the fast reconnects that failed did, oldest first, within [WINDOW_MS] of the last. */
@@ -45,8 +49,9 @@ internal class Reconnector {
 
     /**
      * What to do about a socket that ended for [cause]: nothing for one this side closed, a rejoin
-     * when the SFU asked for one, a migration or no reconnect at all, else a fast reconnect. An
-     * unspecified strategy is taken as a fast one.
+     * when the SFU asked for one or for a migration, the end of the call for this device when it
+     * asked for no reconnect at all, else a fast reconnect. An unspecified strategy is taken as a
+     * fast one.
      */
     fun onDisconnect(cause: SfuDisconnect): Decision? =
         when (cause) {
@@ -54,9 +59,10 @@ internal class Reconnector {
             is SfuDisconnect.Refused ->
                 when (cause.strategy) {
                     WebsocketReconnectStrategy.WEBSOCKET_RECONNECT_STRATEGY_REJOIN,
-                    WebsocketReconnectStrategy.WEBSOCKET_RECONNECT_STRATEGY_MIGRATE,
-                    WebsocketReconnectStrategy.WEBSOCKET_RECONNECT_STRATEGY_DISCONNECT ->
+                    WebsocketReconnectStrategy.WEBSOCKET_RECONNECT_STRATEGY_MIGRATE ->
                         Decision.Rejoin
+                    WebsocketReconnectStrategy.WEBSOCKET_RECONNECT_STRATEGY_DISCONNECT ->
+                        Decision.End
                     else -> Decision.Fast
                 }
             SfuDisconnect.Unhealthy,
