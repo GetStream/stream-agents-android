@@ -15,8 +15,15 @@ okhttp = "5.3.2"
 # The demo sample alone: it shows the conversation with Stream Chat's AI components.
 stream-chat-ai-compose = "7.23.0"
 stream-android-core = "5.2.0"
-# The voice module's SFU protos (Wire Kotlin); latest 5.x on Maven Central, 2026-12-17.
+# The voice module's SFU protos (Wire Kotlin). The Gradle plugin, which generates the classes, stays
+# on the latest 5.x: from 6.0 it fails to configure with AGP 8.10 and brings a newer Kotlin plugin
+# to every module.
 wire = "5.5.1"
+# The runtime those classes run on, which is what an app ships. No 5.x has the fixes for the two
+# decoder crashes on a malformed message (CVE-2026-45799, CVE-2026-63126); 6.4.5 is the first
+# release with both. ProtoWireTest runs the generated classes on it. Make the two one version again
+# once the plugin configures with this build's AGP.
+wire-runtime = "6.4.7"
 # Audio routing (speaker, wired, Bluetooth) for the voice module's calls.
 audioswitch = "1.2.0"
 # The audio-only WebRTC build.
@@ -76,7 +83,7 @@ stream-chat-ai-compose = { module = "io.getstream:stream-chat-android-ai-compose
 # never part of this SDK's API.
 stream-android-core = { module = "io.getstream:stream-android-core", version.ref = "stream-android-core" }
 stream-android-core-annotations = { module = "io.getstream:stream-android-core-annotations", version.ref = "stream-android-core" }
-wire-runtime = { module = "com.squareup.wire:wire-runtime", version.ref = "wire" }
+wire-runtime = { module = "com.squareup.wire:wire-runtime", version.ref = "wire-runtime" }
 audioswitch = { module = "io.getstream:audioswitch", version.ref = "audioswitch" }
 stream-webrtc-audioonly = { module = "io.getstream:stream-video-webrtc-android-audioonly", version.ref = "stream-webrtc-audioonly" }
 # Linear-time regex for agent-written patterns in the openui and a2ui renderers.
