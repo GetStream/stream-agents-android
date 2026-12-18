@@ -43,6 +43,7 @@ import io.getstream.agents.android.voice.internal.sfu.rtc.IceCandidates
 import io.getstream.agents.android.voice.internal.sfu.rtc.RtcException
 import io.getstream.agents.android.voice.internal.sfu.rtc.ScriptedPeerFactory
 import io.getstream.agents.android.voice.internal.sfu.rtc.SdpKind
+import io.getstream.agents.android.voice.internal.sfu.socket.SfuDisconnect
 import io.getstream.agents.android.voice.internal.sfu.socket.SfuSocketClosed
 import io.getstream.agents.android.voice.until
 import java.nio.ByteBuffer
@@ -559,6 +560,52 @@ class SfuCallTest {
             assertTrue(subscriber.closed)
             assertFalse(subscriber.closedWhileBusy)
             assertTrue(peers.disposed)
+        }
+
+    @Test
+    fun `a first join the SFU did not answer is tried again, as a new session`() =
+        runBlocking<Unit> {
+            sfu.refuseJoins.set(2)
+
+            call.join("agent", "call-1", create = true, muted = false)
+
+            assertEquals(SfuConnection.Connected, call.state.value.connection)
+            assertEquals(3, sfu.joins.size)
+            assertEquals(3, sfu.joins.map { it.session_id }.toSet().size)
+            assertTrue(sfu.joins.all { it.reconnect_details == null })
+            assertEquals(sfu.joins.last().session_id, call.state.value.localSessionId)
+            assertEquals(1, sfu.coordinatorJoins.get())
+            val offered = sfu.await<SetPublisherRequest>("SetPublisher").single()
+            assertEquals(sfu.joins.last().session_id, offered.session_id)
+        }
+
+    @Test
+    fun `a first join the SFU never answers fails after three tries`() =
+        runBlocking<Unit> {
+            sfu.refuseJoins.set(5)
+
+            assertFailsWith<SfuSocketClosed> {
+                call.join("agent", "call-1", create = true, muted = false)
+            }
+
+            assertIs<SfuConnection.Failed>(call.state.value.connection)
+            assertEquals(3, sfu.joins.size)
+            assertTrue(peers.disposed)
+        }
+
+    @Test
+    fun `a first join the SFU refused with an error is not tried again`() =
+        runBlocking<Unit> {
+            sfu.errorJoins.set(1)
+
+            val refused =
+                assertFailsWith<SfuSocketClosed> {
+                    call.join("agent", "call-1", create = true, muted = false)
+                }
+
+            assertIs<SfuDisconnect.Refused>(refused.disconnect)
+            assertEquals(1, sfu.joins.size)
+            assertIs<SfuConnection.Failed>(call.state.value.connection)
         }
 
     @Test

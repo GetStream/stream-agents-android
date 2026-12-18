@@ -19,15 +19,19 @@ package io.getstream.agents.android.voice.internal.sfu
 import com.squareup.wire.Message
 import io.getstream.agents.android.voice.internal.sfu.coordinator.CoordinatorJoin
 import io.getstream.agents.android.voice.internal.sfu.coordinator.JoinCredentials
+import io.getstream.agents.android.voice.internal.sfu.proto.event.Error as SfuErrorEvent
 import io.getstream.agents.android.voice.internal.sfu.proto.event.HealthCheckResponse
 import io.getstream.agents.android.voice.internal.sfu.proto.event.JoinRequest
 import io.getstream.agents.android.voice.internal.sfu.proto.event.JoinResponse
 import io.getstream.agents.android.voice.internal.sfu.proto.event.SfuEvent
 import io.getstream.agents.android.voice.internal.sfu.proto.event.SfuRequest
 import io.getstream.agents.android.voice.internal.sfu.proto.models.CallState
+import io.getstream.agents.android.voice.internal.sfu.proto.models.Error as SfuError
+import io.getstream.agents.android.voice.internal.sfu.proto.models.ErrorCode
 import io.getstream.agents.android.voice.internal.sfu.proto.models.ICETrickle
 import io.getstream.agents.android.voice.internal.sfu.proto.models.Participant
 import io.getstream.agents.android.voice.internal.sfu.proto.models.TrackType
+import io.getstream.agents.android.voice.internal.sfu.proto.models.WebsocketReconnectStrategy
 import io.getstream.agents.android.voice.internal.sfu.proto.signal.ICERestartRequest
 import io.getstream.agents.android.voice.internal.sfu.proto.signal.ICERestartResponse
 import io.getstream.agents.android.voice.internal.sfu.proto.signal.ICETrickleResponse
@@ -84,6 +88,9 @@ internal class FakeSfu : AutoCloseable {
     /** How many of the next joins close their socket instead of answering. */
     val refuseJoins = AtomicInteger()
 
+    /** How many of the next joins the SFU answers with an error of its own. */
+    val errorJoins = AtomicInteger()
+
     /** How long the SFU says it keeps a session for a fast reconnect; 0 says nothing. */
     @Volatile var fastReconnectDeadlineSeconds = 0
 
@@ -119,6 +126,10 @@ internal class FakeSfu : AutoCloseable {
                                 joins += join
                                 if (refuseJoins.getAndUpdate { (it - 1).coerceAtLeast(0) } > 0) {
                                     out.send(Frame.Close(CloseReason(4001, "refused")))
+                                    continue
+                                }
+                                if (errorJoins.getAndUpdate { (it - 1).coerceAtLeast(0) } > 0) {
+                                    out.send(Frame.Binary(true, SfuEvent.ADAPTER.encode(REFUSED)))
                                     continue
                                 }
                                 current = out
@@ -242,6 +253,21 @@ internal class FakeSfu : AutoCloseable {
         const val TOKEN = "sfu-token"
         const val EDGE = "sfu-fake-edge"
         private val PROTOBUF = ContentType("application", "protobuf")
+
+        /** The SFU's own refusal of a join. */
+        private val REFUSED =
+            SfuEvent(
+                error =
+                    SfuErrorEvent(
+                        error =
+                            SfuError(
+                                code = ErrorCode.ERROR_CODE_PERMISSION_DENIED,
+                                message = "not allowed on this call",
+                            ),
+                        reconnect_strategy =
+                            WebsocketReconnectStrategy.WEBSOCKET_RECONNECT_STRATEGY_DISCONNECT,
+                    )
+            )
         private val HEALTHY: ByteArray =
             SfuEvent.ADAPTER.encode(SfuEvent(health_check_response = HealthCheckResponse()))
     }

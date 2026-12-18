@@ -170,18 +170,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
                     deps.clientHeaderShort,
                 )
             this.signal = signal
-            val id = UUID.randomUUID().toString()
-            sessionId = id
-            _state.update { it.copy(localSessionId = id) }
-            val request =
-                JoinRequests.first(
-                    token = credentials.token,
-                    sessionId = id,
-                    unifiedSessionId = unifiedSessionId,
-                    subscriberSdp = deps.peers.throwawayOffer(publisher = false),
-                    publisherSdp = deps.peers.throwawayOffer(publisher = true),
-                )
-            val socket = connect(credentials, request)
+            val socket = connectFirst(credentials) ?: return
             if (leaving.get()) return
 
             val publisherPeer = deps.peers.publisher(credentials.iceServers)
@@ -269,6 +258,39 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         _remoteAudio.value = emptyMap()
         _state.update { it.copy(connection = SfuConnection.Left, participants = emptyMap()) }
         job.cancel()
+    }
+
+    /**
+     * Joins the SFU as a new session, and once or twice more after a socket that failed, timed out
+     * or was closed before the SFU answered: one such failure is not the SFU refusing the join.
+     * Each try is a session of its own, since the SFU may have taken the one before. What the SFU
+     * refused with an error of its own is not tried again. Null when a [leave] came meanwhile.
+     */
+    private suspend fun connectFirst(credentials: JoinCredentials): SfuSocketSession? {
+        var tries = 0
+        while (true) {
+            val id = UUID.randomUUID().toString()
+            sessionId = id
+            _state.update { it.copy(localSessionId = id) }
+            val request =
+                JoinRequests.first(
+                    token = credentials.token,
+                    sessionId = id,
+                    unifiedSessionId = unifiedSessionId,
+                    subscriberSdp = deps.peers.throwawayOffer(publisher = false),
+                    publisherSdp = deps.peers.throwawayOffer(publisher = true),
+                )
+            try {
+                return connect(credentials, request)
+            } catch (e: SfuSocketClosed) {
+                tries++
+                val refused = e.disconnect is SfuDisconnect.Refused
+                if (refused || e.disconnect == SfuDisconnect.ByUs || tries >= JOIN_TRIES) throw e
+                rtcWarn("The SFU did not answer the join (${described(e.disconnect)}); again.")
+                delay(if (tries == 1) FIRST_JOIN_WAIT_MS else JOIN_WAIT_MS)
+                if (leaving.get()) return null
+            }
+        }
     }
 
     /** Opens a socket to the SFU and sends [request] on it; throws [SfuSocketClosed] if refused. */
@@ -579,6 +601,13 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
          * leaves a call after 30 s disconnected.
          */
         const val OFFLINE_LIMIT_MS: Long = 30_000
+
+        /** How often a first join is tried at the SFU, as Stream Video tries a join three times. */
+        const val JOIN_TRIES: Int = 3
+
+        /** How long after the first failed try of a join the second starts, and the third. */
+        const val FIRST_JOIN_WAIT_MS: Long = 500
+        const val JOIN_WAIT_MS: Long = 2_000
 
         /** How long the SFU keeps a session for a fast reconnect, unless its answer says. */
         const val FAST_DEADLINE_MS: Long = 10_000
