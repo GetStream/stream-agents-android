@@ -18,11 +18,11 @@ Assume Kotlin 2.2, JVM 11 bytecode, AGP 8 with `kotlin-android`, Gradle with the
 ```
 core   io.getstream:stream-agents-android-core   io.getstream.agents.android.core   Headless Android library: HTTP, socket, state, Stream Chat (no Compose, no WebRTC)
 ui     io.getstream:stream-agents-android-ui     io.getstream.agents.android.ui     Jetpack Compose chat UI & AgentSessionState (depends on :core; no WebRTC)
-voice  io.getstream:stream-agents-android-voice  io.getstream.agents.android.voice  WebRTC voice (`VoiceSession`, Stream Video) + Compose voice UI (`VoiceState`, `VoiceScreen`, `VoiceGlow`, `VoiceWave`) (depends on :core, stream-video-android-core; declares RECORD_AUDIO)
+voice  io.getstream:stream-agents-android-voice  io.getstream.agents.android.voice  Audio-only SFU voice (`VoiceSession`) + Camera2 vision + Compose voice UI (`VoiceState`, `VoiceScreen`, `VoiceGlow`, `VoiceWave`, `VoiceCameraPreview`) (depends on :core, the audio-only WebRTC; declares RECORD_AUDIO)
 ```
 
 Three Android library modules, mirroring Swift's split between `StreamAgents` and `StreamAgentsVoice`
-so text-only apps never pull in Stream Video / WebRTC (`libjingle_peerconnection_so.so`) or
+so text-only apps never pull in WebRTC (`libjingle_peerconnection_so.so`) or
 `RECORD_AUDIO`. The artifacts follow Stream's Android names: group `io.getstream`, kebab-case
 artifact IDs, reverse-DNS lower-case Kotlin packages.
 
@@ -39,11 +39,13 @@ artifact IDs, reverse-DNS lower-case Kotlin packages.
 - `ui` depends on `:core` + Compose + Markdown and ships `AgentSessionState`, `SessionScreen`,
   `MessageList`, `MessageInput`, `MarkdownLatex`, `ToolCalls`, `Suggestions`, and `StreamAITheme`.
   It has **no** dependency on `:voice`, WebRTC, or `RECORD_AUDIO`.
-- `voice` depends on `:core` + `stream-video-android-core` + Compose UI (without `:ui` or
-  `stream-chat-android-ai-compose`) and ships `VoiceSession`, `VoiceAgentState`, `VoiceState`,
-  `VoiceScreen`, `VoiceGlow`, `VoiceWave`, `VoiceIndicator`, `VoiceCaptions`, `VoiceControls`,
-  `rememberVoiceState`, and `VoiceMeter`. It is the only module that depends on Stream Video or
-  declares `RECORD_AUDIO`. Pass `AgentSessionState.session` to `rememberVoiceState(session = ...)`
+- `voice` depends on `:core` + the audio-only WebRTC (`stream-video-webrtc-android-audioonly`,
+  `implementation`) + Compose UI (without `:ui` or `stream-chat-android-ai-compose`) and ships
+  `VoiceSession`, `VoiceAgentState`, `VoiceState`, `VoiceScreen`, `VoiceGlow`, `VoiceWave`,
+  `VoiceIndicator`, `VoiceCaptions`, `VoiceControls`, `VoiceCameraPreview` and
+  `rememberVoiceState`. Its SFU client (`voice.internal.sfu`), Camera2 vision
+  (`voice.internal.camera`) and microphone foreground service (`voice.internal.service`) are
+  internal. It is the only module with WebRTC or `RECORD_AUDIO`. Pass `AgentSessionState.session` to `rememberVoiceState(session = ...)`
   or `VoiceState.forSession(...)` to upgrade a chat session onto a voice call.
 - `stream-android-core` comes from `https://stream-io-repo.com`, not Maven Central;
   `settings.gradle.kts` lists it for `io.getstream` only.
@@ -228,7 +230,7 @@ One sealed `AgentsException`: `Http` (status, the router's reason, `Retry-After`
 `SocketClosed` (code, reason), `Unreadable`, `Configuration`, `Reported` (code, context). Keep
 transport failure, an HTTP status, a decoded body and a close code distinct; never classify by
 parsing a message. Every `failure` the SDK publishes is one: `AgentSession.failure`,
-`VoiceSession.failure` (Stream Video's and the device's errors as `Transport`, with them as the
+`VoiceSession.failure` (the call's and the device's errors as `Transport`, with them as the
 cause) and `SessionSocketState.failure`, the router's `error` frame as `Reported`.
 `AgentsException.reporting` is how an error becomes one, and a cancellation becomes none. A 401
 with a `TokenProvider` refreshes once and retries once, single-flighted behind a `Mutex`, and
@@ -259,18 +261,15 @@ upgrade's response, so `Backend` opens sockets through `Handshakes`, which reads
 ## Stream clients: chat and video
 
 Stream is set up once: the key, and the user and token `setUser` is given, are the one identity
-for the router, Stream Chat and Stream Video. There is no call token and no credentials object.
+for the router, Stream Chat and the voice call. There is no call token and no credentials object.
 
 - `Backend.shared(kind, open, disconnect)` builds one client per kind, key and user however many
   sessions ask, keyed before any token is asked for, and forgets one that failed to open.
-  `give(kind, client)` records the app's own, handed over with `agents.use(video)`. Both are
-  `internal`.
+  `give(kind, client)` records an app's own. Both are `@InternalAgentsApi`.
 - `agents.disconnect()` closes only what was built. Leaving a call or closing a session
   disconnects nothing; the next session reuses the client.
-- `StreamVideo` is one per process, and building another replaces the app's. One the app built
-  without handing it over is adopted if it is connected as the same user and refused with
-  `Configuration` otherwise. `VoiceSession.kt` remembers the last client it built, so it can tell
-  its own instance from the app's.
+- The chat socket connects for `chat` and `video`, so a voice join names its connection id
+  (`Backend.coordinatorConnectionId()`) when one is open. A join never opens or waits for one.
 - A hand-written type that holds a token (`StreamCredentials`, `Guest`) overrides `toString()` to
   show it as `[redacted]` (`REDACTED`), since a data class prints every field. The generated
   models are internal and cannot be masked by the generator: never log one.
@@ -301,12 +300,11 @@ Stream Chat's SDK: the router writes the conversation, so a device only reads it
   every frame, and a frame holds what was said.
 - Messages are `ChannelMessage`, whose `custom` is every field Stream Chat does not define, at the
   top or under `custom`, with numbers as `Double`, as Stream Chat's Android client read them.
-- Camera direction and state are set before joining, so no front-facing frame is published.
-  Speakerphone on after joining, since a hands-free agent wants the speaker.
-- The camera is sampled for the agent through `call.videoFilter`, the call's one filter slot.
-  Whatever filter is there stays underneath and runs first (moderation's blur is a
-  `BitmapVideoFilter`, so the one over it is too), and `CameraFilter` puts itself back on top
-  when something replaces it. Never clear the slot or replace a filter you did not set.
+- The call is audio only. Speakerphone unless a headset is connected, since a hands-free agent
+  wants the speaker.
+- The camera never goes on the call: platform Camera2 (`Camera2Vision`) captures JPEG stills
+  into `CameraFrames` while it is on, which answers the router's `get_video_frames`. It turns on
+  only after the join, goes off in the background or on a failure, and stays off until asked.
 - `RECORD_AUDIO` and `CAMERA` are the host's to request. The emulator does not test echo
   cancellation, Bluetooth or routing; release RTC changes after device testing.
 
@@ -358,8 +356,8 @@ Stream License headers) before pushing; `generated/` is left as `generate.py` wr
 
 Reject it if it:
 
-- exposes a generated type, or any Stream type in `:core` (a `stream-android-core` type nowhere, ever), or in `:voice` except `VoiceSession` and `StreamVideo` helpers;
-- pulls `stream-video-android-core`, WebRTC, Compose, or `RECORD_AUDIO` into `:core`, or WebRTC / `RECORD_AUDIO` into `:ui`;
+- exposes a generated type, or any Stream type in `:core` (a `stream-android-core` type nowhere, ever), or in `:voice` at all;
+- pulls Stream Video, Wire, WebRTC, Compose, or `RECORD_AUDIO` into `:core`, or WebRTC / `RECORD_AUDIO` into `:ui`; any WebRTC other than the audio-only build into `:voice`; `androidx.camera` or `org.webrtc` video types anywhere;
 - sends a schema default the caller did not set;
 - answers tools from a collector, starts a second read loop, or replays `respond`/`tool_result`;
 - treats an unknown frame or enum value as fatal;

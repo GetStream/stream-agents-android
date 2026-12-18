@@ -104,7 +104,8 @@ internal suspend fun openChat(
             context = context.applicationContext,
             user = identity.user,
             tokenProvider = identity.tokens,
-            products = listOf("chat"),
+            // Video too, so a call this device joins can name this socket.
+            products = listOf("chat", "video"),
             socketConfig =
                 StreamSocketConfig.jwt(
                     url = StreamWsUrl.fromString(CHAT_SOCKET),

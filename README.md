@@ -134,7 +134,7 @@ Add only the modules your app needs. An app that only chats never pulls in WebRT
 | --- | --- | --- |
 | Core | `stream-agents-android-core` | The client (`StreamAgents`), sessions (`AgentSession`), responses, tools (`AgentTool`), guests and scheduled tasks. No Compose, no WebRTC. |
 | UI | `stream-agents-android-ui` | Drop-in Compose chat: `AgentSessionScreen`, `MessageList`, `MessageComposer`, reasoning, tool call and approval cards, and `StreamAITheme`. Depends on core. |
-| Voice | `stream-agents-android-voice` | Real-time voice and camera over Stream Video: `VoiceSession`, `VoiceState`, `VoiceScreen`, `VoiceControls`, `VoiceGlow`, `VoiceWave`. Declares `RECORD_AUDIO`. |
+| Voice | `stream-agents-android-voice` | Real-time voice over Stream's SFU, and camera vision: `VoiceSession`, `VoiceState`, `VoiceScreen`, `VoiceControls`, `VoiceGlow`, `VoiceWave`. Declares `RECORD_AUDIO`. |
 | OpenUI, A2UI | `stream-agents-android-openui`, `-a2ui` | Render the interactive UI an agent writes, in OpenUI or A2UI. |
 
 ## Installation
@@ -169,7 +169,7 @@ dependencies {
 }
 ```
 
-The UI and voice modules bring Material 3 and the rest of Compose. The app needs the `INTERNET` permission in its manifest. `VoiceScreen` asks for the microphone itself.
+The UI and voice modules bring Material 3 and the rest of Compose. The app declares `INTERNET` in its manifest. For voice it also declares, and asks for at runtime, `POST_NOTIFICATIONS` (without it the call's notification is not shown on Android 13 and later), `BLUETOOTH_CONNECT` (without it a Bluetooth headset is not used on Android 12 and later) and, to show the agent the camera, `CAMERA`; `VoiceScreen` asks for the microphone itself.
 
 ## Quickstart
 

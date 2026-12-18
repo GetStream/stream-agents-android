@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.serialization) apply false
+    alias(libs.plugins.wire) apply false
     alias(libs.plugins.binary.compatibility.validator)
     alias(libs.plugins.arturbosch.detekt) apply true
 }
@@ -53,5 +54,10 @@ apiValidation {
             "stream-agents-android-lix-sample",
             "stream-agents-android-metrics",
         )
-    ignoredPackages += listOf("io.getstream.agents.android.ui.internal")
+    ignoredPackages +=
+        listOf(
+            "io.getstream.agents.android.ui.internal",
+            // The SFU client, its generated protos, the camera and the call service.
+            "io.getstream.agents.android.voice.internal",
+        )
 }

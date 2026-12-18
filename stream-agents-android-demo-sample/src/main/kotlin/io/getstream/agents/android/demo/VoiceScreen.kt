@@ -17,7 +17,9 @@
 package io.getstream.agents.android.demo
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -77,6 +79,7 @@ import io.getstream.agents.android.core.AgentSession
 import io.getstream.agents.android.core.AgentsException
 import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.ToolApprovalRequest
+import io.getstream.agents.android.voice.VoiceAgentState
 import io.getstream.agents.android.voice.VoiceSession
 import io.getstream.agents.android.voice.VoiceToolCall
 import io.getstream.agents.android.voice.VoiceToolCalls
@@ -87,14 +90,9 @@ import io.getstream.chat.android.ai.compose.ui.component.AIVoiceAgentState
 import io.getstream.chat.android.ai.compose.ui.component.AIVoiceGlow
 import io.getstream.chat.android.ai.compose.ui.component.AIVoiceVisualizationDefaults
 import io.getstream.chat.android.ai.compose.ui.component.AIVoiceWave
-import io.getstream.video.android.core.Call
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -169,8 +167,12 @@ private fun Talk(
 ) {
     val context = LocalContext.current
     var refused by remember { mutableStateOf(false) }
-    val microphone =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    // The microphone is what the call needs. The notification and Bluetooth permissions are asked
+    // for with it, and the call starts whatever their answer: without them it only has no
+    // notification, or plays on the loudspeaker with a Bluetooth headset connected.
+    val permissions =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            val granted = context.holds(Manifest.permission.RECORD_AUDIO)
             refused = !granted
             if (granted) onTalk()
         }
@@ -192,10 +194,8 @@ private fun Talk(
         Button(
             enabled = !starting,
             onClick = {
-                val granted =
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                        PackageManager.PERMISSION_GRANTED
-                if (granted) onTalk() else microphone.launch(Manifest.permission.RECORD_AUDIO)
+                val missing = callPermissions().filterNot { context.holds(it) }
+                if (missing.isEmpty()) onTalk() else permissions.launch(missing.toTypedArray())
             },
             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
         ) {
@@ -325,21 +325,21 @@ private fun AgentPresence(
     isStarting: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val call by
-        remember(voice) { voice?.call ?: MutableStateFlow(null) }.collectAsStateWithLifecycle()
+    // Connecting until the call is joined; idle between turns too, so joined once stays joined.
+    val agentState by
+        remember(voice) { voice?.agentState ?: MutableStateFlow(VoiceAgentState.Connecting) }
+            .collectAsStateWithLifecycle()
+    var active by remember(voice) { mutableStateOf(false) }
+    if (agentState != VoiceAgentState.Connecting) active = true
 
-    val agentMeter = remember { VoiceMeter(audible = 0.04f) }
-    val personMeter = remember { VoiceMeter(audible = 0.02f) }
     var phase by remember { mutableStateOf<Phase>(Phase.Ready) }
     // Read by the glow once a frame, so a new level redraws the glow and nothing else.
     val level = remember { mutableStateOf<Float?>(null) }
-    val captions = remember(call) { Captions() }
+    val captions = remember(voice, active) { Captions() }
 
-    val active = call
-    LaunchedEffect(active) { if (active != null) meter(active, agentMeter, personMeter) }
     LaunchedEffect(voice, active) {
         phase = Phase.Ready
-        if (voice == null || active == null) return@LaunchedEffect
+        if (voice == null || !active) return@LaunchedEffect
         var since = SystemClock.elapsedRealtime()
         var wanted: Phase = Phase.Ready
         var wantedSince = since
@@ -349,8 +349,8 @@ private fun AgentPresence(
         var last = since
         while (isActive) {
             val now = SystemClock.elapsedRealtime()
-            val agent = agentMeter.read()
-            val person = personMeter.read()
+            val agent = voice.agentLevel()
+            val person = voice.personLevel()
             val current = voice.session.socketState.value
             val turn = current.turns.lastOrNull()
             if (turn?.isAgent == true && turn.id != writtenTurn) {
@@ -360,7 +360,7 @@ private fun AgentPresence(
             if (agent != null && turn?.isAgent == true) spokenTurn = turn.id
 
             val session = current.state
-            val personSpeaking = active.state.me.value?.speaking?.value == true
+            val personSpeaking = voice.isPersonSpeaking.value
             val target =
                 when {
                     agent != null -> Phase.Speaking
@@ -446,48 +446,15 @@ private fun AgentPresence(
     }
 }
 
-/**
- * Meters the call until it is left: this device's microphone as the call's audio filter, and the
- * agent, the call's other participant, through a sink on its audio track. The track can change when
- * the call resubscribes, so the sink follows whichever one is current.
- */
-@OptIn(ExperimentalCoroutinesApi::class)
-private suspend fun meter(call: Call, agentMeter: VoiceMeter, personMeter: VoiceMeter) {
-    call.audioFilter = personMeter.filter
-    var metered: org.webrtc.AudioTrack? = null
-    try {
-        call.state.remoteParticipants
-            .flatMapLatest { participants ->
-                if (participants.isEmpty()) {
-                    flowOf(null)
-                } else {
-                    combine(participants.map { it.audioTrack }) { tracks ->
-                        tracks.firstNotNullOfOrNull { it?.audio }
-                    }
-                }
-            }
-            .distinctUntilChanged()
-            .collect { track ->
-                metered?.let { runCatching { it.removeSink(agentMeter.sink) } }
-                track?.addSink(agentMeter.sink)
-                metered = track
-            }
-    } finally {
-        // A track the call has already disposed refuses to be touched; it hears nothing anyway.
-        metered?.let { runCatching { it.removeSink(agentMeter.sink) } }
-        if (call.audioFilter === personMeter.filter) call.audioFilter = null
-    }
-}
-
 private fun glowState(
     voice: VoiceSession?,
     isStarting: Boolean,
-    call: Call?,
+    joined: Boolean,
     phase: Phase,
 ): AIVoiceAgentState =
     when {
         voice == null -> if (isStarting) AIVoiceAgentState.Connecting else AIVoiceAgentState.Idle
-        call == null -> AIVoiceAgentState.Connecting
+        !joined -> AIVoiceAgentState.Connecting
         else ->
             when (phase) {
                 Phase.Ready -> AIVoiceAgentState.Idle
@@ -499,10 +466,15 @@ private fun glowState(
     }
 
 /** What the glow is showing, in words. */
-private fun status(voice: VoiceSession?, isStarting: Boolean, call: Call?, phase: Phase): String =
+private fun status(
+    voice: VoiceSession?,
+    isStarting: Boolean,
+    joined: Boolean,
+    phase: Phase,
+): String =
     when {
         voice == null -> if (isStarting) "Connecting" else ""
-        call == null -> "Connecting"
+        !joined -> "Connecting"
         else ->
             when (phase) {
                 Phase.Ready -> "Ready"
@@ -576,7 +548,9 @@ private fun CallControls(
     onHangUp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val call by voice.call.collectAsStateWithLifecycle()
+    // Connecting until the call is joined.
+    val agentState by voice.agentState.collectAsStateWithLifecycle()
+    val joined = agentState != VoiceAgentState.Connecting
     val muted by voice.isMuted.collectAsStateWithLifecycle()
     val failure by voice.failure.collectAsStateWithLifecycle()
 
@@ -597,7 +571,7 @@ private fun CallControls(
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             FilledTonalIconButton(
                 onClick = { onMute(!muted) },
-                enabled = call != null,
+                enabled = joined,
                 modifier = Modifier.size(56.dp),
             ) {
                 Icon(
@@ -619,3 +593,18 @@ private fun CallControls(
         }
     }
 }
+
+/** The microphone, and what a call is better with on this Android and does not need. */
+private fun callPermissions(): List<String> =
+    listOfNotNull(
+        Manifest.permission.RECORD_AUDIO,
+        Manifest.permission.POST_NOTIFICATIONS.takeIf {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        },
+        Manifest.permission.BLUETOOTH_CONNECT.takeIf {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        },
+    )
+
+private fun Context.holds(permission: String): Boolean =
+    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED

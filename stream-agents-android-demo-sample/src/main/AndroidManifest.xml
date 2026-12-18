@@ -20,8 +20,13 @@
     <!-- From Android 17, reaching the router and the backend on the Mac (10.0.2.2 or its
          address on the Wi-Fi) takes this, asked for at runtime. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
-    <!-- Dictating a question into the composer. -->
+    <!-- Dictating a question into the composer, and talking to the agent. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Talking to the agent, both asked for with the microphone and neither needed for the
+         call: the call's notification (Android 13 and later), and a Bluetooth headset instead of
+         the loudspeaker (Android 12 and later). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <!-- The router and the token backend run on the Mac over plain http. -->
     <application

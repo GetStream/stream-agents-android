@@ -31,7 +31,6 @@ import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.ToolApprovalRequest
 import io.getstream.agents.android.core.Turn
-import io.getstream.video.android.core.Call
 import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -52,16 +51,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.webrtc.AudioTrack
 
 /** Visualization style rendered by [VoiceIndicator]. */
 @Immutable
@@ -489,15 +484,16 @@ private class LiveVoiceController(
 
                 // Observe mute state, failures, and pending tool approvals
                 launch {
-                    combine(voice.call, voice.isMuted, voice.failure, voice.session.approvals) {
-                            call,
-                            muted,
-                            failure,
-                            approvals ->
-                            Quad(call, muted, failure, approvals.firstOrNull())
+                    combine(
+                            voice.isJoined,
+                            voice.isMuted,
+                            voice.failure,
+                            voice.session.approvals,
+                        ) { joined, muted, failure, approvals ->
+                            Quad(joined, muted, failure, approvals.firstOrNull())
                         }
-                        .collect { (call, muted, failure, approvalRequest) ->
-                            isCallJoinedFlow.value = call != null
+                        .collect { (joined, muted, failure, approvalRequest) ->
+                            isCallJoinedFlow.value = joined
                             isMutedFlow.value = muted
                             pendingApprovalFlow.update { current ->
                                 approvalRequest?.toVoiceToolApproval(
@@ -536,11 +532,11 @@ private class LiveVoiceController(
                     }
                 }
 
-                // Attach 10ms PCM audio meters + debounced phase & caption loop once call joins
+                // Debounced phase & caption loop, on the call's 10ms audio levels, once it joins
                 launch {
-                    voice.call.collect { call ->
-                        if (call != null) {
-                            runCallLoop(voice, call)
+                    voice.isJoined.collect { joined ->
+                        if (joined) {
+                            runCallLoop(voice)
                         } else {
                             audioLevel.value = null
                         }
@@ -555,118 +551,81 @@ private class LiveVoiceController(
         starting = Starting(job, made)
     }
 
-    private suspend fun runCallLoop(voice: VoiceSession, call: Call) {
-        val agentMeter = VoiceMeter(audible = 0.04f)
-        val personMeter = VoiceMeter(audible = 0.02f)
+    private suspend fun runCallLoop(voice: VoiceSession) {
         val captions = VoiceCaptionTracker()
         // Exclude turns written in text chat before this voice call started so old messages
         // neither show as live captions nor lock the phase into Thinking for AWAIT_VOICE_MILLIS.
         val preExistingTurnIds = voice.session.socketState.value.turns.mapTo(HashSet()) { it.id }
 
-        val meterJob = scope.launch { meterAudio(call, agentMeter, personMeter) }
-        try {
-            var phase: CallConnectionState = CallConnectionState.Ready
-            var since = SystemClock.elapsedRealtime()
-            var wanted: CallConnectionState = phase
-            var wantedSince = since
-            var spokenTurn: String? = null
-            var writtenTurn: String? = null
-            var writtenAt = since
-            var last = since
+        var phase: CallConnectionState = CallConnectionState.Ready
+        var since = SystemClock.elapsedRealtime()
+        var wanted: CallConnectionState = phase
+        var wantedSince = since
+        var spokenTurn: String? = null
+        var writtenTurn: String? = null
+        var writtenAt = since
+        var last = since
 
-            while (scope.isActive && voice.call.value === call) {
-                val now = SystemClock.elapsedRealtime()
-                val agent = agentMeter.read()
-                val person = personMeter.read()
-                val conversation = voice.session.socketState.value
-                val turn = filterLiveVoiceTurn(conversation.turns, preExistingTurnIds)
-                if (turn?.isAgent == true && turn.id != writtenTurn) {
-                    writtenTurn = turn.id
-                    writtenAt = now
-                }
-                if (agent != null && turn?.isAgent == true) spokenTurn = turn.id
-
-                val personSpeaking = call.state.me.value?.speaking?.value == true
-                val target =
-                    resolveVoiceTargetPhase(
-                        agentIsAudible = agent != null,
-                        personSpeaking = personSpeaking,
-                        conversationState = conversation.state,
-                        latestTurnIsUser = turn != null && !turn.isAgent,
-                        awaitingVoiceForReply =
-                            turn != null &&
-                                turn.id != spokenTurn &&
-                                now - writtenAt < AWAIT_VOICE_MILLIS,
-                    )
-
-                if (target != wanted) {
-                    wanted = target
-                    wantedSince = now
-                }
-                val settle =
-                    if (wanted == CallConnectionState.Ready) READY_SETTLE_MILLIS else SETTLE_MILLIS
-                if (
-                    wanted != phase &&
-                        now - since >= MIN_PHASE_MILLIS &&
-                        now - wantedSince >= settle
-                ) {
-                    phase = wanted
-                    since = now
-                }
-
-                audioLevel.value =
-                    when (phase) {
-                        CallConnectionState.Speaking -> agent ?: 0f
-                        CallConnectionState.Listening -> person ?: 0f
-                        else -> null
-                    }
-
-                val caption =
-                    captions.update(
-                        turn = turn,
-                        agentIsAudible = agent != null,
-                        agentIsAnswering =
-                            conversation.state is SessionSocketState.State.Responding ||
-                                conversation.state is SessionSocketState.State.Working,
-                        now = now,
-                        elapsed = now - last,
-                    )
-
-                if (phaseFlow.value != CallConnectionState.Failed) {
-                    setPhase(phase)
-                    captionFlow.value = caption
-                }
-                last = now
-                delay(33L)
+        while (scope.isActive && voice.isJoined.value) {
+            val now = SystemClock.elapsedRealtime()
+            val agent = voice.agentLevel()
+            val person = voice.personLevel()
+            val conversation = voice.session.socketState.value
+            val turn = filterLiveVoiceTurn(conversation.turns, preExistingTurnIds)
+            if (turn?.isAgent == true && turn.id != writtenTurn) {
+                writtenTurn = turn.id
+                writtenAt = now
             }
-        } finally {
-            meterJob.cancel()
-        }
-    }
+            if (agent != null && turn?.isAgent == true) spokenTurn = turn.id
 
-    private suspend fun meterAudio(call: Call, agentMeter: VoiceMeter, personMeter: VoiceMeter) {
-        call.audioFilter = personMeter.filter
-        var metered: AudioTrack? = null
-        try {
-            call.state.remoteParticipants
-                .flatMapLatest { participants ->
-                    if (participants.isEmpty()) {
-                        flowOf(null)
-                    } else {
-                        combine(participants.map { it.audioTrack }) { tracks ->
-                            tracks.firstNotNullOfOrNull { it?.audio }
-                        }
-                    }
+            val personSpeaking = voice.isPersonSpeaking.value
+            val target =
+                resolveVoiceTargetPhase(
+                    agentIsAudible = agent != null,
+                    personSpeaking = personSpeaking,
+                    conversationState = conversation.state,
+                    latestTurnIsUser = turn != null && !turn.isAgent,
+                    awaitingVoiceForReply =
+                        turn != null &&
+                            turn.id != spokenTurn &&
+                            now - writtenAt < AWAIT_VOICE_MILLIS,
+                )
+
+            if (target != wanted) {
+                wanted = target
+                wantedSince = now
+            }
+            val settle =
+                if (wanted == CallConnectionState.Ready) READY_SETTLE_MILLIS else SETTLE_MILLIS
+            if (wanted != phase && now - since >= MIN_PHASE_MILLIS && now - wantedSince >= settle) {
+                phase = wanted
+                since = now
+            }
+
+            audioLevel.value =
+                when (phase) {
+                    CallConnectionState.Speaking -> agent ?: 0f
+                    CallConnectionState.Listening -> person ?: 0f
+                    else -> null
                 }
-                .distinctUntilChanged()
-                .collect { track ->
-                    metered?.let { runCatching { it.removeSink(agentMeter.sink) } }
-                    track?.addSink(agentMeter.sink)
-                    metered = track
-                }
-        } finally {
-            metered?.let { runCatching { it.removeSink(agentMeter.sink) } }
-            if (call.audioFilter === personMeter.filter) call.audioFilter = null
+
+            val caption =
+                captions.update(
+                    turn = turn,
+                    agentIsAudible = agent != null,
+                    agentIsAnswering =
+                        conversation.state is SessionSocketState.State.Responding ||
+                            conversation.state is SessionSocketState.State.Working,
+                    now = now,
+                    elapsed = now - last,
+                )
+
+            if (phaseFlow.value != CallConnectionState.Failed) {
+                setPhase(phase)
+                captionFlow.value = caption
+            }
+            last = now
+            delay(33L)
         }
     }
 

@@ -25,9 +25,8 @@ import kotlin.time.Instant
  * What this device's camera showed lately, kept so the agent can look when it asks.
  *
  * The router asks with `get_video_frames` when its vision skill needs to see, naming the moment it
- * took the question and how many frames it wants. The frames are sampled off the call's own camera
- * twice a second, through a video filter that leaves every frame as it was, and the newest eight
- * are kept: about four seconds.
+ * took the question and how many frames it wants. The frames are sampled from the device's camera
+ * twice a second, and the newest eight are kept: about four seconds.
  */
 @InternalAgentsApi
 public class CameraFrames(private val clock: () -> Instant = { Clock.System.now() }) {

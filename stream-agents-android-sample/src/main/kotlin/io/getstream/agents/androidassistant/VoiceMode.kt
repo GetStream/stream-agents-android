@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -58,7 +59,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -75,7 +75,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.getstream.agents.android.core.AgentEvent
 import io.getstream.agents.android.core.AgentSession
@@ -95,28 +94,24 @@ import io.getstream.agents.android.ui.MessageRole
 import io.getstream.agents.android.ui.ToolApproval
 import io.getstream.agents.android.ui.ToolApprovalCard
 import io.getstream.agents.android.voice.CallConnectionState
+import io.getstream.agents.android.voice.VoiceAgentState
+import io.getstream.agents.android.voice.VoiceCameraPreview
 import io.getstream.agents.android.voice.VoiceGlow
 import io.getstream.agents.android.voice.VoiceSession
 import io.getstream.agents.android.voice.VoiceToolCall
 import io.getstream.agents.android.voice.VoiceToolCalls
 import io.getstream.agents.android.voice.VoiceVisualizationDefaults
-import io.getstream.video.android.core.Call
-import io.getstream.webrtc.android.ui.VideoTextureViewRenderer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import org.webrtc.RendererCommon
-import stream.video.sfu.models.TrackType
 
 /**
  * Talking to Juno, full screen, in the conversation that was open.
@@ -128,7 +123,8 @@ import stream.video.sfu.models.TrackType
  * asks here, on a card over the call.
  *
  * The camera button shows Juno what the phone is pointing at: the call's session answers its vision
- * skill's requests to look with what the camera showed, and the preview is that view.
+ * skill's requests to look with what the camera showed, and the preview is that view. The camera
+ * stays on the phone; the call carries audio only.
  *
  * What Juno shows while it talks, such as a restaurant's tables, appears under the glow as the
  * chat's session streams it, so a change to a card the chat showed is merged onto that card: the
@@ -170,13 +166,10 @@ fun VoiceMode(viewModel: ChatViewModel, session: AgentSession, modifier: Modifie
             // The camera, the glow and a card share what room the header, an approval, an error and
             // the controls leave, so those stay on screen when the camera and a card are taller.
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                val call by
-                    remember(current) { current?.call ?: MutableStateFlow(null) }
-                        .collectAsStateWithLifecycle()
                 val cameraOn by
                     remember(current) { current?.isCameraEnabled ?: MutableStateFlow(false) }
                         .collectAsStateWithLifecycle()
-                call?.takeIf { cameraOn }?.let { CameraPreview(it) }
+                current?.takeIf { cameraOn }?.let { CameraPreview(it) }
 
                 AgentPresence(
                     current,
@@ -249,6 +242,15 @@ fun VoiceMode(viewModel: ChatViewModel, session: AgentSession, modifier: Modifie
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 )
             }
+            if (current == null && failure != null) {
+                // No call any more, or none yet: nothing to mute or hang up, only to try again.
+                Button(
+                    onClick = viewModel::callAgain,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 24.dp),
+                ) {
+                    Text("Call again")
+                }
+            }
             if (current != null) {
                 CallControls(
                     current,
@@ -262,15 +264,9 @@ fun VoiceMode(viewModel: ChatViewModel, session: AgentSession, modifier: Modifie
     }
 }
 
-/**
- * What the camera shows, which is what Juno sees when it looks: this phone's own video on the call,
- * drawn the way Stream's video renderer draws a track.
- */
+/** What the camera shows, which is what Juno sees when it looks. */
 @Composable
-private fun CameraPreview(call: Call) {
-    val me by call.state.me.collectAsStateWithLifecycle()
-    val video by remember(me) { me?.video ?: MutableStateFlow(null) }.collectAsStateWithLifecycle()
-    val track = video?.track
+private fun CameraPreview(voice: VoiceSession) {
     Box(
         Modifier.padding(horizontal = 16.dp)
             .fillMaxWidth()
@@ -279,29 +275,7 @@ private fun CameraPreview(call: Call) {
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .semantics { contentDescription = "What Juno sees" }
     ) {
-        val sessionId = video?.sessionId
-        if (track == null || sessionId == null) return@Box
-        key(track.streamId) {
-            var renderer by remember { mutableStateOf<VideoTextureViewRenderer?>(null) }
-            AndroidView(
-                factory = { context ->
-                    VideoTextureViewRenderer(context).apply {
-                        call.initRenderer(this, sessionId, TrackType.TRACK_TYPE_VIDEO)
-                        setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
-                        track.video.addSink(this)
-                        renderer = this
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-            DisposableEffect(track) {
-                onDispose {
-                    // A track the call has already disposed refuses to be touched; it shows nothing
-                    // anyway.
-                    renderer?.let { runCatching { track.video.removeSink(it) } }
-                }
-            }
-        }
+        VoiceCameraPreview(voice, Modifier.fillMaxSize())
     }
 }
 
@@ -406,7 +380,9 @@ private fun CallControls(
     onHangUp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val call by voice.call.collectAsStateWithLifecycle()
+    // Connecting until the call is joined.
+    val agentState by voice.agentState.collectAsStateWithLifecycle()
+    val joined = agentState != VoiceAgentState.Connecting
     val muted by voice.isMuted.collectAsStateWithLifecycle()
     val cameraOn by voice.isCameraEnabled.collectAsStateWithLifecycle()
 
@@ -416,7 +392,7 @@ private fun CallControls(
     ) {
         FilledTonalIconButton(
             onClick = { onCamera(!cameraOn) },
-            enabled = call != null,
+            enabled = joined,
             modifier = Modifier.size(64.dp),
         ) {
             Icon(
@@ -426,7 +402,7 @@ private fun CallControls(
         }
         FilledTonalIconButton(
             onClick = { onMute(!muted) },
-            enabled = call != null,
+            enabled = joined,
             modifier = Modifier.size(64.dp),
         ) {
             Icon(
@@ -481,21 +457,21 @@ private fun AgentPresence(
     isStarting: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val call by
-        remember(voice) { voice?.call ?: MutableStateFlow(null) }.collectAsStateWithLifecycle()
+    // Connecting until the call is joined; idle between turns too, so joined once stays joined.
+    val agentState by
+        remember(voice) { voice?.agentState ?: MutableStateFlow(VoiceAgentState.Connecting) }
+            .collectAsStateWithLifecycle()
+    var active by remember(voice) { mutableStateOf(false) }
+    if (agentState != VoiceAgentState.Connecting) active = true
 
-    val agentMeter = remember { VoiceMeter(audible = 0.04f) }
-    val personMeter = remember { VoiceMeter(audible = 0.02f) }
     var phase by remember { mutableStateOf<Phase>(Phase.Ready) }
     // Read by the glow once a frame, so a new level redraws the glow and nothing else.
     val level = remember { mutableStateOf<Float?>(null) }
-    val captions = remember(call) { Captions() }
+    val captions = remember(voice, active) { Captions() }
 
-    val active = call
-    LaunchedEffect(active) { if (active != null) meter(active, agentMeter, personMeter) }
     LaunchedEffect(voice, active) {
         phase = Phase.Ready
-        if (voice == null || active == null) return@LaunchedEffect
+        if (voice == null || !active) return@LaunchedEffect
         var since = SystemClock.elapsedRealtime()
         var wanted: Phase = Phase.Ready
         var wantedSince = since
@@ -508,8 +484,8 @@ private fun AgentPresence(
         val before = voice.session.socketState.value.turns.mapTo(HashSet()) { it.id }
         while (isActive) {
             val now = SystemClock.elapsedRealtime()
-            val agent = agentMeter.read()
-            val person = personMeter.read()
+            val agent = voice.agentLevel()
+            val person = voice.personLevel()
             val current = voice.session.socketState.value
             val turn = current.turns.lastOrNull()?.takeUnless { it.id in before }
             if (turn?.isAgent == true && turn.id != writtenTurn) {
@@ -519,7 +495,7 @@ private fun AgentPresence(
             if (agent != null && turn?.isAgent == true) spokenTurn = turn.id
 
             val session = current.state
-            val personSpeaking = active.state.me.value?.speaking?.value == true
+            val personSpeaking = voice.isPersonSpeaking.value
             val target =
                 when {
                     agent != null -> Phase.Speaking
@@ -590,49 +566,16 @@ private fun AgentPresence(
     }
 }
 
-/**
- * Meters the call until it is left: this device's microphone as the call's audio filter, and the
- * agent, the call's other participant, through a sink on its audio track. The track can change when
- * the call resubscribes, so the sink follows whichever one is current.
- */
-@OptIn(ExperimentalCoroutinesApi::class)
-private suspend fun meter(call: Call, agentMeter: VoiceMeter, personMeter: VoiceMeter) {
-    call.audioFilter = personMeter.filter
-    var metered: org.webrtc.AudioTrack? = null
-    try {
-        call.state.remoteParticipants
-            .flatMapLatest { participants ->
-                if (participants.isEmpty()) {
-                    flowOf(null)
-                } else {
-                    combine(participants.map { it.audioTrack }) { tracks ->
-                        tracks.firstNotNullOfOrNull { it?.audio }
-                    }
-                }
-            }
-            .distinctUntilChanged()
-            .collect { track ->
-                metered?.let { runCatching { it.removeSink(agentMeter.sink) } }
-                track?.addSink(agentMeter.sink)
-                metered = track
-            }
-    } finally {
-        // A track the call has already disposed refuses to be touched; it hears nothing anyway.
-        metered?.let { runCatching { it.removeSink(agentMeter.sink) } }
-        if (call.audioFilter === personMeter.filter) call.audioFilter = null
-    }
-}
-
 private fun glowState(
     voice: VoiceSession?,
     isStarting: Boolean,
-    call: Call?,
+    joined: Boolean,
     phase: Phase,
 ): CallConnectionState =
     when {
         voice == null ->
             if (isStarting) CallConnectionState.Connecting else CallConnectionState.Idle
-        call == null -> CallConnectionState.Connecting
+        !joined -> CallConnectionState.Connecting
         else ->
             when (phase) {
                 Phase.Ready -> CallConnectionState.Ready
@@ -644,10 +587,15 @@ private fun glowState(
     }
 
 /** What the glow is showing, in words. */
-private fun status(voice: VoiceSession?, isStarting: Boolean, call: Call?, phase: Phase): String =
+private fun status(
+    voice: VoiceSession?,
+    isStarting: Boolean,
+    joined: Boolean,
+    phase: Phase,
+): String =
     when {
         voice == null -> if (isStarting) "Connecting" else ""
-        call == null -> "Connecting"
+        !joined -> "Connecting"
         else ->
             when (phase) {
                 Phase.Ready -> "Ready"

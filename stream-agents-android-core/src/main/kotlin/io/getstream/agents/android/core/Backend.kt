@@ -18,6 +18,7 @@ package io.getstream.agents.android.core
 
 import android.content.Context
 import android.os.Build
+import io.getstream.agents.android.core.chat.ChatConnection
 import io.getstream.agents.android.core.generated.GuestUser as GuestSchema
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -32,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -285,6 +287,14 @@ public class Backend(
 
     /** The app's OkHttp client, or one built here on first use. */
     internal val okHttp: OkHttpClient by lazy { okHttpClient ?: OkHttpClient() }
+
+    /**
+     * The app's OkHttp client, or the one built here, for the voice module's own requests and
+     * sockets to Stream Video, so the app's interceptors, proxy and pinning apply to them too.
+     */
+    @InternalAgentsApi
+    public val streamHttp: OkHttpClient
+        get() = okHttp
 
     /**
      * How long a client built next waits for the last user's to be disconnected: no longer than
@@ -567,6 +577,22 @@ public class Backend(
                     "$what would be opened as somebody who signed out"
             }
         )
+    }
+
+    /**
+     * The connection id of the Stream Chat socket built here for the current key and user, while it
+     * is connected, or null. That socket is connected for chat and video, so a call joined from
+     * this device can name it. Never opens one, and never waits for one opening.
+     */
+    @InternalAgentsApi
+    public fun coordinatorConnectionId(): String? {
+        val who = identity ?: return null
+        val entry = synchronized(built) { built["chat:$apiKey:${who.user.id}"] } ?: return null
+        val opening = entry.opening
+        if (!opening.isCompleted || opening.isCancelled) return null
+        @OptIn(ExperimentalCoroutinesApi::class)
+        val chat = runCatching { opening.getCompleted() }.getOrNull() as? ChatConnection
+        return chat?.connectionId?.value
     }
 
     /**

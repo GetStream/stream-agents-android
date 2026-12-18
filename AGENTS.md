@@ -12,7 +12,7 @@ The Stream Agents SDK for Android, talking to the Stream Agents router in
 | --- | --- |
 | `stream-agents-android-core` | Headless client: HTTP, the session socket, sessions, tools, state, Stream Chat. No Compose, no WebRTC. |
 | `stream-agents-android-ui` | Jetpack Compose chat UI and `AgentSessionState`. |
-| `stream-agents-android-voice` | Voice and camera over Stream Video, and the Compose voice UI. The only module with WebRTC and `RECORD_AUDIO`. |
+| `stream-agents-android-voice` | Audio over Stream's SFU, on the audio-only WebRTC; camera frames for vision through Camera2, local only; and the Compose voice UI. The only module with WebRTC and `RECORD_AUDIO`. |
 | `stream-agents-android-openui`, `stream-agents-android-a2ui` | Renderers for the UI an agent writes. |
 | `stream-agents-android-sample` | Juno, the sample assistant app (not published). |
 | `stream-agents-android-{demo,default,lix}-sample` | More sample apps (not published): the demo with device tools, the default composables, and LIX's custom design. |

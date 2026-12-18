@@ -1,0 +1,7 @@
+# Copied from GetStream/stream-video-android with option java_package added.
+# Refresh with scripts/sync-sfu-protos.sh <clone> <ref>; never edit by hand.
+video_ref=v1.39.0
+video_commit=301e12805a7076433dfe21d41e28692d67c1ce33
+4a4be86b1d0322a466b58566a1e7769ac1242f95839977bd7398bd07210b56d8 video/sfu/event/events.proto
+f9ed6031e4a3437d9539f892349d8bb5ea4f5e303444fe6bd27d6b5624b084af video/sfu/models/models.proto
+9b2e75288f56531c78e9f552b4de4bfee80fad830854a604813f66b1906e0574 video/sfu/signal_rpc/signal.proto

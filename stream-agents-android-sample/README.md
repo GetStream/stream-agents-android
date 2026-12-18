@@ -132,12 +132,12 @@ backend's to choose, and the router refuses a device that names one. Web search 
   card over the call; the call is followed by a second session with none. The agent is Stream's
   voice glow (`VoiceGlow`, from `stream-agents-android-voice`), moving with its voice in Stream's colors and with yours in red, with
   a word for what it is doing and captions two lines at a time, as in the
-  [Android demo](https://github.com/GetStream/Agents/blob/main/examples/voice_agents/android_demo/README.md#what-the-app-shows), whose `Captions.kt` and
-  `VoiceMeter.kt` these are. The microphone is asked for as voice mode opens. Hang up, the close
+  [Android demo](https://github.com/GetStream/Agents/blob/main/examples/voice_agents/android_demo/README.md#what-the-app-shows), whose `Captions.kt` this
+  is; the levels come from `VoiceSession.agentLevel()` and `personLevel()`. The microphone is asked for as voice mode opens. Hang up, the close
   button or Back take the agent off the call and go back to the chat.
 - **The camera** button in voice mode shows Juno what the phone is pointing at, through the back
-  lens, with a preview of it: this phone's own video on the call, drawn with Stream Video's
-  renderer. Ask "what's this?" and the agent's `vision` skill asks for what the camera showed at
+  lens, with a preview of it from `VoiceCameraPreview`. The camera stays on the phone; the call
+  carries audio only. Ask "what's this?" and the agent's `vision` skill asks for what the camera showed at
   that moment, which the call's session answers with the last few frames. The camera is asked for
   the first time it is turned on. Try it on a phone: the emulator's camera is a test scene.
 - **Tools on the phone**, in `DeviceTools.kt`: `get_local_context` (date, time, timezone),

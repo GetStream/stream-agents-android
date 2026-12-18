@@ -17,7 +17,6 @@
 package io.getstream.agents.android.voice
 
 import android.os.SystemClock
-import io.getstream.video.android.core.call.audio.InputAudioFilter
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.min
@@ -25,9 +24,9 @@ import kotlin.math.sqrt
 import org.webrtc.AudioTrackSink
 
 /**
- * Measures 10ms RMS audio levels from both the remote agent's WebRTC audio track ([sink]) and the
- * local microphone ([filter]) so [VoiceGlow] and [VoiceWave] react smoothly to each syllable rather
- * than waiting for coarse server-side speaker events.
+ * Measures 10ms RMS audio levels, from the agent's audio track ([sink]) or from what the microphone
+ * records ([measure]), so [VoiceGlow] and [VoiceWave] react smoothly to each syllable rather than
+ * waiting for coarse server-side speaker events.
  */
 internal class VoiceMeter(private val audible: Float) {
     private val lock = Any()
@@ -38,8 +37,6 @@ internal class VoiceMeter(private val audible: Float) {
     val sink = AudioTrackSink { audio, bitsPerSample, _, _, _, _ ->
         if (bitsPerSample == 16) measure(audio)
     }
-
-    val filter = InputAudioFilter { _, _, _, audio -> measure(audio) }
 
     fun read(): Float? {
         val now = SystemClock.elapsedRealtime()
@@ -55,7 +52,8 @@ internal class VoiceMeter(private val audible: Float) {
         }
     }
 
-    private fun measure(audio: ByteBuffer) {
+    /** Adds one buffer of 16-bit PCM in the device's byte order. */
+    fun measure(audio: ByteBuffer) {
         val pcm = audio.duplicate().order(ByteOrder.nativeOrder()).asShortBuffer()
         val count = pcm.remaining()
         if (count == 0) return
