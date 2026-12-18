@@ -44,6 +44,8 @@ import io.getstream.agents.android.voice.internal.sfu.rtc.SdpKind
 import io.getstream.agents.android.voice.internal.sfu.socket.SfuSocketClosed
 import io.getstream.agents.android.voice.until
 import java.nio.ByteBuffer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -59,7 +61,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -331,6 +335,28 @@ class SfuCallTest {
 
             call.leave("again")
             assertEquals(1, sfu.requests.count { it.leave_call_request != null })
+        }
+
+    @Test
+    fun `leaving waits for a call into WebRTC before it frees the peer connections`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+            val subscriber = peers.subscribers.single()
+            val gate = CountDownLatch(1)
+            subscriber.holdNextRemote = gate
+            sfu.send(SfuEvent(subscriber_offer = SubscriberOffer(sdp = REMOTE_OFFER)))
+            assertTrue(subscriber.inWebRtc.await(5, TimeUnit.SECONDS))
+
+            val leaving = launch(Dispatchers.IO) { call.leave("done") }
+            // Long enough for the leave to tell the SFU and get to the peer connections.
+            delay(1500)
+            assertFalse(subscriber.closed, "closed under a call into WebRTC")
+            gate.countDown()
+            leaving.join()
+
+            assertTrue(subscriber.closed)
+            assertFalse(subscriber.closedWhileBusy)
+            assertTrue(peers.disposed)
         }
 
     @Test

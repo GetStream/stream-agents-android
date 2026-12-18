@@ -19,6 +19,7 @@ package io.getstream.agents.android.voice.internal.sfu.rtc
 import io.getstream.agents.android.voice.internal.sfu.coordinator.IceServerDto
 import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,6 +59,20 @@ internal class ScriptedPeer(
     /** When set, the next description set fails as WebRTC would, with this reason. */
     var failNextSet: String? = null
 
+    /**
+     * When set, the next remote description blocks its thread until this opens, as a call into
+     * WebRTC that cannot be cancelled does. [inWebRtc] says when it got there.
+     */
+    @Volatile var holdNextRemote: CountDownLatch? = null
+    val inWebRtc = CountDownLatch(1)
+
+    /** Whether the peer was closed while a call into it was running, which crashes a real one. */
+    @Volatile
+    var closedWhileBusy: Boolean = false
+        private set
+
+    @Volatile private var busy = false
+
     var closed: Boolean = false
         private set
 
@@ -87,6 +102,13 @@ internal class ScriptedPeer(
     }
 
     override suspend fun setRemote(kind: SdpKind, sdp: String) {
+        holdNextRemote?.let { gate ->
+            holdNextRemote = null
+            busy = true
+            inWebRtc.countDown()
+            gate.await()
+            busy = false
+        }
         failIfAsked()
         remote = kind to sdp
         applied += buffer.remoteDescriptionSet()
@@ -98,6 +120,7 @@ internal class ScriptedPeer(
     }
 
     override fun close() {
+        if (busy) closedWhileBusy = true
         closed = true
         state.value = IceState.CLOSED
     }

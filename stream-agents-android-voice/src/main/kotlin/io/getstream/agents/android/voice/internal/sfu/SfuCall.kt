@@ -234,15 +234,20 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
 
     /**
      * Leaves the call: tells the SFU this session is leaving ([reason]), closes the socket and both
-     * peer connections, and frees the call's WebRTC. Idempotent. Never touches audio routing.
+     * peer connections, and frees the call's WebRTC, after everything the call was doing in the
+     * background has stopped. Idempotent. Never touches audio routing. Not to be called from the
+     * call's own background work.
      */
     suspend fun leave(reason: String = "user") {
         if (!leaving.compareAndSet(false, true)) return
         job.cancelChildren()
         val socket = socket
         val id = sessionId
-        if (socket != null && id.isNotEmpty()) {
-            withContext(NonCancellable) { socket.leave(id, reason) }
+        withContext(NonCancellable) {
+            if (socket != null && id.isNotEmpty()) socket.leave(id, reason)
+            // Cancelled is not stopped: a piece of work past its last suspension point may be
+            // inside a WebRTC call, and the peer connections are freed only once it is out.
+            job.children.forEach { it.join() }
         }
         free()
         _remoteAudio.value = emptyMap()

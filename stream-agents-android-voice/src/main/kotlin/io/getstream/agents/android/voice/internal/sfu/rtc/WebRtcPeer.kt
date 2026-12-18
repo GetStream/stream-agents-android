@@ -21,6 +21,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +51,11 @@ import org.webrtc.SessionDescription
  *
  * Every channel is made before the connection, since WebRTC calls the observer from its own thread
  * as soon as the connection exists.
+ *
+ * [close] frees the native connection, and a call into a freed one crashes the process rather than
+ * throwing. So every call into it goes through [open], which holds the lock [close] takes and
+ * throws [RtcException] once the peer is closed. WebRTC's own callbacks never take that lock:
+ * freeing the connection waits for them.
  */
 internal open class WebRtcPeer(factory: PeerConnectionFactory, ice: List<IceServerDto>) :
     RtcPeer, PeerConnection.Observer {
@@ -61,28 +67,42 @@ internal open class WebRtcPeer(factory: PeerConnectionFactory, ice: List<IceServ
     private val buffer = IceCandidateBuffer()
     private val remote = Mutex()
     private val closed = AtomicBoolean(false)
+    private val lock = Any()
 
-    protected val connection: PeerConnection =
+    private val connection: PeerConnection =
         factory.createPeerConnection(configuration(ice), this)
             ?: throw RtcException("WebRTC could not create a peer connection.")
+
+    /** Runs [call] on the connection, or throws [RtcException] when the peer is closed. */
+    protected fun <T> open(call: (PeerConnection) -> T): T =
+        synchronized(lock) {
+            if (closed.get()) throw RtcException("The peer connection is closed.")
+            call(connection)
+        }
 
     override val iceState: StateFlow<IceState> = connectionState.asStateFlow()
 
     override val localCandidates: Flow<String> = candidates.receiveAsFlow()
 
-    override suspend fun createOffer(iceRestart: Boolean): String = create {
-        connection.createOffer(it, if (iceRestart) RESTART else DEFAULT)
+    override suspend fun createOffer(iceRestart: Boolean): String = create { connection, observer ->
+        connection.createOffer(observer, if (iceRestart) RESTART else DEFAULT)
     }
 
-    override suspend fun createAnswer(): String = create { connection.createAnswer(it, DEFAULT) }
+    override suspend fun createAnswer(): String = create { connection, observer ->
+        connection.createAnswer(observer, DEFAULT)
+    }
 
     override suspend fun setLocal(kind: SdpKind, sdp: String) {
-        set { connection.setLocalDescription(it, SessionDescription(kind.webrtc(), sdp)) }
+        set { connection, observer ->
+            connection.setLocalDescription(observer, SessionDescription(kind.webrtc(), sdp))
+        }
     }
 
     override suspend fun setRemote(kind: SdpKind, sdp: String) {
         remote.withLock {
-            set { connection.setRemoteDescription(it, SessionDescription(kind.webrtc(), sdp)) }
+            set { connection, observer ->
+                connection.setRemoteDescription(observer, SessionDescription(kind.webrtc(), sdp))
+            }
             buffer.remoteDescriptionSet().forEach(::add)
         }
     }
@@ -94,15 +114,19 @@ internal open class WebRtcPeer(factory: PeerConnectionFactory, ice: List<IceServ
 
     /** Adds an audio transceiver with nothing to send, as a capabilities offer needs. */
     fun addAudioTransceiver(direction: RtpTransceiver.RtpTransceiverDirection) {
-        connection.addTransceiver(
-            MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO,
-            RtpTransceiver.RtpTransceiverInit(direction),
-        )
+        open { connection ->
+            connection.addTransceiver(
+                MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO,
+                RtpTransceiver.RtpTransceiverInit(direction),
+            )
+        }
     }
 
     override fun close() {
-        if (!closed.compareAndSet(false, true)) return
-        connection.dispose()
+        synchronized(lock) {
+            if (!closed.compareAndSet(false, true)) return
+            connection.dispose()
+        }
         connectionState.value = IceState.CLOSED
         candidates.close()
         renegotiation.close()
@@ -110,22 +134,23 @@ internal open class WebRtcPeer(factory: PeerConnectionFactory, ice: List<IceServ
     }
 
     private fun add(candidate: IceCandidateInit) {
-        if (closed.get()) return
-        connection.addIceCandidate(
-            IceCandidate(candidate.sdpMid, candidate.sdpMLineIndex, candidate.candidate),
-            object : AddIceObserver {
-                override fun onAddSuccess() = Unit
+        open { connection ->
+            connection.addIceCandidate(
+                IceCandidate(candidate.sdpMid, candidate.sdpMLineIndex, candidate.candidate),
+                object : AddIceObserver {
+                    override fun onAddSuccess() = Unit
 
-                override fun onAddFailure(error: String?) {
-                    rtcWarn("WebRTC refused a remote ICE candidate.")
-                }
-            },
-        )
+                    override fun onAddFailure(error: String?) {
+                        rtcWarn("WebRTC refused a remote ICE candidate.")
+                    }
+                },
+            )
+        }
     }
 
-    private suspend fun create(call: (SdpObserver) -> Unit): String =
+    private suspend fun create(call: (PeerConnection, SdpObserver) -> Unit): String =
         suspendCancellableCoroutine { continuation ->
-            call(
+            started(continuation, call) {
                 object : Observed() {
                     override fun onCreateSuccess(description: SessionDescription?) {
                         if (description != null) continuation.resume(description.description)
@@ -136,12 +161,12 @@ internal open class WebRtcPeer(factory: PeerConnectionFactory, ice: List<IceServ
                         continuation.resumeWithException(RtcException(error.orEmpty()))
                     }
                 }
-            )
+            }
         }
 
-    private suspend fun set(call: (SdpObserver) -> Unit) {
+    private suspend fun set(call: (PeerConnection, SdpObserver) -> Unit) {
         suspendCancellableCoroutine { continuation ->
-            call(
+            started(continuation, call) {
                 object : Observed() {
                     override fun onSetSuccess() {
                         continuation.resume(Unit)
@@ -151,7 +176,20 @@ internal open class WebRtcPeer(factory: PeerConnectionFactory, ice: List<IceServ
                         continuation.resumeWithException(RtcException(error.orEmpty()))
                     }
                 }
-            )
+            }
+        }
+    }
+
+    /** Hands WebRTC [call] with its [observer], or fails [continuation] when the peer is closed. */
+    private fun started(
+        continuation: CancellableContinuation<*>,
+        call: (PeerConnection, SdpObserver) -> Unit,
+        observer: () -> SdpObserver,
+    ) {
+        try {
+            open { connection -> call(connection, observer()) }
+        } catch (e: RtcException) {
+            continuation.resumeWithException(e)
         }
     }
 
@@ -268,13 +306,15 @@ internal class WebRtcPublisherPeer(factory: PeerConnectionFactory, ice: List<Ice
 
     override fun addAudio(track: LocalAudio) {
         require(track is WebRtcLocalAudio) { "Only a track from the same factory can be sent." }
-        connection.addTransceiver(
-            track.track,
-            RtpTransceiver.RtpTransceiverInit(
-                RtpTransceiver.RtpTransceiverDirection.SEND_ONLY,
-                listOf(track.streamId),
-            ),
-        )
+        open { connection ->
+            connection.addTransceiver(
+                track.track,
+                RtpTransceiver.RtpTransceiverInit(
+                    RtpTransceiver.RtpTransceiverDirection.SEND_ONLY,
+                    listOf(track.streamId),
+                ),
+            )
+        }
     }
 }
 
