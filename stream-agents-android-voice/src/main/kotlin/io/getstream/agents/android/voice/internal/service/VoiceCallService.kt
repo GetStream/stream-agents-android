@@ -87,13 +87,18 @@ internal class VoiceCallService : Service() {
         /** Whether [stop] came while [starting], for the service to stop itself once started. */
         private var stopWhenStarted = false
 
+        /** How many calls asked for the service with [start] and have not yet said [stop]. */
+        private var holders = 0
+
         /**
          * Starts the service, or updates its notification to [title] when it runs already.
          *
          * Nothing starts without `RECORD_AUDIO`: a microphone service is refused without it, and
-         * the call cannot record anyway.
+         * the call cannot record anyway. Every start is to be matched by one [stop]: the service is
+         * the process's, and runs until the last call that started it has stopped it.
          */
         fun start(context: Context, title: String) {
+            synchronized(lock) { holders++ }
             val app = context.applicationContext
             val granted =
                 ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) ==
@@ -120,7 +125,8 @@ internal class VoiceCallService : Service() {
         }
 
         /**
-         * Stops the service. Nothing happens when it is not running.
+         * Stops the service, unless another call that started it still runs. Nothing happens when
+         * it is not running.
          *
          * A service asked to start has to go to the foreground before it may be stopped: Android
          * kills an app that stops one sooner. So a stop that comes before then is kept, and the
@@ -128,6 +134,8 @@ internal class VoiceCallService : Service() {
          */
         fun stop(context: Context) {
             synchronized(lock) {
+                if (holders > 0) holders--
+                if (holders > 0) return
                 if (starting) {
                     stopWhenStarted = true
                     return

@@ -29,6 +29,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -44,10 +45,19 @@ class VoiceCallServiceTest {
 
     private val app: Application = RuntimeEnvironment.getApplication()
 
+    /** How many starts the test made, each of which [stopAll] matches with a stop. */
+    private var starts = 0
+
+    @After
+    fun stopAll() {
+        repeat(starts) { VoiceCallService.stop(app) }
+    }
+
     @Test
     fun startsWhenTheMicrophoneMayBeUsed() {
         shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
 
+        starts++
         VoiceCallService.start(app, "Juno")
 
         val started = assertNotNull(shadowOf(app).nextStartedService)
@@ -59,6 +69,7 @@ class VoiceCallServiceTest {
     fun startsNothingWithoutTheMicrophonePermission() {
         shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
 
+        starts++
         VoiceCallService.start(app, "Juno")
 
         assertNull(shadowOf(app).nextStartedService)
@@ -120,7 +131,7 @@ class VoiceCallServiceTest {
     fun aStopBeforeTheServiceIsInTheForegroundWaitsForIt() {
         val controller = Robolectric.buildService(VoiceCallService::class.java, started("Juno"))
 
-        VoiceCallService.stop(app)
+        stopOne()
 
         // Stopped now, Android would kill the app for a foreground service that never showed.
         assertNull(shadowOf(app).nextStoppedService)
@@ -137,16 +148,32 @@ class VoiceCallServiceTest {
                 .startCommand(0, 1)
                 .get()
 
-        VoiceCallService.stop(app)
+        stopOne()
 
         assertFalse(shadowOf(service).isStoppedBySelf)
         assertNotNull(shadowOf(app).nextStoppedService)
     }
 
     @Test
+    fun aCallBeingLeftDoesNotStopTheServiceOfTheNextOne() {
+        Robolectric.buildService(VoiceCallService::class.java, started("Juno"))
+            .create()
+            .startCommand(0, 1)
+        Robolectric.buildService(VoiceCallService::class.java, started("Juno"))
+            .create()
+            .startCommand(0, 2)
+
+        stopOne()
+        assertNull(shadowOf(app).nextStoppedService)
+
+        stopOne()
+        assertNotNull(shadowOf(app).nextStoppedService)
+    }
+
+    @Test
     fun aStartAfterAStopKeepsTheService() {
         started("Juno")
-        VoiceCallService.stop(app)
+        stopOne()
         val controller = Robolectric.buildService(VoiceCallService::class.java, started("Juno"))
 
         val service = controller.create().startCommand(0, 1).get()
@@ -179,9 +206,16 @@ class VoiceCallServiceTest {
         assertTrue(Manifest.permission.FOREGROUND_SERVICE_MICROPHONE in requested)
     }
 
+    /** One stop, for one of the test's starts. */
+    private fun stopOne() {
+        starts--
+        VoiceCallService.stop(app)
+    }
+
     /** The intent [VoiceCallService.start] starts the service with, for [title]. */
     private fun started(title: String): Intent {
         shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        starts++
         VoiceCallService.start(app, title)
         return assertNotNull(shadowOf(app).nextStartedService)
     }

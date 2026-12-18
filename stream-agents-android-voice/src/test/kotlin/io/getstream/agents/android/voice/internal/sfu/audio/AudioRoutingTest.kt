@@ -21,6 +21,7 @@ import android.media.AudioManager
 import android.os.Looper
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -36,6 +37,14 @@ class AudioRoutingTest {
     private val app: Application = RuntimeEnvironment.getApplication()
     private val audio: AudioManager = app.getSystemService(AudioManager::class.java)
     private val routing: AudioRouting = AudioSwitchRouting(app)
+    private val other: AudioRouting = AudioSwitchRouting(app)
+
+    @After
+    fun stopAll() {
+        routing.stop()
+        other.stop()
+        idle()
+    }
 
     @Test
     fun startPutsTheDeviceInACallAndTakesFocus() {
@@ -83,6 +92,22 @@ class AudioRoutingTest {
         routing.stop()
         idle()
 
+        assertEquals(AudioManager.MODE_NORMAL, audio.mode)
+    }
+
+    @Test
+    fun aCallBeingLeftTakesNothingFromTheNextOne() {
+        audio.mode = AudioManager.MODE_NORMAL
+        routing.start()
+        idle()
+
+        other.start()
+        routing.stop()
+        idle()
+
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, audio.mode)
+        other.stop()
+        idle()
         assertEquals(AudioManager.MODE_NORMAL, audio.mode)
     }
 

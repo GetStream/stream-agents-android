@@ -29,16 +29,23 @@ import com.twilio.audioswitch.AudioSwitch
  *
  * Every call to AudioSwitch runs on the main thread, in the order [start] and [stop] were called,
  * so a stop asked for right after a start is never overtaken by it.
+ *
+ * The audio mode and the focus are the device's, not a call's, so every routing in the process
+ * shares one switch: it runs from the first [start] to the last [stop]. A call that is still being
+ * left when the next one starts then takes nothing from under it.
  */
 internal class AudioSwitchRouting(context: Context) : AudioRouting {
     private val context = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
 
-    /** The running switch, or null when stopped. Read and written on the main thread only. */
-    private var switch: AudioSwitch? = null
+    /** Whether this routing is started. Read and written on the main thread only. */
+    private var started = false
 
     override fun start(preferSpeaker: Boolean) {
         main.post {
+            if (started) return@post
+            started = true
+            holders++
             if (switch != null) return@post
             val started = AudioSwitch(context = context, preferredDeviceList = order(preferSpeaker))
             try {
@@ -56,6 +63,9 @@ internal class AudioSwitchRouting(context: Context) : AudioRouting {
 
     override fun stop() {
         main.post {
+            if (!started) return@post
+            started = false
+            if (--holders > 0) return@post
             val running = switch ?: return@post
             switch = null
             running.stop()
@@ -81,5 +91,11 @@ internal class AudioSwitchRouting(context: Context) : AudioRouting {
 
     private companion object {
         const val TAG = "StreamAgents"
+
+        /** The running switch, or null when stopped. Read and written on the main thread only. */
+        var switch: AudioSwitch? = null
+
+        /** How many routings are started. Read and written on the main thread only. */
+        var holders = 0
     }
 }
