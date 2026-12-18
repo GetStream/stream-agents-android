@@ -37,6 +37,8 @@ import okhttp3.OkHttpClient
  * @param network the device's default network: a change of it reconnects the call, and a reconnect
  *   waits while there is none.
  * @param offlineLimitMs how long a call that lost the SFU waits for a network before it gives up.
+ * @param reconnectAnswerMs how long a reconnect waits for the SFU to answer on a socket that
+ *   opened, before it gives that try up.
  */
 internal class SfuDependencies(
     val http: OkHttpClient,
@@ -48,4 +50,5 @@ internal class SfuDependencies(
     val clientHeaderShort: String,
     val network: NetworkSignal = NoNetworkSignal,
     val offlineLimitMs: Long = SfuCall.OFFLINE_LIMIT_MS,
+    val reconnectAnswerMs: Long = SfuCall.RECONNECT_ANSWER_MS,
 )

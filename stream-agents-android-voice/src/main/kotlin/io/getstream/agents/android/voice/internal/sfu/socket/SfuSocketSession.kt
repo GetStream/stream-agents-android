@@ -77,7 +77,6 @@ internal class SfuSocketSession(
     log: StreamLoggerProvider = SfuLog,
     private val healthIntervalMs: Long = 5_000,
     private val livenessMs: Long = 15_000,
-    // As long as Stream Video waits for the answer: a slow SFU is not a refused join.
     private val joinTimeoutMs: Long = 10_000,
 ) {
     private val logger = log.taggedLogger("SfuSocket")

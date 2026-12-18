@@ -320,9 +320,16 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
     private suspend fun connect(
         credentials: JoinCredentials,
         request: JoinRequest,
+        answerWithinMs: Long = JOIN_ANSWER_MS,
     ): SfuSocketSession {
         val socket =
-            SfuSocketSession(credentials.wsEndpoint, deps.clientHeaderLong, deps.http, work)
+            SfuSocketSession(
+                credentials.wsEndpoint,
+                deps.clientHeaderLong,
+                deps.http,
+                work,
+                joinTimeoutMs = answerWithinMs,
+            )
         this.socket = socket
         val answer = socket.connect(request).getOrThrow()
         if (answer.fast_reconnect_deadline_seconds > 0) {
@@ -539,7 +546,9 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
                 attempt = attempt,
                 fromSfuId = credentials.edgeName,
             )
-        val socket = connect(credentials, request)
+        // Not as long as a first join waits: a socket that opened and says nothing is given up,
+        // and the next try made, well within the time the SFU keeps the session.
+        val socket = connect(credentials, request, deps.reconnectAnswerMs)
         follow(socket)
         publisher.negotiate(iceRestart = true, muted = muted)
         subscriber.restartIce()
@@ -629,6 +638,12 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
          * leaves a call after 30 s disconnected.
          */
         const val OFFLINE_LIMIT_MS: Long = 30_000
+
+        /** How long a first join waits for the SFU's answer on an open socket, as Stream Video. */
+        const val JOIN_ANSWER_MS: Long = 10_000
+
+        /** How long a reconnect waits for it: half the time the SFU keeps a session by default. */
+        const val RECONNECT_ANSWER_MS: Long = 5_000
 
         /** How often a first join is tried at the SFU, as Stream Video tries a join three times. */
         const val JOIN_TRIES: Int = 3

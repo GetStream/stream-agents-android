@@ -91,6 +91,9 @@ internal class FakeSfu : AutoCloseable {
     /** How many of the next joins close their socket instead of answering. */
     val refuseJoins = AtomicInteger()
 
+    /** How many of the next joins the SFU takes and never answers, its socket left open. */
+    val stallJoins = AtomicInteger()
+
     /** How many of the next joins the SFU answers with an error of its own. */
     val errorJoins = AtomicInteger()
 
@@ -129,6 +132,9 @@ internal class FakeSfu : AutoCloseable {
                                 joins += join
                                 if (refuseJoins.getAndUpdate { (it - 1).coerceAtLeast(0) } > 0) {
                                     out.send(Frame.Close(CloseReason(4001, "refused")))
+                                    continue
+                                }
+                                if (stallJoins.getAndUpdate { (it - 1).coerceAtLeast(0) } > 0) {
                                     continue
                                 }
                                 if (errorJoins.getAndUpdate { (it - 1).coerceAtLeast(0) } > 0) {

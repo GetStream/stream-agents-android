@@ -498,6 +498,26 @@ class SfuCallTest {
         }
 
     @Test
+    fun `a reconnect whose socket opens and is never answered is given up for the next`() =
+        runBlocking<Unit> {
+            val quick = SfuCall(scope, dependencies(sfu.coordinator, reconnectAnswerMs = 1_000))
+            quick.join("agent", "call-1", create = true, muted = false)
+            sfu.stallJoins.set(1)
+
+            sfu.kill()
+
+            // One second for the socket that says nothing, two before the next try: well under
+            // the ten a first join waits for its answer.
+            until(6) { sfu.joins.size == 3 }
+            assertEquals(
+                listOf(1, 2),
+                sfu.joins.drop(1).map { it.reconnect_details?.reconnect_attempt },
+            )
+            until { quick.state.value.connection == SfuConnection.Connected }
+            quick.leave()
+        }
+
+    @Test
     fun `three failed fast reconnects ask for a rejoin`() =
         runBlocking<Unit> {
             call.join("agent", "call-1", create = true, muted = false)
@@ -695,6 +715,7 @@ class SfuCallTest {
     private fun dependencies(
         join: CoordinatorJoin,
         offlineLimitMs: Long = SfuCall.OFFLINE_LIMIT_MS,
+        reconnectAnswerMs: Long = SfuCall.RECONNECT_ANSWER_MS,
     ) =
         SfuDependencies(
             http = http,
@@ -707,6 +728,7 @@ class SfuCallTest {
             clientHeaderShort = "stream-agents-android-v0",
             network = network,
             offlineLimitMs = offlineLimitMs,
+            reconnectAnswerMs = reconnectAnswerMs,
         )
 
     /** The device's network, which a test takes away and gives back. */
