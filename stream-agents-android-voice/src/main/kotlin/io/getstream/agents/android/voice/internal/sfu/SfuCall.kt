@@ -38,6 +38,7 @@ import io.getstream.agents.android.voice.internal.sfu.socket.SfuSocketClosed
 import io.getstream.agents.android.voice.internal.sfu.socket.SfuSocketSession
 import io.getstream.agents.android.voice.internal.sfu.socket.SfuSocketState
 import io.getstream.agents.android.voice.internal.sfu.socket.described
+import io.getstream.agents.android.voice.internal.sfu.twirp.SfuSignalException
 import io.getstream.agents.android.voice.internal.sfu.twirp.SignalClient
 import io.getstream.agents.android.voice.internal.sfu.twirp.TwirpSignalClient
 import java.nio.ByteBuffer
@@ -71,9 +72,10 @@ import org.webrtc.AudioTrack
  *
  * Losing the SFU, a change of network, or ICE failing or disconnected for [ICE_GRACE_MS] reconnects
  * fast: a new socket to the same SFU as the same session, then an ICE restart on both peer
- * connections. When fast reconnects keep failing (see [Reconnector]), or the SFU asks for a rejoin,
- * a migration or no reconnect, [needsRejoin] says so, and joining again is the caller's to do with
- * a new [SfuCall].
+ * connections. So does an offer of the SFU's that could not be answered, or an ICE restart it asked
+ * for that could not be made. When fast reconnects keep failing (see [Reconnector]), or the SFU
+ * asks for a rejoin, a migration or no reconnect, [needsRejoin] says so, and joining again is the
+ * caller's to do with a new [SfuCall].
  *
  * One-shot: it joins once, and [leave] frees everything, the WebRTC of [SfuDependencies.peers]
  * included. Everything it does in the background runs one piece at a time on one thread.
@@ -315,7 +317,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         _state.update { it.reduce(event) }
         publishRemoteAudio()
         event.subscriber_offer?.let { offer ->
-            quietly("answer the SFU's offer") { subscriber?.onOffer(offer.sdp) }
+            recovering("answer the SFU's offer") { subscriber?.onOffer(offer.sdp) }
         }
         event.ice_trickle?.let { trickle ->
             val peer =
@@ -324,7 +326,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
             quietly("add an ICE candidate") { peer?.addRemoteCandidate(trickle.ice_candidate) }
         }
         event.ice_restart?.let { restart ->
-            quietly("restart ICE") {
+            recovering("restart ICE") {
                 if (restart.peer_type == PeerType.PEER_TYPE_SUBSCRIBER) {
                     subscriber?.restartIce()
                 } else {
@@ -492,6 +494,30 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
             throw e
         } catch (e: Exception) {
             rtcWarn("Could not $what: ${e.javaClass.simpleName}.")
+        }
+    }
+
+    /**
+     * Runs [block], an exchange of descriptions the call's audio depends on. One that failed leaves
+     * the call silent while its socket and its ICE look well, so nothing else would bring it back:
+     * it is logged, and the call reconnects, which makes the exchange again. A session the SFU no
+     * longer has, or exchanges that keep failing as fast reconnects may (see [Reconnector]), end in
+     * a rejoin. On [work].
+     */
+    private suspend fun recovering(what: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            rtcWarn("Could not $what: ${e.javaClass.simpleName}.")
+            if (leaving.get() || _state.value.connection is SfuConnection.Failed) return
+            val fatal = e is SfuSignalException && e.isSessionFatal
+            if (fatal || reconnector.failed(nowMs()) == Reconnector.Decision.Rejoin) {
+                giveUp(e)
+            } else {
+                reconnect("could not $what")
+            }
         }
     }
 

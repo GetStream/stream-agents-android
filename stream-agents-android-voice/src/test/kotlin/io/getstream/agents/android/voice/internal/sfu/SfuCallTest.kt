@@ -40,6 +40,7 @@ import io.getstream.agents.android.voice.internal.sfu.proto.signal.SetPublisherR
 import io.getstream.agents.android.voice.internal.sfu.proto.signal.UpdateMuteStatesRequest
 import io.getstream.agents.android.voice.internal.sfu.rtc.IceCandidateInit
 import io.getstream.agents.android.voice.internal.sfu.rtc.IceCandidates
+import io.getstream.agents.android.voice.internal.sfu.rtc.RtcException
 import io.getstream.agents.android.voice.internal.sfu.rtc.ScriptedPeerFactory
 import io.getstream.agents.android.voice.internal.sfu.rtc.SdpKind
 import io.getstream.agents.android.voice.internal.sfu.socket.SfuSocketClosed
@@ -336,6 +337,41 @@ class SfuCallTest {
             until(15) { sfu.joins.size == 3 }
             assertEquals(2, sfu.joins[2].reconnect_details?.reconnect_attempt)
             until { call.state.value.connection == SfuConnection.Connected }
+        }
+
+    @Test
+    fun `an offer of the SFU's that could not be answered reconnects, which asks for it again`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+            peers.subscribers.single().failNextSet = "the description was refused"
+
+            sfu.send(SfuEvent(subscriber_offer = SubscriberOffer(sdp = REMOTE_OFFER)))
+
+            until(10) { sfu.joins.size == 2 }
+            assertNotNull(sfu.joins[1].reconnect_details)
+            sfu.await<ICERestartRequest>("IceRestart")
+            assertTrue(sfu.sent<SendAnswerRequest>("SendAnswer").isEmpty())
+            until { call.state.value.connection == SfuConnection.Connected }
+        }
+
+    @Test
+    fun `offers that keep failing ask for a rejoin`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+            val subscriber = peers.subscribers.single()
+
+            repeat(3) { round ->
+                subscriber.failNextSet = "the description was refused"
+                sfu.send(SfuEvent(subscriber_offer = SubscriberOffer(sdp = REMOTE_OFFER)))
+                if (round < 2) {
+                    until(10) { sfu.joins.size == round + 2 }
+                    until { call.state.value.connection == SfuConnection.Connected }
+                }
+            }
+
+            val cause = withTimeout(10.seconds) { call.needsRejoin.first() }
+            assertIs<RtcException>(cause)
+            assertIs<SfuConnection.Failed>(call.state.value.connection)
         }
 
     @Test
