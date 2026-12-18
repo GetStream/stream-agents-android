@@ -323,6 +323,8 @@ private constructor(
         // microphone on and nobody to hang it up. The service and routing go with it.
         var joining: SfuCall? = null
         var started: AudioRouting? = null
+        // Whether this join holds the service, which every start is to be matched by one stop of.
+        var service = false
         var error: Exception? = null
         try {
             val credentials = session.backend.streamCredentials()
@@ -335,6 +337,7 @@ private constructor(
             // Before any audio: a microphone service has to start while the app is in front.
             VoiceCallService.whenTaskRemoved += swipedAway
             VoiceCallService.start(context, title = "")
+            service = true
             started = AudioSwitchRouting(context).also { it.start(preferSpeaker = true) }
             val call = newCall(credentials, started)
             // Muted before joining stays muted: a microphone turned on here would be published.
@@ -362,6 +365,7 @@ private constructor(
                 left.value = false
                 routing = started
                 started = null
+                service = false
                 joined.value = call
                 joining = null
                 following = watch.launch { hangUpWhenEnded() }
@@ -380,10 +384,8 @@ private constructor(
         } finally {
             synchronized(lock) { pending = null }
             joining?.leave("join failed")
-            started?.let {
-                it.stop()
-                stopService()
-            }
+            started?.stop()
+            if (service) stopService()
             // A join a leave overtook reports nothing: leaving is what was asked for.
             synchronized(lock) {
                 phase.failed(generation)?.let { idle ->
