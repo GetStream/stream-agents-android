@@ -530,45 +530,71 @@ private constructor(
 
     /**
      * [lost] could not come back by itself: if the agent is still on the call, the call is left and
-     * joined once more, as the same user with the same microphone. Else, or if that fails, the
-     * failure is shown. The camera stays as it was: it is this device's, not the call's.
+     * joined once more, as the same user with the same microphone. Else, or if that fails, there is
+     * no call any more: the failure is shown and what the call held is let go of, see [dropCall].
+     * The camera stays as it was through a rejoin: it is this device's, not the call's.
      */
     private suspend fun rejoin(lost: SfuCall, cause: Throwable) {
         val audio = synchronized(lock) { routing.takeIf { joined.value === lost } } ?: return
         lost.leave("rejoin")
         if (!session.isOnCall || session.failure.value != null) {
-            synchronized(lock) {
-                if (joined.value === lost) stoppedBy.value = AgentsException.Transport(cause)
-            }
+            dropCall(lost, cause)
             return
         }
+        var again: SfuCall? = null
+        var kept = false
         try {
-            val again = newCall(session.backend.streamCredentials(), audio)
-            synchronized(lock) { if (joined.value === lost) pending = again }
-            again.join(
+            val call = newCall(session.backend.streamCredentials(), audio)
+            again = call
+            synchronized(lock) { if (joined.value === lost) pending = call }
+            call.join(
                 session.session.callType,
                 session.session.callId,
                 create = true,
                 muted = muted.value,
             )
-            val kept =
+            kept =
                 synchronized(lock) {
                     pending = null
                     if (joined.value !== lost) return@synchronized false
-                    again.setMuted(muted.value)
-                    joined.value = again
+                    call.setMuted(muted.value)
+                    joined.value = call
                     watching?.cancel()
-                    watching = watch.launch { follow(again) }
+                    watching = watch.launch { follow(call) }
                     true
                 }
-            if (!kept) again.leave("left meanwhile")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "The call could not be joined again: ${e.javaClass.simpleName}")
+            dropCall(lost, e)
+        } finally {
+            // Left meanwhile, cancelled or failed: a call that was not kept is left, so nothing of
+            // it stays behind.
+            if (!kept)
+                withContext(NonCancellable) { finishing("leave the call") { again?.leave() } }
+        }
+    }
+
+    /**
+     * [lost] is gone and no call replaces it: shows [cause] in [failure], and lets go of what the
+     * call held, which are the camera, the audio routing and the foreground service. The session is
+     * left as it is, for [leave] or [end] to close or let go of as they always do.
+     */
+    private suspend fun dropCall(lost: SfuCall, cause: Throwable) {
+        val audio =
             synchronized(lock) {
                 pending = null
-                if (joined.value === lost) stoppedBy.value = AgentsException.Transport(e)
+                if (joined.value !== lost) return
+                stoppedBy.value = AgentsException.Transport(cause)
+                stopLooking()
+                joined.value = null
+                routing.also { routing = null }
+            }
+        withContext(NonCancellable) {
+            if (audio != null) {
+                finishing("stop the call's audio routing") { audio.stop() }
+                VoiceCallService.stop(context)
             }
         }
     }
