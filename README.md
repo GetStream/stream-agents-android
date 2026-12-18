@@ -169,7 +169,7 @@ dependencies {
 }
 ```
 
-The UI and voice modules bring Material 3 and the rest of Compose. The app needs the `INTERNET` permission in its manifest. `VoiceScreen` asks for the microphone itself.
+The UI and voice modules bring Material 3 and the rest of Compose. The app declares `INTERNET` in its manifest. For voice it also declares, and asks for at runtime, `POST_NOTIFICATIONS` (without it the call's notification is not shown on Android 13 and later), `BLUETOOTH_CONNECT` (without it a Bluetooth headset is not used on Android 12 and later) and, to show the agent the camera, `CAMERA`; `VoiceScreen` asks for the microphone itself.
 
 ## Quickstart
 

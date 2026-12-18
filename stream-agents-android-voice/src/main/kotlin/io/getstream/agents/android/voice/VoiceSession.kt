@@ -105,6 +105,9 @@ public enum class VoiceAgentState {
  * text conversation uses. The app must hold `RECORD_AUDIO`, and `CAMERA` for a camera, before
  * [join]: asking for them is a screen's job, not this. While the call is joined, a foreground
  * service with a notification keeps the microphone recording when the app is in the background.
+ * The app declares and asks for two more, which the call works without: `POST_NOTIFICATIONS`, or
+ * that notification is not shown on Android 13 and later, and `BLUETOOTH_CONNECT`, or a Bluetooth
+ * headset is not used on Android 12 and later.
  *
  * Always finish with [leave] or [end]. [end] closes [session]. [leave] closes it for a session this
  * device started, and for one made with [resume] lets go of it with [AgentSession.detach], leaving
