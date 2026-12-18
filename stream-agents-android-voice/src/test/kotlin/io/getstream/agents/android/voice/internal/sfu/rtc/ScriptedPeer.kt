@@ -18,6 +18,7 @@ package io.getstream.agents.android.voice.internal.sfu.rtc
 
 import io.getstream.agents.android.voice.internal.sfu.coordinator.IceServerDto
 import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CompletableDeferred
@@ -210,6 +211,9 @@ internal class ScriptedPeerFactory : PeerFactory {
 
     private var tracks = 0
 
+    /** The threads that asked this factory for anything, as a real one would load WebRTC on. */
+    val builtOn: MutableSet<Thread> = ConcurrentHashMap.newKeySet()
+
     /**
      * What the publishers built from now on hold their offers for: see [ScriptedPeer.holdOffers].
      */
@@ -217,22 +221,31 @@ internal class ScriptedPeerFactory : PeerFactory {
 
     override fun publisher(ice: List<IceServerDto>): PublisherPeer =
         ScriptedPeer().also {
+            builtOn += Thread.currentThread()
             it.holdOffers = holdPublisherOffers
             publishers += it
         }
 
     override fun subscriber(ice: List<IceServerDto>): SubscriberPeer =
-        ScriptedPeer().also { subscribers += it }
+        ScriptedPeer().also {
+            builtOn += Thread.currentThread()
+            subscribers += it
+        }
 
     /** The capabilities offer of a single audio transceiver, as the real factory makes. */
     override suspend fun throwawayOffer(publisher: Boolean): String =
         ScriptedPeer.offer(listOf(FakeLocalAudio("throwaway"))).let {
+            builtOn += Thread.currentThread()
             if (publisher) it else it.replace("a=sendonly", "a=recvonly")
         }
 
-    override fun localAudio(): LocalAudio = FakeLocalAudio("track${tracks++}")
+    override fun localAudio(): LocalAudio {
+        builtOn += Thread.currentThread()
+        return FakeLocalAudio("track${tracks++}")
+    }
 
     override fun setMicMuted(muted: Boolean) {
+        builtOn += Thread.currentThread()
         micMuted = muted
     }
 

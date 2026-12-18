@@ -48,6 +48,7 @@ import io.getstream.agents.android.voice.internal.sfu.socket.SfuSocketClosed
 import io.getstream.agents.android.voice.until
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -64,6 +65,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -117,6 +119,24 @@ class SfuCallTest {
             assertEquals(1, publisher.tracks.size)
             assertEquals(SdpKind.ANSWER, publisher.remote?.first)
         }
+
+    @Test
+    fun `a join builds the call's WebRTC off the thread it was called on`() {
+        val caller = Executors.newSingleThreadExecutor()
+        try {
+            val calledOn =
+                runBlocking(caller.asCoroutineDispatcher()) {
+                    call.join("agent", "call-1", create = true, muted = true)
+                    Thread.currentThread()
+                }
+
+            assertEquals(SfuConnection.Connected, call.state.value.connection)
+            assertTrue(peers.builtOn.isNotEmpty())
+            assertFalse(calledOn in peers.builtOn, "WebRTC was built on the caller's thread")
+        } finally {
+            caller.shutdown()
+        }
+    }
 
     @Test
     fun `who is on the call comes from the join and its audio levels`() =

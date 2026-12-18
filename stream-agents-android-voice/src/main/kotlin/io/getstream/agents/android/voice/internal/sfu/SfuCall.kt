@@ -166,54 +166,9 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         _state.update { it.copy(connection = SfuConnection.Joining) }
         var joined = false
         try {
-            val credentials = deps.join.join(callType, callId, create, deps.link.connectionId.value)
-            this.credentials = credentials
-            val signal =
-                TwirpSignalClient(
-                    deps.http,
-                    credentials.sfuUrl,
-                    { credentials.token },
-                    deps.clientHeaderShort,
-                )
-            this.signal = signal
-            val socket = connectFirst(credentials) ?: return
-            if (leaving.get()) return
-
-            val publisherPeer = deps.peers.publisher(credentials.iceServers)
-            this.publisherPeer = publisherPeer
-            val subscriberPeer = deps.peers.subscriber(credentials.iceServers)
-            this.subscriberPeer = subscriberPeer
-            val publisher = Publisher(publisherPeer, signal) { sessionId }
-            this.publisher = publisher
-            subscriber = Subscriber(subscriberPeer, signal) { sessionId }
-            val microphone = deps.peers.localAudio()
-            this.microphone = microphone
-            muteHere(microphone, this.muted)
-            publisherPeer.addAudio(microphone)
-
-            follow(socket)
-            followPeer(publisherPeer, PeerType.PEER_TYPE_PUBLISHER_UNSPECIFIED)
-            followPeer(subscriberPeer, PeerType.PEER_TYPE_SUBSCRIBER)
-            work.launch { subscriberPeer.remoteAudio.collect { heard(it) } }
-
-            publisher.negotiate(muted = this.muted)
-            if (leaving.get()) return
-            work.launch { for (off in muteStates) tellMuted(off) }
-            if (this.muted) muteStates.trySend(true)
-            work.launch { deps.network.changes.collect { reconnect("the network changed") } }
-            _state.update {
-                if (it.connection == SfuConnection.Joining) {
-                    it.copy(connection = SfuConnection.Connected)
-                } else {
-                    it
-                }
-            }
-            // A socket that ended while the call was joining was not acted on then.
-            work.launch {
-                val ended = endedMeanwhile() ?: return@launch
-                if (_state.value.connection == SfuConnection.Connected) lost(ended)
-            }
-            joined = true
+            // Not on the caller's thread, which is often the main one: WebRTC loads its native
+            // library and builds its audio device the first time it is asked for anything.
+            joined = withContext(Dispatchers.Default) { joinHere(callType, callId, create) }
         } catch (e: CancellationException) {
             _state.update { it.copy(connection = SfuConnection.Left) }
             throw e
@@ -224,6 +179,58 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         } finally {
             if (!joined) free()
         }
+    }
+
+    /** The join itself; false when a [leave] came while it ran. */
+    private suspend fun joinHere(callType: String, callId: String, create: Boolean): Boolean {
+        val credentials = deps.join.join(callType, callId, create, deps.link.connectionId.value)
+        this.credentials = credentials
+        val signal =
+            TwirpSignalClient(
+                deps.http,
+                credentials.sfuUrl,
+                { credentials.token },
+                deps.clientHeaderShort,
+            )
+        this.signal = signal
+        val socket = connectFirst(credentials) ?: return false
+        if (leaving.get()) return false
+
+        val publisherPeer = deps.peers.publisher(credentials.iceServers)
+        this.publisherPeer = publisherPeer
+        val subscriberPeer = deps.peers.subscriber(credentials.iceServers)
+        this.subscriberPeer = subscriberPeer
+        val publisher = Publisher(publisherPeer, signal) { sessionId }
+        this.publisher = publisher
+        subscriber = Subscriber(subscriberPeer, signal) { sessionId }
+        val microphone = deps.peers.localAudio()
+        this.microphone = microphone
+        muteHere(microphone, this.muted)
+        publisherPeer.addAudio(microphone)
+
+        follow(socket)
+        followPeer(publisherPeer, PeerType.PEER_TYPE_PUBLISHER_UNSPECIFIED)
+        followPeer(subscriberPeer, PeerType.PEER_TYPE_SUBSCRIBER)
+        work.launch { subscriberPeer.remoteAudio.collect { heard(it) } }
+
+        publisher.negotiate(muted = this.muted)
+        if (leaving.get()) return false
+        work.launch { for (off in muteStates) tellMuted(off) }
+        if (this.muted) muteStates.trySend(true)
+        work.launch { deps.network.changes.collect { reconnect("the network changed") } }
+        _state.update {
+            if (it.connection == SfuConnection.Joining) {
+                it.copy(connection = SfuConnection.Connected)
+            } else {
+                it
+            }
+        }
+        // A socket that ended while the call was joining was not acted on then.
+        work.launch {
+            val ended = endedMeanwhile() ?: return@launch
+            if (_state.value.connection == SfuConnection.Connected) lost(ended)
+        }
+        return true
     }
 
     /**
