@@ -282,7 +282,7 @@ The conversation's channel is read by a small client of this SDK's own (`core/..
 Stream Chat's SDK: the router writes the conversation, so a device only reads it.
 
 - `ChatConnection` is one per key and user (`Backend.shared("chat", ...)`), disconnected on
-  sign-out. Its socket is `stream-android-core`'s `StreamClient` (`StreamChat.kt`, the only file
+  sign-out. Its socket is `stream-android-core`'s `StreamClient` (`StreamConnection.kt`, the only file
   that names a core type; `coreIdentity` is the one place an Agents type becomes a core one), and
   its requests go through `Backend.http()`, so the app's `OkHttpClient` carries them too. No core
   type reaches a public signature, KDoc or sample.
