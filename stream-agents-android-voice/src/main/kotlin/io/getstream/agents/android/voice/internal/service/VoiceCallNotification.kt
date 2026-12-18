@@ -16,9 +16,11 @@
 
 package io.getstream.agents.android.voice.internal.service
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -63,10 +65,32 @@ internal object VoiceCallNotification {
         NotificationManagerCompat.from(context).createNotificationChannel(channel)
     }
 
-    /** The app's launcher activity, brought back to the front, or none if the app has none. */
+    /**
+     * The app as it is, brought back to the front, or none if the app has nothing to show.
+     *
+     * Android brings a task forward untouched only for the intent the task was started with. The
+     * launcher's intent is that one for an app opened from its icon, and for one opened any other
+     * way, such as from a link or another app, it would put a second copy of the activity on top of
+     * the call. So the intent is the one the app's task has, and the launcher's only when the app
+     * has no task.
+     */
     private fun openApp(context: Context): PendingIntent? {
-        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
-        return launch?.let {
+        val running =
+            try {
+                context
+                    .getSystemService(ActivityManager::class.java)
+                    ?.appTasks
+                    ?.firstOrNull()
+                    ?.taskInfo
+                    ?.baseIntent
+            } catch (_: RuntimeException) {
+                // The task went away while it was read.
+                null
+            }
+        val open =
+            running?.let { Intent(it) }
+                ?: context.packageManager.getLaunchIntentForPackage(context.packageName)
+        return open?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let {
             PendingIntent.getActivity(
                 context,
                 0,

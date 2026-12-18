@@ -17,6 +17,7 @@
 package io.getstream.agents.android.voice.internal.service
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
@@ -37,6 +38,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
 
 /** The call's microphone foreground service, its notification and its manifest entry. */
 @RunWith(RobolectricTestRunner::class)
@@ -198,6 +200,23 @@ class VoiceCallServiceTest {
         VoiceCallService.whenTaskRemoved -= listener
         service.onTaskRemoved(null)
         assertEquals(1, told)
+    }
+
+    @Test
+    fun theNotificationOpensTheAppsTaskAsItWasStartedAndAddsNoActivity() {
+        // Started by its component, as from a link or another app, not from the launcher's icon.
+        val started = Intent().setComponent(ComponentName(app, "com.example.CallActivity"))
+        val task = Shadow.newInstanceOf(ActivityManager.AppTask::class.java)
+        shadowOf(task).setTaskInfo(ActivityManager.RecentTaskInfo().apply { baseIntent = started })
+        shadowOf(app.getSystemService(ActivityManager::class.java)).setAppTasks(listOf(task))
+
+        val opens = assertNotNull(VoiceCallNotification.build(app, "").contentIntent)
+
+        val intent = shadowOf(opens).savedIntent
+        assertTrue(intent.filterEquals(started), "not the task's own intent: $intent")
+        assertTrue(intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        assertTrue(opens.isImmutable)
+        assertTrue(shadowOf(opens).isActivityIntent)
     }
 
     @Test
