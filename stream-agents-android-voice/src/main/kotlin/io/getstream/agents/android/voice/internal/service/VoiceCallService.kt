@@ -33,8 +33,8 @@ import androidx.core.content.ContextCompat
  * the app is in the background.
  *
  * It declares only the `microphone` type: the camera closes when the app goes to the background, so
- * the call never needs it there. Start it with [start] once the call is joined and stop it with
- * [stop] when the call ends.
+ * the call never needs it there. Start it with [start] before the call's audio starts and stop it
+ * with [stop] when the call ends.
  */
 internal class VoiceCallService : Service() {
 
@@ -56,6 +56,13 @@ internal class VoiceCallService : Service() {
             Log.w(TAG, "The call's foreground service was refused: ${e.javaClass.name}")
             stopSelf()
         }
+        // Only now, in the foreground or refused, may a stop that came meanwhile take effect.
+        val stopped =
+            synchronized(lock) {
+                starting = false
+                stopWhenStarted.also { stopWhenStarted = false }
+            }
+        if (stopped) stopSelf()
         return START_NOT_STICKY
     }
 
@@ -71,6 +78,14 @@ internal class VoiceCallService : Service() {
         // ServiceCompat passes the type on Android 10 and later only, where it is read.
         @SuppressLint("InlinedApi")
         private const val MICROPHONE = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+
+        private val lock = Any()
+
+        /** Whether [start] asked for the service and it has not yet gone to the foreground. */
+        private var starting = false
+
+        /** Whether [stop] came while [starting], for the service to stop itself once started. */
+        private var stopWhenStarted = false
 
         /**
          * Starts the service, or updates its notification to [title] when it runs already.
@@ -88,18 +103,36 @@ internal class VoiceCallService : Service() {
                 return
             }
             val intent = Intent(app, VoiceCallService::class.java).putExtra(EXTRA_TITLE, title)
+            synchronized(lock) {
+                starting = true
+                stopWhenStarted = false
+            }
             try {
                 ContextCompat.startForegroundService(app, intent)
             } catch (e: IllegalStateException) {
                 // Android 12 and later refuse a foreground service started from the background.
                 Log.w(TAG, "The call's foreground service could not start: ${e.javaClass.name}")
+                synchronized(lock) { starting = false }
             } catch (e: SecurityException) {
                 Log.w(TAG, "The call's foreground service could not start: ${e.javaClass.name}")
+                synchronized(lock) { starting = false }
             }
         }
 
-        /** Stops the service. Nothing happens when it is not running. */
+        /**
+         * Stops the service. Nothing happens when it is not running.
+         *
+         * A service asked to start has to go to the foreground before it may be stopped: Android
+         * kills an app that stops one sooner. So a stop that comes before then is kept, and the
+         * service stops itself as soon as it is in the foreground.
+         */
         fun stop(context: Context) {
+            synchronized(lock) {
+                if (starting) {
+                    stopWhenStarted = true
+                    return
+                }
+            }
             val app = context.applicationContext
             app.stopService(Intent(app, VoiceCallService::class.java))
         }

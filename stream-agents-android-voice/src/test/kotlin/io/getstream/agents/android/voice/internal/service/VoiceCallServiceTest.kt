@@ -52,6 +52,7 @@ class VoiceCallServiceTest {
 
         val started = assertNotNull(shadowOf(app).nextStartedService)
         assertEquals(VoiceCallService::class.java.name, started.component?.className)
+        Robolectric.buildService(VoiceCallService::class.java, started).create().startCommand(0, 1)
     }
 
     @Test
@@ -113,6 +114,44 @@ class VoiceCallServiceTest {
         controller.startCommand(0, 1)
 
         assertTrue(shadowOf(service).isStoppedBySelf)
+    }
+
+    @Test
+    fun aStopBeforeTheServiceIsInTheForegroundWaitsForIt() {
+        val controller = Robolectric.buildService(VoiceCallService::class.java, started("Juno"))
+
+        VoiceCallService.stop(app)
+
+        // Stopped now, Android would kill the app for a foreground service that never showed.
+        assertNull(shadowOf(app).nextStoppedService)
+        val service = controller.create().startCommand(0, 1).get()
+        assertNotNull(shadowOf(service).lastForegroundNotification)
+        assertTrue(shadowOf(service).isStoppedBySelf)
+    }
+
+    @Test
+    fun aStopOnceInTheForegroundStopsTheService() {
+        val service =
+            Robolectric.buildService(VoiceCallService::class.java, started("Juno"))
+                .create()
+                .startCommand(0, 1)
+                .get()
+
+        VoiceCallService.stop(app)
+
+        assertFalse(shadowOf(service).isStoppedBySelf)
+        assertNotNull(shadowOf(app).nextStoppedService)
+    }
+
+    @Test
+    fun aStartAfterAStopKeepsTheService() {
+        started("Juno")
+        VoiceCallService.stop(app)
+        val controller = Robolectric.buildService(VoiceCallService::class.java, started("Juno"))
+
+        val service = controller.create().startCommand(0, 1).get()
+
+        assertFalse(shadowOf(service).isStoppedBySelf)
     }
 
     @Test
