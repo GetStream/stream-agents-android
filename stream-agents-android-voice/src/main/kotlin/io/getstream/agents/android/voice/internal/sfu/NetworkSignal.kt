@@ -42,7 +42,8 @@ internal object NoNetworkSignal : NetworkSignal {
 
 /**
  * [NetworkSignal] over `ConnectivityManager`'s default network callback. Needs
- * `ACCESS_NETWORK_STATE`, which core's manifest declares; without it nothing is heard.
+ * `ACCESS_NETWORK_STATE`, which this module's manifest declares; an app that removes it hears
+ * nothing.
  */
 internal class AndroidNetworkSignal(context: Context) : NetworkSignal {
     private val connectivity =
