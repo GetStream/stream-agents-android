@@ -115,6 +115,9 @@ internal interface PeerFactory {
     /** What the microphone records, as 16-bit PCM, or null to stop listening. */
     fun onMicSamples(listener: ((ByteBuffer, sampleRate: Int, channels: Int) -> Unit)?)
 
+    /** Called each time the audio device starts recording, or null to stop being told. */
+    fun onRecordingStarted(listener: (() -> Unit)?)
+
     fun dispose()
 }
 

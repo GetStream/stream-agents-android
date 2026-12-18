@@ -249,6 +249,17 @@ internal class ScriptedPeerFactory : PeerFactory {
         micSamples = listener
     }
 
+    @Volatile private var recordingStarted: (() -> Unit)? = null
+
+    override fun onRecordingStarted(listener: (() -> Unit)?) {
+        recordingStarted = listener
+    }
+
+    /** As the audio device starting to record. */
+    fun startRecording() {
+        recordingStarted?.invoke()
+    }
+
     override fun dispose() {
         disposed = true
     }

@@ -41,6 +41,10 @@ internal class RtcFactory(context: Context) : PeerFactory {
     private val disposed = AtomicBoolean(false)
 
     @Volatile private var micSamples: ((ByteBuffer, Int, Int) -> Unit)? = null
+    @Volatile private var recordingStarted: (() -> Unit)? = null
+
+    /** The mute last asked for, put on the audio device again each time it starts recording. */
+    @Volatile private var micMuted = false
 
     private val audioDeviceLazy = lazy {
         JavaAudioDeviceModule.builder(this.context)
@@ -60,6 +64,18 @@ internal class RtcFactory(context: Context) : PeerFactory {
                     samples.channelCount,
                 )
             }
+            .setAudioRecordStateCallback(
+                object : JavaAudioDeviceModule.AudioRecordStateCallback {
+                    override fun onWebRtcAudioRecordStart() {
+                        if (disposed.get()) return
+                        // The recorder is new: it is given the mute again, whatever it kept.
+                        audioDevice.setMicrophoneMute(micMuted)
+                        recordingStarted?.invoke()
+                    }
+
+                    override fun onWebRtcAudioRecordStop() = Unit
+                }
+            )
             .setAudioRecordErrorCallback(
                 object : JavaAudioDeviceModule.AudioRecordErrorCallback {
                     override fun onWebRtcAudioRecordInitError(message: String?) {
@@ -143,7 +159,12 @@ internal class RtcFactory(context: Context) : PeerFactory {
     }
 
     override fun setMicMuted(muted: Boolean) {
+        micMuted = muted
         if (!disposed.get()) audioDevice.setMicrophoneMute(muted)
+    }
+
+    override fun onRecordingStarted(listener: (() -> Unit)?) {
+        recordingStarted = listener
     }
 
     override fun onMicSamples(listener: ((ByteBuffer, sampleRate: Int, channels: Int) -> Unit)?) {
@@ -154,6 +175,7 @@ internal class RtcFactory(context: Context) : PeerFactory {
     override fun dispose() {
         if (!disposed.compareAndSet(false, true)) return
         micSamples = null
+        recordingStarted = null
         tracks.forEach { it.dispose() }
         tracks.clear()
         // Only what was built: a lazy never read has nothing native behind it.

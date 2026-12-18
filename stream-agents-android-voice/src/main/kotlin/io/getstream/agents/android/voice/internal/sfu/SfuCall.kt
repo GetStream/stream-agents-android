@@ -135,7 +135,18 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
     /** The latest mute to tell the SFU about; only the last one counts. */
     private val muteStates = Channel<Boolean>(Channel.CONFLATED)
 
+    /**
+     * Whether the microphone is off. A state, not an event: it is put on the track and the audio
+     * device under [muteLock] every time either comes to be, and the SFU is told it again every
+     * time the call's audio starts or starts again, so no order of a mute and the call coming up
+     * ends with the three apart.
+     */
     @Volatile private var muted = false
+    private val muteLock = Any()
+
+    /** Whether [setMuted] said how the call is muted, which then outranks what [join] was told. */
+    private var muteSaid = false
+
     @Volatile private var sessionId = ""
     @Volatile private var credentials: JoinCredentials? = null
     @Volatile private var signal: SignalClient? = null
@@ -173,7 +184,9 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
      */
     suspend fun join(callType: String, callId: String, create: Boolean, muted: Boolean) {
         check(started.compareAndSet(false, true)) { "An SFU call joins once" }
-        this.muted = muted
+        // A mute that reached this call before the join did is the later word.
+        synchronized(muteLock) { if (!muteSaid) this.muted = muted }
+        deps.peers.onRecordingStarted { muteStates.trySend(this.muted) }
         _state.update { it.copy(connection = SfuConnection.Joining) }
         var joined = false
         try {
@@ -214,8 +227,10 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         this.publisher = publisher
         subscriber = Subscriber(subscriberPeer, signal) { sessionId }
         val microphone = deps.peers.localAudio()
-        this.microphone = microphone
-        muteHere(microphone, this.muted)
+        synchronized(muteLock) {
+            this.microphone = microphone
+            muteHere()
+        }
         publisherPeer.addAudio(microphone)
 
         follow(socket)
@@ -257,9 +272,12 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
      * how the call starts.
      */
     fun setMuted(muted: Boolean) {
-        this.muted = muted
-        val microphone = microphone ?: return
-        muteHere(microphone, muted)
+        synchronized(muteLock) {
+            muteSaid = true
+            this.muted = muted
+            muteHere()
+        }
+        // Read by nobody before the call has offered its microphone, and then read first.
         muteStates.trySend(muted)
     }
 
@@ -464,6 +482,9 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         }
         work.launch {
             peer.iceState.collectLatest { ice ->
+                // The microphone's audio starts to flow, or flows again: what the SFU was told
+                // about the mute before then it may have taken for a track it did not yet have.
+                if (peer === publisherPeer && ice == IceState.CONNECTED) muteStates.trySend(muted)
                 if (ice == IceState.FAILED || ice == IceState.DISCONNECTED) {
                     delay(ICE_GRACE_MS)
                     reconnect("ICE stayed ${ice.name.lowercase()}")
@@ -493,6 +514,13 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
                 }
             }
         }
+        event.track_published?.let { published ->
+            // The SFU says this device's microphone is on while it is muted: it is told again.
+            val mine = published.session_id == sessionId
+            if (mine && published.type == TrackType.TRACK_TYPE_AUDIO && muted) {
+                muteStates.trySend(true)
+            }
+        }
         if (event.call_ended != null) endedHere.trySend(Unit)
     }
 
@@ -517,7 +545,13 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         }
     }
 
-    private fun muteHere(microphone: LocalAudio, muted: Boolean) {
+    /**
+     * Puts [muted] on the microphone's track and on the audio device, once there is a microphone.
+     * Under [muteLock], so of a mute and the microphone coming to be, whichever is second applies
+     * the mute as it then is.
+     */
+    private fun muteHere() {
+        val microphone = microphone ?: return
         microphone.setEnabled(!muted)
         deps.peers.setMicMuted(muted)
     }
@@ -594,6 +628,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
                 }
             if (failure == null) {
                 rtcWarn("Reconnected to the SFU.")
+                muteStates.trySend(muted)
                 _state.update {
                     if (it.connection is SfuConnection.Reconnecting) {
                         it.copy(connection = SfuConnection.Connected)

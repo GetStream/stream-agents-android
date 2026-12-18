@@ -28,6 +28,7 @@ import io.getstream.agents.android.voice.internal.sfu.proto.event.Error as Error
 import io.getstream.agents.android.voice.internal.sfu.proto.event.ICERestart
 import io.getstream.agents.android.voice.internal.sfu.proto.event.SfuEvent
 import io.getstream.agents.android.voice.internal.sfu.proto.event.SubscriberOffer
+import io.getstream.agents.android.voice.internal.sfu.proto.event.TrackPublished
 import io.getstream.agents.android.voice.internal.sfu.proto.models.Error as SfuError
 import io.getstream.agents.android.voice.internal.sfu.proto.models.ErrorCode
 import io.getstream.agents.android.voice.internal.sfu.proto.models.ICETrickle
@@ -40,6 +41,7 @@ import io.getstream.agents.android.voice.internal.sfu.proto.signal.SetPublisherR
 import io.getstream.agents.android.voice.internal.sfu.proto.signal.UpdateMuteStatesRequest
 import io.getstream.agents.android.voice.internal.sfu.rtc.IceCandidateInit
 import io.getstream.agents.android.voice.internal.sfu.rtc.IceCandidates
+import io.getstream.agents.android.voice.internal.sfu.rtc.IceState
 import io.getstream.agents.android.voice.internal.sfu.rtc.RtcException
 import io.getstream.agents.android.voice.internal.sfu.rtc.ScriptedPeerFactory
 import io.getstream.agents.android.voice.internal.sfu.rtc.SdpKind
@@ -234,6 +236,170 @@ class SfuCallTest {
             }
             assertTrue(peers.publishers.single().tracks.single().isEnabled)
             assertFalse(peers.micMuted)
+        }
+
+    @Test
+    fun `a mute before the audio device records is told to the SFU again when it does`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+
+            // Joined, and the audio device has not started recording yet.
+            call.setMuted(true)
+            sfu.await<UpdateMuteStatesRequest>("UpdateMuteStates")
+            peers.startRecording()
+
+            val told = sfu.await<UpdateMuteStatesRequest>("UpdateMuteStates", count = 2)
+            assertTrue(told.all { it.mute_states.single().muted })
+            assertFalse(peers.publishers.single().tracks.single().isEnabled)
+            assertTrue(peers.micMuted)
+        }
+
+    @Test
+    fun `the SFU is told the mute again when the microphone's audio starts to flow`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+            call.setMuted(true)
+            sfu.await<UpdateMuteStatesRequest>("UpdateMuteStates")
+
+            peers.publishers.single().ice(IceState.CONNECTED)
+
+            val told = sfu.await<UpdateMuteStatesRequest>("UpdateMuteStates", count = 2)
+            assertTrue(told.last().mute_states.single().muted)
+        }
+
+    @Test
+    fun `an unmute before the audio flows is told to the SFU again when it does`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = true)
+            sfu.await<UpdateMuteStatesRequest>("UpdateMuteStates")
+
+            call.setMuted(false)
+            until { sfu.sent<UpdateMuteStatesRequest>("UpdateMuteStates").size == 2 }
+            peers.startRecording()
+
+            val told = sfu.await<UpdateMuteStatesRequest>("UpdateMuteStates", count = 3)
+            assertFalse(told.last().mute_states.single().muted)
+            assertTrue(peers.publishers.single().tracks.single().isEnabled)
+            assertFalse(peers.micMuted)
+        }
+
+    @Test
+    fun `an SFU that says this device's microphone is on while it is muted is told again`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+            call.setMuted(true)
+            sfu.await<UpdateMuteStatesRequest>("UpdateMuteStates")
+            val me = sfu.joins.single().session_id
+
+            // Somebody else's microphone is not this device's to mute.
+            sfu.send(
+                SfuEvent(
+                    track_published =
+                        TrackPublished(
+                            session_id = "agent-session",
+                            type = TrackType.TRACK_TYPE_AUDIO,
+                        )
+                )
+            )
+            delay(300)
+            assertEquals(1, sfu.sent<UpdateMuteStatesRequest>("UpdateMuteStates").size)
+
+            sfu.send(
+                SfuEvent(
+                    track_published =
+                        TrackPublished(session_id = me, type = TrackType.TRACK_TYPE_AUDIO)
+                )
+            )
+
+            val told = sfu.await<UpdateMuteStatesRequest>("UpdateMuteStates", count = 2)
+            assertTrue(told.last().mute_states.single().muted)
+            assertEquals(me, told.last().session_id)
+        }
+
+    @Test
+    fun `a mute before the microphone exists outranks how the join was told to start`() =
+        runBlocking<Unit> {
+            val gate = CompletableDeferred<Unit>()
+            val waiting = SfuCall(scope, dependencies(coordinator { gate.await() }))
+            val join =
+                launch(Dispatchers.IO) {
+                    waiting.join("agent", "call-1", create = true, muted = false)
+                }
+            delay(300)
+
+            waiting.setMuted(true)
+            gate.complete(Unit)
+            join.join()
+
+            assertFalse(peers.publishers.single().tracks.single().isEnabled)
+            assertTrue(peers.micMuted)
+            val offered = sfu.await<SetPublisherRequest>("SetPublisher").single()
+            assertTrue(offered.tracks.single().muted)
+            val told = sfu.await<UpdateMuteStatesRequest>("UpdateMuteStates")
+            assertTrue(told.last().mute_states.single().muted)
+            waiting.leave()
+        }
+
+    @Test
+    fun `of a mute, an unmute and a mute while the call joins, the last one stands`() =
+        runBlocking<Unit> {
+            val gate = CompletableDeferred<Unit>()
+            peers.holdPublisherOffers = gate
+            val join =
+                launch(Dispatchers.IO) {
+                    call.join("agent", "call-1", create = true, muted = false)
+                }
+            until { peers.publishers.singleOrNull()?.offering == true }
+
+            call.setMuted(true)
+            call.setMuted(false)
+            call.setMuted(true)
+            gate.complete(Unit)
+            join.join()
+
+            assertFalse(peers.publishers.single().tracks.single().isEnabled)
+            assertTrue(peers.micMuted)
+            until {
+                sfu.sent<UpdateMuteStatesRequest>("UpdateMuteStates")
+                    .lastOrNull()
+                    ?.mute_states
+                    ?.single()
+                    ?.muted == true
+            }
+            delay(300)
+            assertTrue(
+                sfu.sent<UpdateMuteStatesRequest>("UpdateMuteStates")
+                    .last()
+                    .mute_states
+                    .single()
+                    .muted
+            )
+        }
+
+    @Test
+    fun `of an unmute, a mute and an unmute while a muted call joins, the last one stands`() =
+        runBlocking<Unit> {
+            val gate = CompletableDeferred<Unit>()
+            peers.holdPublisherOffers = gate
+            val join =
+                launch(Dispatchers.IO) { call.join("agent", "call-1", create = true, muted = true) }
+            until { peers.publishers.singleOrNull()?.offering == true }
+
+            call.setMuted(false)
+            call.setMuted(true)
+            call.setMuted(false)
+            gate.complete(Unit)
+            join.join()
+
+            assertTrue(peers.publishers.single().tracks.single().isEnabled)
+            assertFalse(peers.micMuted)
+            until {
+                sfu.sent<UpdateMuteStatesRequest>("UpdateMuteStates")
+                    .lastOrNull()
+                    ?.mute_states
+                    ?.single()
+                    ?.muted == false
+            }
         }
 
     @Test
