@@ -42,13 +42,6 @@ internal class IceCandidateBuffer(private val capacity: Int = 128) {
         return kept
     }
 
-    /** Forgets what was kept, and keeps candidates again until the next remote description. */
-    @Synchronized
-    fun reset() {
-        ready = false
-        pending.clear()
-    }
-
     val size: Int
         @Synchronized get() = pending.size
 }

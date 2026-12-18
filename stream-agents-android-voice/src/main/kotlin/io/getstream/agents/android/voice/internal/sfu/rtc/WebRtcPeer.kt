@@ -61,7 +61,6 @@ internal open class WebRtcPeer(factory: PeerConnectionFactory, ice: List<IceServ
     RtcPeer, PeerConnection.Observer {
     private val connectionState = MutableStateFlow(IceState.NEW)
     private val candidates = Channel<String>(Channel.UNLIMITED)
-    protected val renegotiation: Channel<Unit> = Channel(Channel.CONFLATED)
     protected val audio: Channel<RemoteAudioEvent> = Channel(Channel.UNLIMITED)
     private val remoteStreams = ConcurrentHashMap<String, String>()
     private val buffer = IceCandidateBuffer()
@@ -129,7 +128,6 @@ internal open class WebRtcPeer(factory: PeerConnectionFactory, ice: List<IceServ
         }
         connectionState.value = IceState.CLOSED
         candidates.close()
-        renegotiation.close()
         audio.close()
     }
 
@@ -219,9 +217,8 @@ internal open class WebRtcPeer(factory: PeerConnectionFactory, ice: List<IceServ
             }
     }
 
-    override fun onRenegotiationNeeded() {
-        renegotiation.trySend(Unit)
-    }
+    // The call negotiates when it adds its one track, reconnects or is asked to by the SFU.
+    override fun onRenegotiationNeeded() = Unit
 
     override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {
         receiver ?: return
@@ -302,8 +299,6 @@ internal open class WebRtcPeer(factory: PeerConnectionFactory, ice: List<IceServ
 /** The publisher's connection: one send-only audio transceiver for the microphone. */
 internal class WebRtcPublisherPeer(factory: PeerConnectionFactory, ice: List<IceServerDto>) :
     WebRtcPeer(factory, ice), PublisherPeer {
-    override val renegotiationNeeded: Flow<Unit> = renegotiation.receiveAsFlow()
-
     override fun addAudio(track: LocalAudio) {
         require(track is WebRtcLocalAudio) { "Only a track from the same factory can be sent." }
         open { connection ->

@@ -49,18 +49,6 @@ class IceCandidateBufferTest {
     }
 
     @Test
-    fun `reset forgets what was kept and keeps again`() {
-        val buffer = IceCandidateBuffer()
-        buffer.add(candidate(1))
-        buffer.remoteDescriptionSet()
-
-        buffer.reset()
-
-        assertNull(buffer.add(candidate(2)))
-        assertEquals(listOf(candidate(2)), buffer.remoteDescriptionSet())
-    }
-
-    @Test
     fun `past its capacity the oldest are dropped`() {
         val buffer = IceCandidateBuffer(capacity = 2)
         (1..3).forEach { buffer.add(candidate(it)) }

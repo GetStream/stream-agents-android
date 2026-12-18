@@ -40,7 +40,6 @@ internal class ScriptedPeer(
 ) : PublisherPeer, SubscriberPeer {
     private val state = MutableStateFlow(IceState.NEW)
     private val candidates = Channel<String>(Channel.UNLIMITED)
-    private val renegotiation = Channel<Unit>(Channel.CONFLATED)
     private val audio = Channel<RemoteAudioEvent>(Channel.UNLIMITED)
     private val buffer = IceCandidateBuffer()
     private var generation = 0
@@ -89,13 +88,10 @@ internal class ScriptedPeer(
 
     override val localCandidates: Flow<String> = candidates.receiveAsFlow()
 
-    override val renegotiationNeeded: Flow<Unit> = renegotiation.receiveAsFlow()
-
     override val remoteAudio: Flow<RemoteAudioEvent> = audio.receiveAsFlow()
 
     override fun addAudio(track: LocalAudio) {
         tracks += track
-        renegotiation.trySend(Unit)
     }
 
     override suspend fun createOffer(iceRestart: Boolean): String {

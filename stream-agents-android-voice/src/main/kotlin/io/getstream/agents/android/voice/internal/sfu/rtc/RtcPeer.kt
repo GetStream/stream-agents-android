@@ -74,9 +74,6 @@ internal interface RtcPeer {
 internal interface PublisherPeer : RtcPeer {
     /** Adds [track] on a send-only audio transceiver. */
     fun addAudio(track: LocalAudio)
-
-    /** Fires when WebRTC asks for an offer/answer exchange. */
-    val renegotiationNeeded: Flow<Unit>
 }
 
 /** The peer connection that receives the other participants' audio. */
