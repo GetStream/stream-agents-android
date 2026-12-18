@@ -976,7 +976,7 @@ class SfuCallTest {
         }
 
     @Test
-    fun `a join with no network past its limit fails once, as a join with no answer`() =
+    fun `a join with no network past its limit fails once, and says there was none`() =
         runBlocking<Unit> {
             network.online = false
             val limited = SfuCall(scope, dependencies(sfu.coordinator, joinLimitMs = 1_500))
@@ -986,7 +986,7 @@ class SfuCallTest {
                     limited.join("agent", "call-1", create = true, muted = false)
                 }
 
-            assertEquals("the join had no answer", failure.message)
+            assertEquals("the device had no network", failure.message)
             assertNull(failure.httpStatus)
             assertIs<SfuConnection.Failed>(limited.state.value.connection)
             assertEquals(0, sfu.coordinatorJoins.get())

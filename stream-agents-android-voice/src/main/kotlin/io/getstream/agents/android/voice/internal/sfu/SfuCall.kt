@@ -326,8 +326,8 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
      * [JOIN_TRIES] times in all and each as a session of its own, since the SFU may have taken the
      * one before. With no network there is nothing to try: the join waits for one, and what failed
      * while there was none is not counted. All of it within [SfuDependencies.joinLimitMs], after
-     * which it fails with what it failed with last. What the coordinator or the SFU refused with an
-     * answer of its own is thrown at once.
+     * which it fails with what it failed with last, or with having had no network at all. What the
+     * coordinator or the SFU refused with an answer of its own is thrown at once.
      *
      * Null when a [leave] or an [abandon] came meanwhile.
      */
@@ -343,7 +343,8 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
             val left = deps.joinLimitMs - (nowMs() - startedAt)
             if (!awaitNetwork(left)) {
                 if (stopped()) return null
-                throw last ?: SfuJoinException(null, null, NO_ANSWER)
+                // Nothing was asked, so nothing went unanswered: there was no network to ask over.
+                throw last ?: SfuJoinException(null, null, NO_NETWORK)
             }
             val failure =
                 try {
@@ -782,6 +783,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         const val JOIN_LIMIT_MS: Long = 30_000
 
         private const val NO_ANSWER = "the join had no answer"
+        private const val NO_NETWORK = "the device had no network"
 
         /** How long after the first failed try of a join the second starts, and the third. */
         const val FIRST_JOIN_WAIT_MS: Long = 500
