@@ -479,6 +479,25 @@ class SfuCallTest {
         }
 
     @Test
+    fun `a reconnect asks the SFU over new connections, not ones from before the loss`() =
+        runBlocking<Unit> {
+            call.join("agent", "call-1", create = true, muted = false)
+            sfu.await<SetPublisherRequest>("SetPublisher")
+            val before = sfu.rpcPorts.toSet()
+
+            sfu.kill()
+
+            sfu.await<SetPublisherRequest>("SetPublisher", count = 2)
+            sfu.await<ICERestartRequest>("IceRestart")
+            val after = sfu.rpcPorts.drop(before.size).toSet()
+            assertTrue(after.isNotEmpty())
+            assertTrue(
+                after.none { it in before },
+                "a signalling call went over a connection kept from before the loss",
+            )
+        }
+
+    @Test
     fun `three failed fast reconnects ask for a rejoin`() =
         runBlocking<Unit> {
             call.join("agent", "call-1", create = true, muted = false)

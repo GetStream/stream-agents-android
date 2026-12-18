@@ -306,6 +306,16 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         }
     }
 
+    /**
+     * Closes the idle connections [SfuDependencies.http] keeps, so what a reconnect asks the SFU
+     * goes over new ones. A connection made on a network the device has left stays in the pool,
+     * dead: a call on it gets no answer until it times out, and OkHttp keeps an HTTP/2 connection
+     * after that, so the next try waits on it again. Connections in use are left alone.
+     */
+    private suspend fun freshConnections() {
+        withContext(Dispatchers.IO) { deps.http.connectionPool.evictAll() }
+    }
+
     /** Opens a socket to the SFU and sends [request] on it; throws [SfuSocketClosed] if refused. */
     private suspend fun connect(
         credentials: JoinCredentials,
@@ -517,6 +527,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         val publisher = checkNotNull(publisher)
         val subscriber = checkNotNull(subscriber)
         socket?.close()
+        freshConnections()
         val request =
             JoinRequests.fast(
                 token = credentials.token,

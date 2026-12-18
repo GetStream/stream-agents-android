@@ -82,6 +82,9 @@ internal class FakeSfu : AutoCloseable {
     /** Each signalling call by its RPC name, in order. */
     val rpcs = CopyOnWriteArrayList<Pair<String, Message<*, *>>>()
 
+    /** The device's port each signalling call came from, in order: one per connection. */
+    val rpcPorts = CopyOnWriteArrayList<Int>()
+
     /** How many joins the coordinator was asked for. */
     val coordinatorJoins = AtomicInteger()
 
@@ -153,6 +156,7 @@ internal class FakeSfu : AutoCloseable {
                     val rpc = call.parameters["rpc"].orEmpty()
                     val body = call.receive<ByteArray>()
                     val (request, answer) = answer(rpc, body)
+                    rpcPorts += call.request.local.remotePort
                     rpcs += rpc to request
                     call.respondBytes(answer.encode(), PROTOBUF)
                 }

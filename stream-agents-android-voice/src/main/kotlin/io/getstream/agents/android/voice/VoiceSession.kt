@@ -597,6 +597,9 @@ private constructor(
         var again: SfuCall? = null
         var kept = false
         try {
+            // A rejoin mostly follows a change of network, and the connections kept from before
+            // it are dead: the join would wait on one until it timed out.
+            withContext(Dispatchers.IO) { session.backend.streamHttp.connectionPool.evictAll() }
             val call = newCall(session.backend.streamCredentials(), audio)
             again = call
             synchronized(lock) { if (joined.value === lost) pending = call }
