@@ -61,8 +61,8 @@ internal object SfuClientInfo {
             "|device_model=" +
             field(deviceModel)
 
-    /** The `client_details` of a `JoinRequest`. */
-    fun clientDetails(webrtcVersion: String = "156.0.7"): ClientDetails {
+    /** The `client_details` of a `JoinRequest`, with the WebRTC release this module is built on. */
+    fun clientDetails(webrtcVersion: String = WEBRTC_VERSION): ClientDetails {
         val (major, minor, patch) = versionParts(AGENTS_SDK_VERSION)
         return ClientDetails(
             sdk =

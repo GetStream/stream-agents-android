@@ -25,6 +25,38 @@ android {
     }
 }
 
+/**
+ * Writes the WebRTC release this module is built on, which a join tells the SFU, as an internal
+ * constant read from the version catalogue: the two cannot differ, and AGP's BuildConfig would be a
+ * public class.
+ */
+abstract class WebRtcVersion : DefaultTask() {
+    @get:Input abstract val version: Property<String>
+
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun write() {
+        val dir = output.get().dir("io/getstream/agents/android/voice/internal/sfu").asFile
+        dir.mkdirs()
+        dir.resolve("WebRtcVersion.kt").writeText(
+            "package io.getstream.agents.android.voice.internal.sfu\n\n" +
+                "/** The release of the WebRTC library this module is built on. */\n" +
+                "internal const val WEBRTC_VERSION: String = \"${version.get()}\"\n",
+        )
+    }
+}
+
+val webRtcVersion = tasks.register<WebRtcVersion>("webRtcVersion") {
+    version = libs.versions.stream.webrtc.audioonly
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.java?.addGeneratedSourceDirectory(webRtcVersion, WebRtcVersion::output)
+    }
+}
+
 kotlin {
     explicitApi()
     compilerOptions {

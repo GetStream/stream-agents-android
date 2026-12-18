@@ -22,6 +22,7 @@ import io.getstream.agents.android.core.AGENTS_SDK_VERSION
 import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.voice.internal.sfu.proto.models.ClientDetails
 import io.getstream.agents.android.voice.internal.sfu.proto.models.SdkType
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -83,7 +84,7 @@ class SfuClientInfoTest {
         assertEquals(minor, details.sdk?.minor)
         assertEquals(patch, details.sdk?.patch)
         assertEquals("Android", details.os?.name)
-        assertEquals("156.0.7", details.webrtc_version)
+        assertEquals(pinnedWebRtc(), details.webrtc_version)
         assertEquals(
             "157.1.0",
             SfuClientInfo.clientDetails(webrtcVersion = "157.1.0").webrtc_version,
@@ -98,5 +99,16 @@ class SfuClientInfoTest {
         assertEquals(Triple("1", "2", "4"), SfuClientInfo.versionParts("1.2.4-SNAPSHOT"))
         assertEquals(Triple("2", "0", "0"), SfuClientInfo.versionParts("2"))
         assertEquals(Triple("0", "0", "0"), SfuClientInfo.versionParts("unspecified"))
+    }
+
+    /** The WebRTC release the version catalogue pins, which is the library the module ships. */
+    private fun pinnedWebRtc(): String {
+        val catalogue =
+            generateSequence(File("").absoluteFile) { it.parentFile }
+                .map { File(it, "gradle/libs.versions.toml") }
+                .first { it.isFile }
+        return Regex("""^stream-webrtc-audioonly = "([^"]+)"$""", RegexOption.MULTILINE)
+            .find(catalogue.readText())!!
+            .groupValues[1]
     }
 }
