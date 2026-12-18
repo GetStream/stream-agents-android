@@ -19,12 +19,14 @@
 package io.getstream.agents.android.voice
 
 import android.content.ContextWrapper
+import io.getstream.agents.android.core.AgentSession
 import io.getstream.agents.android.core.AgentsException
 import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.StreamAgents
 import io.getstream.agents.android.core.TokenProvider
 import io.getstream.agents.android.core.User
+import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
@@ -302,6 +304,56 @@ class VoiceSessionTest {
                 router.answer = { Reply(200, VOICE_SESSION) }
             }
         }
+
+    /**
+     * Its flows that run from the start hold nothing outside it: a voice session left is garbage
+     * once the app lets go of it, while the chat it was on, which stays, is still followed.
+     */
+    @Test
+    fun `a voice session left is not kept by the chat it was on, nor by its own flows`() =
+        runBlocking {
+            val chat = agents.sessions.resume("s1")
+            assertTrue(eventually { chat.isConnected.value })
+
+            val left = leftVoiceOn(chat)
+
+            assertTrue(collected(left), "a voice session left on a chat is still held")
+            assertTrue(chat.isConnected.value)
+            chat.close()
+        }
+
+    @Test
+    fun `a voice session of its own that was left is not kept`() = runBlocking {
+        val left = leftVoice()
+
+        assertTrue(collected(left), "a voice session left is still held")
+    }
+
+    /** A voice session on [chat], read, watched and left, which nothing here still refers to. */
+    private suspend fun leftVoiceOn(chat: AgentSession): WeakReference<VoiceSession> {
+        val voice = VoiceSession.of(ContextWrapper(null), chat)
+        // Read and collected, so everything that starts lazily has started.
+        assertFalse(voice.isJoined.value)
+        assertFalse(voice.isAgentSpeaking.value)
+        assertFalse(voice.isPersonSpeaking.value)
+        withTimeoutOrNull(5.seconds) { voice.agentState.first() }
+        voice.leave()
+        return WeakReference(voice)
+    }
+
+    private suspend fun leftVoice(): WeakReference<VoiceSession> {
+        val voice = attach()
+        assertFalse(voice.isAgentSpeaking.value)
+        withTimeoutOrNull(5.seconds) { voice.agentState.first() }
+        voice.leave()
+        return WeakReference(voice)
+    }
+
+    /** Whether what [reference] held was collected within five seconds. */
+    private suspend fun collected(reference: WeakReference<*>): Boolean = eventually {
+        System.gc()
+        reference.get() == null
+    }
 
     /** A voice session on a session this device attached to, so leaving stops nothing. */
     private suspend fun attach(): VoiceSession =
