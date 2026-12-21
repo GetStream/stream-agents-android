@@ -503,7 +503,8 @@ internal fun reasoningCodeStyle(style: TextStyle?, background: Color): SpanStyle
  * The renderer's typography with the body text, text color and inline code [style] sets. Body slots
  * and inline code keep the fields [style] leaves unset; inline code is the body text in monospace,
  * as the renderer has it. Links follow the body text in bold and underlined, as the renderer draws
- * them. Headings, block code and tables keep the renderer's own styles.
+ * them. Headings, block code and tables keep the renderer's own styles, in the text color when
+ * [style] sets one.
  */
 @Composable
 internal fun replyTypography(style: StreamAIMarkdownStyle): MarkdownTypography {
@@ -512,8 +513,17 @@ internal fun replyTypography(style: StreamAIMarkdownStyle): MarkdownTypography {
         return defaults
     }
     val text = replyBodyStyle(defaults.text, style)
+    val textColor = style.textColor
+    fun colored(slot: TextStyle) = if (textColor.isSpecified) slot.copy(color = textColor) else slot
     return markdownTypography(
+        h1 = colored(defaults.h1),
+        h2 = colored(defaults.h2),
+        h3 = colored(defaults.h3),
+        h4 = colored(defaults.h4),
+        h5 = colored(defaults.h5),
+        h6 = colored(defaults.h6),
         text = text,
+        code = colored(defaults.code),
         inlineCode = text.copy(fontFamily = FontFamily.Monospace).merge(style.inlineCodeStyle),
         quote = replyBodyStyle(defaults.quote, style),
         paragraph = replyBodyStyle(defaults.paragraph, style),
@@ -530,7 +540,7 @@ internal fun replyTypography(style: StreamAIMarkdownStyle): MarkdownTypography {
                     )
                     .toSpanStyle()
             ),
-        table = defaults.table,
+        table = colored(defaults.table),
     )
 }
 

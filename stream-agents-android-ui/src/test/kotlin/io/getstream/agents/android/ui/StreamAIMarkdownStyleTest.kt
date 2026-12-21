@@ -201,7 +201,7 @@ class StreamAIMarkdownStyleTest {
     fun aTextColorAloneColorsTheBodySlots() {
         val (defaults, styled) = typographies(StreamAIMarkdownStyle(textColor = pink))
 
-        assertKeepsTheRest(defaults, styled)
+        assertKeepsTheRest(defaults, styled, color = pink)
         assertEquals(defaults.text.copy(color = pink), styled.text)
         assertEquals(defaults.quote.copy(color = pink), styled.quote)
         assertEquals(pink, styled.inlineCode.color)
@@ -210,11 +210,16 @@ class StreamAIMarkdownStyleTest {
 
     @Test
     fun aTextColorWinsOverAColorInTheAppsTypography() {
-        val colored = Typography(bodyLarge = TextStyle(color = teal, fontSize = 16.sp))
+        val tealText = TextStyle(color = teal, fontSize = 16.sp)
+        val colored =
+            Typography(displayLarge = tealText, bodyLarge = tealText, bodyMedium = tealText)
         val (_, styled) = typographies(StreamAIMarkdownStyle(textColor = pink), colored)
 
         assertEquals(pink, styled.text.color)
         assertEquals(pink, styled.paragraph.color)
+        assertEquals(pink, styled.h1.color)
+        assertEquals(pink, styled.code.color)
+        assertEquals(pink, styled.table.color)
     }
 
     @Test
@@ -264,15 +269,21 @@ class StreamAIMarkdownStyleTest {
         return defaults!! to styled!!
     }
 
-    private fun assertKeepsTheRest(defaults: MarkdownTypography, styled: MarkdownTypography) {
-        assertEquals(defaults.h1, styled.h1)
-        assertEquals(defaults.h2, styled.h2)
-        assertEquals(defaults.h3, styled.h3)
-        assertEquals(defaults.h4, styled.h4)
-        assertEquals(defaults.h5, styled.h5)
-        assertEquals(defaults.h6, styled.h6)
-        assertEquals(defaults.code, styled.code)
-        assertEquals(defaults.table, styled.table)
+    /** Headings, block code and tables are the defaults, in [color] when it is set. */
+    private fun assertKeepsTheRest(
+        defaults: MarkdownTypography,
+        styled: MarkdownTypography,
+        color: Color = Color.Unspecified,
+    ) {
+        fun TextStyle.inColor() = if (color == Color.Unspecified) this else copy(color = color)
+        assertEquals(defaults.h1.inColor(), styled.h1)
+        assertEquals(defaults.h2.inColor(), styled.h2)
+        assertEquals(defaults.h3.inColor(), styled.h3)
+        assertEquals(defaults.h4.inColor(), styled.h4)
+        assertEquals(defaults.h5.inColor(), styled.h5)
+        assertEquals(defaults.h6.inColor(), styled.h6)
+        assertEquals(defaults.code.inColor(), styled.code)
+        assertEquals(defaults.table.inColor(), styled.table)
     }
 
     private fun assertLinksFollowTheBody(styled: MarkdownTypography) {
