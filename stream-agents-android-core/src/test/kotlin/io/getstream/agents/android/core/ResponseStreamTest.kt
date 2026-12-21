@@ -661,14 +661,77 @@ class ResponseStreamTest {
             """{"type":"responding","turn_id":"t1"}""",
             """{"type":"response_delta","turn_id":"t1","text":"It ships today"}""",
             """{"type":"response_delta","turn_id":"t1","text":"It shipped yesterday","replace":true,"revision":1}""",
-            """{"pending_work":false,"type":"responded","turn_id":"t1","text":"It shipped yesterday."}""",
+            """{"pending_work":false,"type":"responded","turn_id":"t1","text":"It shipped yesterday"}""",
         )
 
         assertEquals(
             listOf("It ships today"),
             withTimeout(5.seconds) { response.textDeltas().toList() },
         )
-        assertEquals("It shipped yesterday.", withTimeout(5.seconds) { response.await() })
+        assertEquals("It shipped yesterday", withTimeout(5.seconds) { response.await() })
+        session.close()
+    }
+
+    @Test
+    fun `what is added after a rewrite is emitted`() = runBlocking {
+        val session = agents.agent("a1").chat()
+        val response = session.responses.create("When did it ship?")
+
+        send(
+            """{"type":"responding","turn_id":"t1"}""",
+            """{"type":"response_delta","turn_id":"t1","text":"It ships today"}""",
+            """{"type":"response_delta","turn_id":"t1","text":"It shipped yesterday","replace":true,"revision":1}""",
+            """{"type":"response_delta","turn_id":"t1","text":" and more"}""",
+            """{"pending_work":false,"type":"responded","turn_id":"t1","text":"It shipped yesterday and more."}""",
+        )
+
+        assertEquals(
+            listOf("It ships today", " and more", "."),
+            withTimeout(5.seconds) { response.textDeltas().toList() },
+        )
+        session.close()
+    }
+
+    @Test
+    fun `what is added after two rewrites in a row is emitted`() = runBlocking {
+        val session = agents.agent("a1").chat()
+        val response = session.responses.create("When did it ship?")
+
+        send(
+            """{"type":"responding","turn_id":"t1"}""",
+            """{"type":"response_delta","turn_id":"t1","text":"It ships today"}""",
+            """{"type":"response_delta","turn_id":"t1","text":"It shipped yesterday","replace":true,"revision":1}""",
+            """{"type":"response_delta","turn_id":"t1","text":"It left on Monday","replace":true,"revision":2}""",
+            """{"type":"response_delta","turn_id":"t1","text":" by air"}""",
+            """{"pending_work":false,"type":"responded","turn_id":"t1","text":"It left on Monday by air"}""",
+        )
+
+        assertEquals(
+            listOf("It ships today", " by air"),
+            withTimeout(5.seconds) { response.textDeltas().toList() },
+        )
+        assertEquals("It left on Monday by air", withTimeout(5.seconds) { response.await() })
+        session.close()
+    }
+
+    @Test
+    fun `a line said after only whitespace was streamed is emitted`() = runBlocking {
+        val session = agents.agent("a1").chat()
+        val response = session.responses.create("Where is order 1042?")
+
+        // A voice agent says a fill-in line into the reply, with no delta, when what it streamed
+        // was blank; the final text is then that line.
+        send(
+            """{"type":"responding","turn_id":"t1"}""",
+            """{"type":"response_delta","turn_id":"t1","text":"\n"}""",
+            """{"pending_work":false,"type":"responded","turn_id":"t1","text":"One moment."}""",
+        )
+
+        assertEquals(
+            listOf("\n", "One moment."),
+            withTimeout(5.seconds) { response.textDeltas().toList() },
+        )
+        assertEquals("One moment.", withTimeout(5.seconds) { response.await() })
         session.close()
     }
 

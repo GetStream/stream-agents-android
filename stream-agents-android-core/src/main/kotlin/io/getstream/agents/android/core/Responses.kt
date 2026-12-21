@@ -661,7 +661,8 @@ internal class ResponseStream(private val detach: (ResponseStream) -> Unit) {
  * A step is one reply of the response: it ends at a `responded` said without a purpose, and a
  * response that calls tools has several. Each event gives the step's text so far, and what that
  * adds to the end of what was emitted of the step is emitted. Text that no longer starts with what
- * was emitted has rewritten it, which appending cannot say, so nothing is emitted for it.
+ * was emitted has rewritten it, which appending cannot say, so nothing is emitted for it and what
+ * is added after it is measured from the rewritten text.
  */
 internal fun Flow<AgentEvent>.textDeltas(): Flow<String> = flow {
     // The step's text so far, and how much of it this flow has emitted.
@@ -671,8 +672,18 @@ internal fun Flow<AgentEvent>.textDeltas(): Flow<String> = flow {
     var breakPending = false
 
     suspend fun advance(text: String) {
-        if (!text.startsWith(emitted)) return
-        val added = text.substring(emitted.length)
+        val before =
+            when {
+                text.startsWith(emitted) -> emitted
+                // Only whitespace went out, so there is nothing to rewrite: all of it is new.
+                emitted.isBlank() -> ""
+                else -> {
+                    // A rewrite: what comes after it is added to the rewritten text.
+                    emitted = text
+                    return
+                }
+            }
+        val added = text.substring(before.length)
         if (added.isEmpty()) return
         emit(if (breakPending) "\n" + added else added)
         breakPending = false
