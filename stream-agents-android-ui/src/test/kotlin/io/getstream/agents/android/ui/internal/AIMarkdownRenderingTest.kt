@@ -86,13 +86,15 @@ class AIMarkdownRenderingTest {
     }
 
     @Test
-    fun theFirstTextOfAReplyThatStartsEmptyShowsOnItsFirstFrame() {
+    fun theFirstTextOfAReplyThatStartsBlankShowsOnItsFirstFrame() {
         var text by mutableStateOf("")
         compose.setContent { AIMarkdown(text = text) }
         compose.waitForIdle()
+        text = "\n\n"
+        compose.waitForIdle()
         compose.mainClock.autoAdvance = false
 
-        text = "Hello"
+        text = "\n\nHello"
         Snapshot.sendApplyNotifications()
         compose.mainClock.advanceTimeByFrame()
 
