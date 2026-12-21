@@ -637,7 +637,10 @@ private class LiveSessionController(
         engineScope?.cancel()
         engineScope = null
         engineFlow.value = null
-        loadingOlderFlow.value = false
+        forgetEngine(
+            isLoadingOlderMessages = loadingOlderFlow,
+            latestCarriesToolSteps = latestCarriesToolStepsFlow,
+        )
         toolCallsJob?.cancel()
         connectivityJob?.cancel()
     }
@@ -688,8 +691,15 @@ internal fun followEngine(
     scope.launch { engine.messages.collect { msgs -> onMessages(msgs) } }
     scope.launch { engine.status.collect { status.value = it } }
     scope.launch { engine.hasOlderMessages.collect { hasOlderMessages.value = it } }
-    scope.launch {
-        engine.isLoadingOlderMessages.collect { isLoadingOlderMessages.value = it }
-        engine.latestCarriesToolSteps.collect { latestCarriesToolSteps.value = it }
-    }
+    scope.launch { engine.isLoadingOlderMessages.collect { isLoadingOlderMessages.value = it } }
+    scope.launch { engine.latestCarriesToolSteps.collect { latestCarriesToolSteps.value = it } }
+}
+
+/** Clears what only an engine that is followed can say, once none is. */
+internal fun forgetEngine(
+    isLoadingOlderMessages: MutableStateFlow<Boolean>,
+    latestCarriesToolSteps: MutableStateFlow<Boolean>,
+) {
+    isLoadingOlderMessages.value = false
+    latestCarriesToolSteps.value = false
 }
