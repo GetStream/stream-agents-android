@@ -22,7 +22,6 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -76,8 +75,10 @@ internal class A2UIThemedReplyTest {
         val document = AIUIDocument(AIUIFormat.A2UI, isStreaming = false, content = message)
         val content = engine.content(document, "m1")!!
         compose.setContent {
-            MaterialTheme(colorScheme = lightColorScheme(onSurface = Color.Blue)) {
-                Surface { content() }
+            MaterialTheme {
+                // The color of text around the reply. A surface's default is the scheme's
+                // onBackground when its background and surface roles are equal, as by default.
+                Surface(contentColor = Color.Blue) { content() }
             }
         }
     }
