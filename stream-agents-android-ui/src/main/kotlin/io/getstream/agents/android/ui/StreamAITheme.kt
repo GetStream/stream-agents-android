@@ -67,11 +67,21 @@ public val LocalStreamAIShapes: ProvidableCompositionLocal<StreamAIShapes> =
 /** How a reply's Markdown text and its inline code are drawn. Unset values keep the defaults. */
 @Immutable
 public data class StreamAIMarkdownStyle(
-    /** The color of the reply's text. It wins over a color [textStyle] names. */
+    /**
+     * The color of all of the reply's text, headings, tables and code included. It wins over a
+     * color [textStyle] names. Reasoning keeps its own color.
+     */
     public val textColor: Color = Color.Unspecified,
-    /** The style of the reply's body text: paragraphs, lists and quotes. Headings keep theirs. */
+    /**
+     * The style of the reply's body text: paragraphs, lists, quotes and links. Fields left unset
+     * keep the defaults. Headings keep theirs.
+     */
     public val textStyle: TextStyle? = null,
-    /** The style of inline code. In reasoning, inline code keeps the size of the text around it. */
+    /**
+     * The style of inline code. Fields left unset keep the defaults: the body text in monospace. A
+     * color it names wins over [textColor]. In reasoning, inline code keeps the size of the text
+     * around it; everything else applies.
+     */
     public val inlineCodeStyle: TextStyle? = null,
     /** The fill behind inline code; [Color.Transparent] for none. */
     public val inlineCodeBackground: Color = Color.Unspecified,

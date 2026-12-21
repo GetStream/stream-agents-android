@@ -90,6 +90,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.isUnspecified
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -480,50 +481,59 @@ internal fun inlineCodeFill(style: StreamAIMarkdownStyle, fallback: Color): Colo
     style.inlineCodeBackground.takeOrElse { fallback }
 
 /**
- * The body text style [style] sets, or `null` when it sets none. The renderer draws a style's own
- * color over the text color, so a text color [style] sets is put on it.
+ * [slot] with the fields [style]'s body text style sets merged in, and its text color on top. The
+ * renderer draws a style's own color over the text color, so the text color is put on the style.
  */
-internal fun replyTextStyle(style: StreamAIMarkdownStyle): TextStyle? {
+internal fun replyBodyStyle(slot: TextStyle, style: StreamAIMarkdownStyle): TextStyle {
+    val merged = slot.merge(style.textStyle)
     val textColor = style.textColor
-    return style.textStyle?.let { if (textColor.isSpecified) it.copy(color = textColor) else it }
+    return if (textColor.isSpecified) merged.copy(color = textColor) else merged
 }
 
 /**
- * The span inline code gets in reasoning: monospace, or [style] at the size of the text around it,
- * over [background].
+ * The span inline code gets in reasoning: monospace with the fields [style] sets merged in, at the
+ * size of the text around it, over [background].
  */
-internal fun reasoningCodeStyle(style: TextStyle?, background: Color): SpanStyle {
-    val span =
-        style?.toSpanStyle()?.copy(fontSize = TextUnit.Unspecified)
-            ?: SpanStyle(fontFamily = FontFamily.Monospace)
-    return span.copy(background = background)
-}
+internal fun reasoningCodeStyle(style: TextStyle?, background: Color): SpanStyle =
+    SpanStyle(fontFamily = FontFamily.Monospace)
+        .merge(style?.toSpanStyle()?.copy(fontSize = TextUnit.Unspecified))
+        .copy(background = background)
 
 /**
- * The renderer's typography with the body and inline code styles [style] sets. Headings, block
- * code, links and tables keep the renderer's own, and so does a quote's italic. Inline code with no
- * style of its own is the body text in monospace, as the renderer has it.
+ * The renderer's typography with the body text, text color and inline code [style] sets. Body
+ * slots and inline code keep the fields [style] leaves unset; inline code is the body text in
+ * monospace, as the renderer has it. Links follow the body text in bold and underlined, as the
+ * renderer draws them. Headings, block code and tables keep the renderer's own styles.
  */
 @Composable
-private fun replyTypography(style: StreamAIMarkdownStyle): MarkdownTypography {
+internal fun replyTypography(style: StreamAIMarkdownStyle): MarkdownTypography {
     val defaults = markdownTypography()
-    val body = replyTextStyle(style)
-    val inlineCode = style.inlineCodeStyle
-    return if (body == null && inlineCode == null) {
-        defaults
-    } else {
-        val text = body ?: defaults.text
-        markdownTypography(
-            text = text,
-            inlineCode = inlineCode ?: text.copy(fontFamily = FontFamily.Monospace),
-            quote = body?.plus(SpanStyle(fontStyle = FontStyle.Italic)) ?: defaults.quote,
-            paragraph = body ?: defaults.paragraph,
-            ordered = body ?: defaults.ordered,
-            bullet = body ?: defaults.bullet,
-            list = body ?: defaults.list,
-            table = defaults.table,
-        )
+    if (
+        style.textColor.isUnspecified && style.textStyle == null && style.inlineCodeStyle == null
+    ) {
+        return defaults
     }
+    val text = replyBodyStyle(defaults.text, style)
+    return markdownTypography(
+        text = text,
+        inlineCode = text.copy(fontFamily = FontFamily.Monospace).merge(style.inlineCodeStyle),
+        quote = replyBodyStyle(defaults.quote, style),
+        paragraph = replyBodyStyle(defaults.paragraph, style),
+        ordered = replyBodyStyle(defaults.ordered, style),
+        bullet = replyBodyStyle(defaults.bullet, style),
+        list = replyBodyStyle(defaults.list, style),
+        textLink =
+            TextLinkStyles(
+                text
+                    .copy(
+                        color = Color.Unspecified,
+                        fontWeight = FontWeight.Bold,
+                        textDecoration = TextDecoration.Underline,
+                    )
+                    .toSpanStyle()
+            ),
+        table = defaults.table,
+    )
 }
 
 /**
