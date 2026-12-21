@@ -126,20 +126,17 @@ fun SettingsScreen(
                         )
                         .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
-                Text(
-                    "Interactive UI",
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(Modifier.weight(1f).padding(end = 16.dp)) {
+                    Text("Interactive UI", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Off leaves the UI instructions out of this phone's new conversations, " +
+                            "so the agent is expected to answer in text.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Switch(checked = interactiveUi, onCheckedChange = null)
             }
-            Text(
-                "Off leaves the UI instructions out of this phone's new conversations, so the " +
-                    "agent is expected to answer in text.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
             Text(
                 "Brand",
                 style = MaterialTheme.typography.titleSmall,

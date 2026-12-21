@@ -246,7 +246,9 @@ private class AssistantComponents(
                                 Failure.Remedy.TryAgain ->
                                     TextButton(onClick = params.state::retry) { Text("Try again") }
                                 Failure.Remedy.NewChat ->
-                                    TextButton(onClick = { viewModel.show(null, incognito = true) }) {
+                                    TextButton(
+                                        onClick = { viewModel.show(null, incognito = true) }
+                                    ) {
                                         Text("New chat")
                                     }
                                 Failure.Remedy.Dismiss ->
