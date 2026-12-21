@@ -138,7 +138,7 @@ fun ConversationList(
             modifier = Modifier.weight(1f),
         ) {
             LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
-                days(items, Date()).forEach { day ->
+                days(items, Date(), isSearch = searchText.isNotEmpty()).forEach { day ->
                     item(key = "day:${day.id}") {
                         Text(
                             day.title,
@@ -219,21 +219,24 @@ private fun ConversationRow(
     }
 }
 
-/** A run of conversations under one heading, which appears once. */
+/** A run of conversations under one heading. */
 internal class Day(val title: String, val items: List<Session>) {
     val id: String
         get() = items.first().id
 }
 
 /**
- * The conversations under Today, Yesterday, This week and then their month as of [now], newest
- * first: each by when the agent last answered in it, or by when it started if it never has.
+ * The conversations under Today, Yesterday, This week and then their month as of [now]. The list is
+ * newest first, each by when the agent last answered in it, or by when it started if it never has,
+ * so each heading appears once. A search's results keep the router's best match first, each under
+ * the day it started, so a heading can appear again.
  */
-internal fun days(sessions: List<Session>, now: Date): List<Day> {
+internal fun days(sessions: List<Session>, now: Date, isSearch: Boolean): List<Day> {
     val days = mutableListOf<Day>()
-    // Sorted here, so a list in another order still has each heading once.
-    for (session in sessions.sortedByDescending { it.answeredAt() }) {
-        val title = dayTitle(Date(session.answeredAt()), now)
+    val ordered = if (isSearch) sessions else sessions.sortedByDescending { it.answeredAt() }
+    for (session in ordered) {
+        val at = if (isSearch) session.createdAt.toEpochMilliseconds() else session.answeredAt()
+        val title = dayTitle(Date(at), now)
         val last = days.lastOrNull()
         if (last?.title == title) {
             days[days.lastIndex] = Day(title, last.items + session)

@@ -80,14 +80,16 @@ private fun List<Day>.titled(): List<Pair<String, List<String>>> = map { day ->
 class ConversationDaysTest {
     @Test
     fun `a conversation answered today is under Today when it started last week`() {
-        val filed = days(listOf(session("a", started = daysAgo(5), answered = daysAgo(0))), now)
+        val sessions = listOf(session("a", started = daysAgo(5), answered = daysAgo(0)))
+
+        val filed = days(sessions, now, isSearch = false)
 
         assertEquals(listOf("Today" to listOf("a")), filed.titled())
     }
 
     @Test
     fun `one never answered is filed by when it started`() {
-        val filed = days(listOf(session("a", started = daysAgo(1))), now)
+        val filed = days(listOf(session("a", started = daysAgo(1))), now, isSearch = false)
 
         assertEquals(listOf("Yesterday" to listOf("a")), filed.titled())
     }
@@ -103,7 +105,7 @@ class ConversationDaysTest {
                 session("late", started = daysAgo(6), answered = daysAgo(0, hours = 1)),
             )
 
-        val filed = days(sessions, now)
+        val filed = days(sessions, now, isSearch = false)
 
         assertEquals(
             listOf("Today" to listOf("late", "early", "new"), "This week" to listOf("week")),
@@ -114,12 +116,36 @@ class ConversationDaysTest {
     @Test
     fun `seven days ago is under its month`() {
         val answered = daysAgo(7)
-        val filed = days(listOf(session("a", started = daysAgo(9), answered = answered)), now)
+        val sessions = listOf(session("a", started = daysAgo(9), answered = answered))
+
+        val filed = days(sessions, now, isSearch = false)
 
         val month =
             SimpleDateFormat("LLLL yyyy", Locale.getDefault())
                 .format(Date(answered.toEpochMilliseconds()))
         assertEquals(listOf(month to listOf("a")), filed.titled())
         assertEquals("This week", dayTitle(Date(daysAgo(6).toEpochMilliseconds()), now))
+    }
+
+    @Test
+    fun `search results keep the router's order under the day each started`() {
+        // Best match first: answered today but started last week, then one started today.
+        val sessions =
+            listOf(
+                session("best", started = daysAgo(3), answered = daysAgo(0)),
+                session("next", started = daysAgo(0, hours = 1)),
+                session("last", started = daysAgo(3, hours = 2)),
+            )
+
+        val filed = days(sessions, now, isSearch = true)
+
+        assertEquals(
+            listOf(
+                "This week" to listOf("best"),
+                "Today" to listOf("next"),
+                "This week" to listOf("last"),
+            ),
+            filed.titled(),
+        )
     }
 }
