@@ -25,13 +25,15 @@ import androidx.compose.ui.Modifier
  * a scrolling list of every card in full. The caller keeps [expanded] and changes it when
  * [onExpandedChange] asks.
  *
- * A tap on the stack asks to expand; a lone card is picked on tap instead. While [expanded], a tap
- * on a card or on its button (shown when the card has an `actionLabel`) calls [onSuggestionClick];
- * the list stays open, so collapse it there if the pick should close it. Back asks to collapse
- * while [expanded]. The header fades out while [expanded].
+ * A tap on the front card asks to expand; a lone card is picked on tap instead. While [expanded], a
+ * tap on a card or on its button (shown when it has a [Suggestion.actionLabel]) calls
+ * [onSuggestionClick]; the list stays open, so collapse it there if the pick should close it. Back
+ * asks to collapse while [expanded]. The header fades out while [expanded].
  *
- * While [composing], the cards fade out and ignore taps; [header] stays. Draws nothing, and handles
- * no Back, for an empty list; [expanded] is left as it is, so a list that comes back shows open.
+ * While [composing], the cards fade out and ignore taps; [header] stays. Expanded and composing, it
+ * shows nothing yet Back still collapses it, so collapse the deck when composing starts. Draws
+ * nothing, and handles no Back, for an empty list; [expanded] is left as it is, so a list that
+ * comes back shows open.
  *
  * Fills the space it is given and centres the stack in it, so give it a bounded height: it scrolls
  * itself, and inside a parent that scrolls vertically it cannot be measured.

@@ -30,6 +30,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -123,7 +124,10 @@ class SuggestionCardDeckTest {
         expanded = true
         showDeck()
 
-        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.runOnIdle {
+            assertTrue(compose.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+            compose.activity.onBackPressedDispatcher.onBackPressed()
+        }
         compose.waitForIdle()
 
         assertEquals(listOf(false), expandRequests)
@@ -168,6 +172,9 @@ class SuggestionCardDeckTest {
         showDeck()
 
         compose.onNodeWithText(Header).assertDoesNotExist()
+        compose.runOnIdle {
+            assertFalse(compose.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+        }
     }
 
     @Test
