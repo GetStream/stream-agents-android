@@ -214,6 +214,7 @@ private class AssistantComponents(
 
     @Composable
     override fun MessageComposer(params: MessageComposerParams) {
+        val isOffline by params.state.isOffline.collectAsStateWithLifecycle()
         Column(params.modifier.fillMaxWidth()) {
             failure?.let {
                 Surface(
@@ -226,24 +227,33 @@ private class AssistantComponents(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(start = 12.dp),
                     ) {
+                        // Offline, the screen's own banner offers to try again.
+                        val offers = it.remedy == Failure.Remedy.Dismiss || !isOffline
                         Text(
                             it.text,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.weight(1f, fill = false).padding(vertical = 6.dp),
+                            modifier =
+                                Modifier.weight(1f, fill = false)
+                                    .padding(end = if (offers) 0.dp else 12.dp)
+                                    .padding(vertical = 6.dp),
                         )
                         // A stopped session is carried on, with the question it could not
                         // take, and an incognito one makes way for a new chat; a setting the
                         // backend refused has nothing to try again.
-                        when (it.remedy) {
-                            Failure.Remedy.TryAgain ->
-                                TextButton(onClick = params.state::retry) { Text("Try again") }
-                            Failure.Remedy.NewChat ->
-                                TextButton(onClick = { viewModel.show(null, incognito = true) }) {
-                                    Text("New chat")
-                                }
-                            Failure.Remedy.Dismiss ->
-                                TextButton(onClick = viewModel::dismissFailure) { Text("Dismiss") }
+                        if (offers) {
+                            when (it.remedy) {
+                                Failure.Remedy.TryAgain ->
+                                    TextButton(onClick = params.state::retry) { Text("Try again") }
+                                Failure.Remedy.NewChat ->
+                                    TextButton(onClick = { viewModel.show(null, incognito = true) }) {
+                                        Text("New chat")
+                                    }
+                                Failure.Remedy.Dismiss ->
+                                    TextButton(onClick = viewModel::dismissFailure) {
+                                        Text("Dismiss")
+                                    }
+                            }
                         }
                     }
                 }
