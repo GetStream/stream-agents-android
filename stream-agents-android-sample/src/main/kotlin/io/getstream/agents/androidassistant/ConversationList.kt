@@ -138,7 +138,7 @@ fun ConversationList(
             modifier = Modifier.weight(1f),
         ) {
             LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
-                days(items).forEach { day ->
+                days(items, Date()).forEach { day ->
                     item(key = "day:${day.id}") {
                         Text(
                             day.title,
@@ -219,20 +219,21 @@ private fun ConversationRow(
     }
 }
 
-/**
- * A run of conversations under one heading. A heading can appear twice: the list is in order of
- * activity, and the days are when each conversation started, which is all a [Session] says.
- */
-private class Day(val title: String, val items: List<Session>) {
+/** A run of conversations under one heading, which appears once. */
+internal class Day(val title: String, val items: List<Session>) {
     val id: String
         get() = items.first().id
 }
 
-/** The conversations under Today, Yesterday and then their week, in the router's order. */
-private fun days(sessions: List<Session>): List<Day> {
+/**
+ * The conversations under Today, Yesterday, This week and then their month as of [now], newest
+ * first: each by when the agent last answered in it, or by when it started if it never has.
+ */
+internal fun days(sessions: List<Session>, now: Date): List<Day> {
     val days = mutableListOf<Day>()
-    for (session in sessions) {
-        val title = dayTitle(Date(session.createdAt.toEpochMilliseconds()))
+    // Sorted here, so a list in another order still has each heading once.
+    for (session in sessions.sortedByDescending { it.answeredAt() }) {
+        val title = dayTitle(Date(session.answeredAt()), now)
         val last = days.lastOrNull()
         if (last?.title == title) {
             days[days.lastIndex] = Day(title, last.items + session)
@@ -243,8 +244,10 @@ private fun days(sessions: List<Session>): List<Day> {
     return days
 }
 
-private fun dayTitle(date: Date): String {
-    val today = startOfDay(Date())
+private fun Session.answeredAt(): Long = (lastResponseAt ?: createdAt).toEpochMilliseconds()
+
+internal fun dayTitle(date: Date, now: Date): String {
+    val today = startOfDay(now)
     val day = startOfDay(date)
     // Rounded, since a day the clocks change on is an hour longer or shorter.
     val daysAgo =
