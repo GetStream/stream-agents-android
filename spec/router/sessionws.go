@@ -1313,9 +1313,11 @@ func errorText(err error) string {
 
 // socketFailure returns the failure that a frame sends the caller for err, as an HTTP answer
 // would. A run that the screen did not check (policy.ErrScreenUnchecked) has its own code. A
-// start frame that the router refused (startRefused) and a tool call failure that the model or
-// the caller can correct (harness.ErrCorrectable) have their own words. A refusal that the
-// caller can correct (refusedRequest, or a non-internal APIError in err) has its own code. A
+// start frame that the router refused (startRefused) has its own words. A tool call failure
+// that the model or the caller can correct (harness.ErrCorrectable) has its own words too. If a
+// command with different content uses the request_id (conversation.ErrCommandConflict), the
+// failure is errRequestIDTaken, as on HTTP. A refusal that the caller can correct
+// (refusedRequest, or a non-internal APIError in err) has its own code. A
 // turn that the prompt injection screen refused gets the fixed words of the screen, without the
 // harms that it found, as the turn stores them. A failed model or vendor is model_failed. A
 // failed database or network is unavailable. Any other failure is only that something went
@@ -1333,6 +1335,8 @@ func socketFailure(err error) APIError {
 		failure = errRunUnchecked
 	case started || errors.Is(err, harness.ErrCorrectable):
 		failure = invalidRequest(err.Error())
+	case errors.Is(err, conversation.ErrCommandConflict):
+		failure = errRequestIDTaken
 	case refused:
 		failure = answer
 	case carries && carried.Type != ErrorTypeInternal:
@@ -1350,11 +1354,11 @@ func socketFailure(err error) APIError {
 	return failure
 }
 
-// errorFrame returns the error frame of failure. The frame has the message, code and type of
-// failure, and the empty doc_url, the fields that an HTTP answer to the same failure has.
+// errorFrame returns the error frame of failure. The frame has the message, the code, the type
+// and the doc_url of failure. An HTTP answer to the same failure has the same fields.
 // fields adds the fields of the socket.
 func errorFrame(failure APIError, fields frame) frame {
-	failed := frame{"type": "error", "error": failure.Message, "code": failure.Code, "error_type": failure.Type, "doc_url": ""}
+	failed := frame{"type": "error", "error": failure.Message, "code": failure.Code, "error_type": failure.Type, "doc_url": failure.DocURL()}
 	maps.Copy(failed, fields)
 	return failed
 }
