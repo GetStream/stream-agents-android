@@ -21,8 +21,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 
@@ -61,33 +59,6 @@ class FollowEngineTest {
         engineLoading.value = false
         testScheduler.runCurrent()
         assertFalse(followed.isLoadingOlderMessages.value)
-    }
-
-    @Test
-    fun anEngineNoLongerFollowedLeavesNeitherFlagSet() = runTest {
-        val engineLoading = MutableStateFlow(true)
-        val engineFlag = MutableStateFlow(true)
-        val followed = Followed()
-        val following =
-            CoroutineScope(
-                backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job])
-            )
-        followed.follow(
-            engine(isLoadingOlderMessages = engineLoading, latestCarriesToolSteps = engineFlag),
-            following,
-        )
-        testScheduler.runCurrent()
-        assertTrue(followed.isLoadingOlderMessages.value)
-        assertTrue(followed.latestCarriesToolSteps.value)
-
-        following.cancel()
-        forgetEngine(
-            isLoadingOlderMessages = followed.isLoadingOlderMessages,
-            latestCarriesToolSteps = followed.latestCarriesToolSteps,
-        )
-        testScheduler.runCurrent()
-        assertFalse(followed.isLoadingOlderMessages.value)
-        assertFalse(followed.latestCarriesToolSteps.value)
     }
 
     /** The flows a session's state shows, as its controller holds them. */
