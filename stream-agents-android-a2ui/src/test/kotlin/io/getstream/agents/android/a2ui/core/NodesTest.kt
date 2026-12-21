@@ -420,6 +420,105 @@ internal class NodesTest {
         assertTrue(field.failingChecks().isEmpty())
     }
 
+    @Test
+    fun `@accessibility is read as the component's accessibility`() {
+        val surface =
+            surface(
+                listOf(
+                    mapOf(
+                        "id" to "root",
+                        "component" to "Text",
+                        "text" to "Hello",
+                        "@accessibility" to mapOf("label" to "Greeting"),
+                    )
+                )
+            )
+        val root = surface.rootNode()!!
+
+        assertEquals("Greeting", surface.context(root).accessibility()?.label)
+        assertEquals(setOf("text"), root.component.properties.keys)
+    }
+
+    @Test
+    fun `@accessibility wins over the bare key`() {
+        val surface =
+            surface(
+                listOf(
+                    mapOf(
+                        "id" to "root",
+                        "component" to "Text",
+                        "text" to "Hello",
+                        "accessibility" to mapOf("label" to "Bare"),
+                        "@accessibility" to mapOf("label" to "Prefixed"),
+                    )
+                )
+            )
+        val root = surface.rootNode()!!
+
+        assertEquals("Prefixed", surface.context(root).accessibility()?.label)
+        assertEquals(mapOf("label" to "Bare"), root.component.properties["accessibility"])
+    }
+
+    @Test
+    fun `the bare accessibility key is still read`() {
+        val surface =
+            surface(
+                listOf(
+                    mapOf(
+                        "id" to "root",
+                        "component" to "Text",
+                        "text" to "Hello",
+                        "accessibility" to mapOf("label" to "Greeting"),
+                    )
+                )
+            )
+        val root = surface.rootNode()!!
+
+        assertEquals("Greeting", surface.context(root).accessibility()?.label)
+        assertEquals(setOf("text"), root.component.properties.keys)
+    }
+
+    @Test
+    fun `@checks are evaluated`() {
+        val surface = surface(listOf(emailField("@checks" to listOf(required()))))
+        val field = surface.context(surface.rootNode()!!)
+
+        assertEquals(listOf("This field is required."), field.failingChecks().map { it.message })
+        field.write("value", "ada@example.com")
+        assertTrue(field.failingChecks().isEmpty())
+    }
+
+    @Test
+    fun `@checks win over bare checks`() {
+        val surface =
+            surface(
+                listOf(
+                    emailField(
+                        "checks" to listOf(required("Bare")),
+                        "@checks" to listOf(required("Prefixed")),
+                    )
+                )
+            )
+        val field = surface.context(surface.rootNode()!!)
+
+        assertEquals(listOf("Prefixed"), field.failingChecks().map { it.message })
+    }
+
+    private fun emailField(vararg properties: Pair<String, Any?>): Map<String, Any?> =
+        mapOf(
+            "id" to "root",
+            "component" to "TextField",
+            "label" to "Email",
+            "value" to mapOf("@path" to "/email"),
+            *properties,
+        )
+
+    private fun required(message: String? = null): Map<String, Any?> =
+        mapOf(
+            "condition" to
+                mapOf("@call" to "required", "args" to mapOf("value" to mapOf("@path" to "/email")))
+        ) + listOfNotNull(message?.let { "message" to it })
+
     private fun Surface.context(node: Node) = NodeContext(this, node)
 
     private fun Surface.allNodes(node: Node = rootNode()!!): List<Node> {

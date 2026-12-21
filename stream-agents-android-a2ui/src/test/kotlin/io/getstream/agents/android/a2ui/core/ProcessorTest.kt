@@ -237,6 +237,94 @@ internal class ProcessorTest {
     }
 
     @Test
+    fun `a component written with @accessibility and @checks reports no unknown property`() {
+        val rule =
+            mapOf(
+                "condition" to
+                    mapOf("@call" to "required", "args" to mapOf("value" to mapOf("@path" to "/n")))
+            )
+        createSurface(
+            listOf(
+                mapOf(
+                    "id" to "root",
+                    "component" to "Column",
+                    "children" to listOf("name", "hint"),
+                    "@accessibility" to mapOf("label" to "Sign up"),
+                ),
+                mapOf(
+                    "id" to "name",
+                    "component" to "TextField",
+                    "label" to "Name",
+                    "value" to mapOf("@path" to "/n"),
+                    "@accessibility" to mapOf("label" to "Your name"),
+                    "@checks" to listOf(rule),
+                ),
+                // `Text` declares no checks, and `@checks` is still not an unknown property of it.
+                mapOf(
+                    "id" to "hint",
+                    "component" to "Text",
+                    "text" to "Required",
+                    "@checks" to listOf(rule),
+                ),
+            )
+        )
+
+        assertEquals(emptyList<RendererError>(), errors)
+    }
+
+    @Test
+    fun `@checks that are not a list of rules are reported where the component has checks`() {
+        createSurface(
+            listOf(
+                mapOf(
+                    "id" to "root",
+                    "component" to "TextField",
+                    "label" to "Name",
+                    "value" to mapOf("@path" to "/n"),
+                    "@checks" to "required",
+                )
+            )
+        )
+
+        val error = errors.single()
+        assertEquals(RendererError.VALIDATION_FAILED, error.code)
+        assertEquals("/components/0/@checks", error.path)
+        assertTrue(error.message.startsWith("Property '@checks' of component 'root' (TextField)"))
+    }
+
+    @Test
+    fun `a bare accessibility key beside @accessibility is a catalog property`() {
+        createSurface(
+            listOf(
+                mapOf(
+                    "id" to "root",
+                    "component" to "Text",
+                    "text" to "Hello",
+                    "accessibility" to mapOf("label" to "Bare"),
+                    "@accessibility" to mapOf("label" to "Prefixed"),
+                )
+            )
+        )
+
+        // The basic catalog declares no `accessibility` property, so the bare key is unknown.
+        assertEquals(
+            listOf(
+                RendererError(
+                    RendererError.VALIDATION_FAILED,
+                    "Component 'root' (Text) has no property 'accessibility' in its catalog.",
+                    "s",
+                    "/components/0/accessibility",
+                )
+            ),
+            errors,
+        )
+        assertEquals(
+            mapOf("label" to "Prefixed"),
+            processor.surface("s")!!.component("root")!!.accessibility,
+        )
+    }
+
+    @Test
     fun `a renderer-only function cannot be called by the agent`() {
         handle(
             mapOf(
