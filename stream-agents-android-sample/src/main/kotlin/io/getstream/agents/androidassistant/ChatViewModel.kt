@@ -232,9 +232,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Applies what changed in the settings as they close: a new conversation on screen that
-     * nothing was asked in is started again if Interactive UI no longer matches it. A setting the
-     * backend refused is still shown.
+     * Applies what changed in the settings as they close: a new conversation on screen that nothing
+     * was asked in is started again if Interactive UI no longer matches it. A setting the backend
+     * refused is still shown.
      */
     fun closeSettings() {
         val untouched = openedFor == null && states.value.messages.value.isEmpty()
