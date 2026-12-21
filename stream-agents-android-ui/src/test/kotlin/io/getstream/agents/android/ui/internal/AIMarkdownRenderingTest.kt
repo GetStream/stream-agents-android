@@ -19,20 +19,30 @@
 package io.getstream.agents.android.ui.internal
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performFirstLinkClick
+import androidx.compose.ui.unit.dp
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownParagraph
 import io.getstream.agents.android.core.InternalAgentsApi
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import org.intellij.markdown.ast.getTextInNode
 import org.junit.Rule
 import org.junit.Test
@@ -64,6 +74,17 @@ class AIMarkdownRenderingTest {
             .onAllNodesWithText(text, substring = true, useUnmergedTree = true)
             .fetchSemanticsNodes()
             .isNotEmpty()
+
+    // Whether a block with [text] shows within a reply [height] pixels tall, rather than below it.
+    private fun shownWithin(height: Int, text: String) =
+        compose
+            .onAllNodesWithText(text, substring = true, useUnmergedTree = true)
+            .fetchSemanticsNodes(atLeastOneRootRequired = false)
+            .any { it.layoutInfo.isPlaced && it.positionInRoot.y < height }
+
+    // A reply long enough that its first composition takes several frames.
+    private fun longReply(paragraphs: Int) =
+        (0 until paragraphs).joinToString("\n\n") { "Paragraph number $it of a long reply." }
 
     // A text that grows the reply shows once its parse, on a background thread, lands.
     private fun waitForText(text: String) = compose.waitUntil { shows(text) }
@@ -143,5 +164,84 @@ class AIMarkdownRenderingTest {
             .onNodeWithText("docs", substring = true, useUnmergedTree = true)
             .performFirstLinkClick()
         assertEquals(listOf("https://example.com/docs"), opened)
+    }
+
+    @Test
+    fun aLongReplyShowsItsFirstBlocksAtOnceAndTheRestTogetherAFewFramesLater() {
+        val heights = mutableListOf<Int>()
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            Box(Modifier.verticalScroll(rememberScrollState())) {
+                AIMarkdown(
+                    text = longReply(300),
+                    modifier = Modifier.onSizeChanged { heights += it.height },
+                )
+            }
+        }
+        compose.mainClock.advanceTimeByFrame()
+
+        assertTrue(shownWithin(heights.last(), "Paragraph number 0 "))
+        assertFalse(shownWithin(heights.last(), "Paragraph number 299 "))
+        var frames = 0
+        while (!shownWithin(heights.last(), "Paragraph number 299 ")) {
+            compose.mainClock.advanceTimeByFrame()
+            frames++
+            assertTrue(frames < 100, "still not shown after $frames frames")
+        }
+
+        assertTrue(frames > 1)
+        // The first blocks, then all of them: one change of height, not one a frame.
+        assertEquals(2, heights.distinct().size, "heights: ${heights.distinct()}")
+    }
+
+    @Test
+    fun aLongReplyThatGrowsWhileItsFirstBlocksShowEndsWithEveryBlock() {
+        var height = 0
+        var text by mutableStateOf(longReply(300))
+        compose.setContent {
+            Box(Modifier.verticalScroll(rememberScrollState())) {
+                AIMarkdown(text = text, modifier = Modifier.onSizeChanged { height = it.height })
+            }
+        }
+
+        text += "\n\nThe last paragraph."
+        compose.waitUntil { shownWithin(height, "The last paragraph.") }
+
+        assertTrue(shownWithin(height, "Paragraph number 299 "))
+    }
+
+    @Test
+    fun aLongReplyThatIsReplacedOnceItShowsKeepsShowingEveryBlock() {
+        var height = 0
+        var text by mutableStateOf(longReply(300))
+        compose.setContent {
+            Box(Modifier.verticalScroll(rememberScrollState())) {
+                AIMarkdown(text = text, modifier = Modifier.onSizeChanged { height = it.height })
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) { shownWithin(height, "Paragraph number 299 ") }
+        compose.mainClock.autoAdvance = false
+
+        text = "Edited. " + longReply(300)
+        Snapshot.sendApplyNotifications()
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+
+        assertTrue(shownWithin(height, "Edited."))
+        assertTrue(shownWithin(height, "Paragraph number 299 "))
+    }
+
+    @Test
+    fun inABoundedHeightNoBlockReachesPastTheReply() {
+        compose.setContent { Box(Modifier.height(120.dp)) { AIMarkdown(text = longReply(10)) } }
+        compose.waitForIdle()
+
+        val limit = with(compose.density) { 120.dp.roundToPx() }
+        val bottoms =
+            compose
+                .onAllNodesWithText("Paragraph number", substring = true, useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .map { it.positionInRoot.y + it.size.height }
+        assertTrue(bottoms.all { it <= limit + 1 }, "bottoms: $bottoms, limit: $limit")
     }
 }

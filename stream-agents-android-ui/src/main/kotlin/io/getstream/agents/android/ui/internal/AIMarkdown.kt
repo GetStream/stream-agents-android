@@ -21,14 +21,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import com.mikepenz.markdown.compose.LocalMarkdownColors
 import com.mikepenz.markdown.compose.LocalMarkdownTypography
 import com.mikepenz.markdown.compose.MarkdownElement
@@ -157,7 +166,8 @@ private val NoImages = NoOpImageTransformerImpl()
 
 /**
  * Draws each top-level block of the reply on its own, so a reply that grows while it streams
- * redraws only the blocks that changed rather than all of them.
+ * redraws only the blocks that changed rather than all of them. A long reply's first composition is
+ * spread over several frames, as [BlockPacing] describes.
  *
  * Not `State.Success`: the release javadoc task cannot read that sealed class and fails the build.
  */
@@ -169,15 +179,103 @@ private fun MarkdownBlocks(
     links: ReplyLinks,
     modifier: Modifier,
 ) {
-    Column(modifier) {
-        root.children.forEachIndexed { index, node ->
-            // What the block's reference links resolve to, the only links it reads while it's
-            // drawn.
-            val blockLinks = referenceLabels(node, content).associateWith(links::find)
-            key(index) { MarkdownBlock(BlockSource(node, content, blockLinks), components) }
+    val blocks = root.children
+    // Once per reply on screen, so a reply whose text is replaced doesn't go back to its first
+    // blocks.
+    val pacing = remember { BlockPacing(blocks) }
+    if (!pacing.caughtUp) {
+        val latestBlocks by rememberUpdatedState(blocks)
+        LaunchedEffect(pacing) {
+            while (pacing.composed < latestBlocks.size) {
+                withFrameNanos {}
+                pacing.composed = batchEnd(latestBlocks, pacing.composed, FrameBlockBudget)
+            }
+            pacing.caughtUp = true
+        }
+    }
+    val composed = if (pacing.caughtUp) blocks.size else minOf(pacing.composed, blocks.size)
+    val shownCount = if (pacing.caughtUp) blocks.size else minOf(pacing.firstBatch, blocks.size)
+    Layout(
+        content = {
+            for (index in 0 until composed) {
+                val node = blocks[index]
+                // What the block's reference links resolve to, the only links it reads while it's
+                // drawn.
+                val blockLinks = referenceLabels(node, content).associateWith(links::find)
+                key(index) { MarkdownBlock(BlockSource(node, content, blockLinks), components) }
+            }
+        },
+        // Until every block shows, the ones still hidden are drawn below the reply, out of sight.
+        modifier = if (pacing.caughtUp) modifier else modifier.clipToBounds(),
+    ) { measurables, constraints ->
+        // Each block is laid out and drawn in the frame that composes it, hidden or not.
+        var used = 0
+        val placeables =
+            measurables.map {
+                // As a Column does: in a bounded height, each block gets the height left.
+                val maxHeight =
+                    if (constraints.hasBoundedHeight) {
+                        (constraints.maxHeight - used).coerceAtLeast(0)
+                    } else {
+                        Constraints.Infinity
+                    }
+                it.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = maxHeight))
+                    .also { placeable -> used += placeable.height }
+            }
+        // Sized by the blocks that show, so the reply's size changes once, when they all show.
+        val shown = placeables.subList(0, minOf(shownCount, placeables.size))
+        val width = constraints.constrainWidth(shown.maxOfOrNull { it.width } ?: 0)
+        val height = constraints.constrainHeight(shown.sumOf { it.height })
+        layout(width, height) {
+            var y = 0
+            placeables.forEach {
+                it.placeRelative(0, y)
+                y += it.height
+            }
         }
     }
 }
+
+/**
+ * How far a reply's first composition has got, so a long reply opened at once doesn't compose and
+ * lay out every block in a single frame.
+ *
+ * The first batch of blocks shows at once. Then a batch is composed, laid out and drawn each frame
+ * out of sight, and once every block is ready they all show together, so the reply changes size
+ * once rather than once a batch, which would move a list that follows its end every frame. After
+ * that, new blocks show as soon as they arrive.
+ */
+@Stable
+private class BlockPacing(blocks: List<ASTNode>) {
+    val firstBatch: Int = batchEnd(blocks, 0, FirstBlockBudget)
+    var composed: Int by mutableIntStateOf(firstBatch)
+    var caughtUp: Boolean by mutableStateOf(firstBatch >= blocks.size)
+}
+
+// Where a batch from [start] ends: the blocks whose cost fits [budget], and at least one.
+private fun batchEnd(blocks: List<ASTNode>, start: Int, budget: Int): Int {
+    var end = start
+    var spent = 0
+    while (end < blocks.size) {
+        val node = blocks[end]
+        spent += BlockCost + node.endOffset - node.startOffset
+        if (spent > budget && end > start) break
+        end++
+    }
+    return end
+}
+
+/**
+ * What composing and laying out a block costs, in characters of its text, on top of the text
+ * itself: a short block, such as a heading or a one-cell table, costs about as much as a long one.
+ */
+private const val BlockCost = 100
+
+/** How many characters' worth of blocks a reply shows on its first frame. */
+private const val FirstBlockBudget = 3_000
+
+/** How many characters' worth of blocks a reply gets ready in each frame after that. */
+private const val FrameBlockBudget = 1_500
 
 @Composable
 private fun MarkdownBlock(block: BlockSource, components: MarkdownComponents) {
