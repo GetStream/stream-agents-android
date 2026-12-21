@@ -215,7 +215,9 @@ public data class AgentResponse(
      *
      * Throws what [await] throws: a failure is never returned as a result. On an unwatched session
      * (`watch = false`) or a response from [Responses.list], the result is built from
-     * [Responses.items] once the turn settles.
+     * [Responses.items] once the turn settles. Those are this response's items only, and
+     * interrupted means its status is cancelled, so the reasoning and both flags can differ from
+     * what a watched session gives for the same response.
      */
     public suspend fun awaitResult(): FinalResponse {
         stream?.let {
