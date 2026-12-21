@@ -293,6 +293,22 @@ internal class ProcessorTest {
     }
 
     @Test
+    fun `@checks that are not a list of rules are not reported where the component has none`() {
+        createSurface(
+            listOf(
+                mapOf(
+                    "id" to "root",
+                    "component" to "Text",
+                    "text" to "Hello",
+                    "@checks" to "required",
+                )
+            )
+        )
+
+        assertEquals(emptyList<RendererError>(), errors)
+    }
+
+    @Test
     fun `a bare accessibility key beside @accessibility is a catalog property`() {
         createSurface(
             listOf(

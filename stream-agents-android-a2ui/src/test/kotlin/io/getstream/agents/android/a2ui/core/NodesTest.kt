@@ -479,6 +479,28 @@ internal class NodesTest {
     }
 
     @Test
+    fun `an @accessibility that is null or not an object leaves the component without any`() {
+        for (written in listOf(null, "Greeting")) {
+            val surface =
+                surface(
+                    listOf(
+                        mapOf(
+                            "id" to "root",
+                            "component" to "Text",
+                            "text" to "Hello",
+                            "accessibility" to mapOf("label" to "Bare"),
+                            "@accessibility" to written,
+                        )
+                    )
+                )
+            val root = surface.rootNode()!!
+
+            assertNull(surface.context(root).accessibility())
+            assertEquals(setOf("text", "accessibility"), root.component.properties.keys)
+        }
+    }
+
+    @Test
     fun `@checks are evaluated`() {
         val surface = surface(listOf(emailField("@checks" to listOf(required()))))
         val field = surface.context(surface.rootNode()!!)
@@ -502,6 +524,14 @@ internal class NodesTest {
         val field = surface.context(surface.rootNode()!!)
 
         assertEquals(listOf("Prefixed"), field.failingChecks().map { it.message })
+    }
+
+    @Test
+    fun `a null @checks leaves the component without checks`() {
+        val surface = surface(listOf(emailField("checks" to listOf(required()), "@checks" to null)))
+        val field = surface.context(surface.rootNode()!!)
+
+        assertTrue(field.failingChecks().isEmpty())
     }
 
     private fun emailField(vararg properties: Pair<String, Any?>): Map<String, Any?> =
