@@ -151,7 +151,7 @@ internal fun A2UIAudioPlayer(scope: A2UIComponentScope) {
         description?.let {
             Text(
                 text = it,
-                style = MaterialTheme.typography.bodyMedium,
+                style = a2uiBodyStyle(),
                 modifier = Modifier.padding(start = LeafMargin * 2),
             )
         }

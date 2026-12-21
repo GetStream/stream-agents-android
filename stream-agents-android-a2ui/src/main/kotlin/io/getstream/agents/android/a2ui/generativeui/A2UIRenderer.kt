@@ -18,6 +18,7 @@ package io.getstream.agents.android.a2ui.generativeui
 
 import android.util.Log
 import io.getstream.agents.android.a2ui.compose.A2UICatalog
+import io.getstream.agents.android.a2ui.compose.A2UITheme
 import io.getstream.agents.android.a2ui.core.A2UIJson
 import io.getstream.agents.android.a2ui.core.A2UIProtocol
 import io.getstream.agents.android.a2ui.core.BasicCatalog
@@ -65,6 +66,8 @@ import io.getstream.agents.android.ui.AIUIToolDefinition
  * @param catalogId The id the agent names the catalog with the app's components by.
  * @param instructions What the agent's model is told before A2UI's own instructions, such as which
  *   answers to write as UI and when to use the app's components.
+ * @param theme The colors and text styles of the catalog's components. Without it, they follow the
+ *   MaterialTheme around the reply.
  * @param mediaUrl The URL an image, video or audio clip loads from, given the one the agent wrote,
  *   or `null` to not load it, such as to load media from the app's own storage or through its CDN.
  *   The agent writes these URLs, so return only ones the app trusts. It runs while the reply draws,
@@ -79,9 +82,19 @@ public class A2UIRenderer(
     public val catalog: A2UICatalog = A2UICatalog.Basic,
     public val catalogId: String = DEFAULT_CATALOG_ID,
     private val instructions: String? = null,
+    internal val theme: A2UITheme? = null,
     internal val mediaUrl: ((url: String) -> String?)? = null,
     private val onError: ((error: A2UIError, messageId: String) -> Unit)? = null,
 ) : AIUIRenderer {
+    @Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        catalog: A2UICatalog = A2UICatalog.Basic,
+        catalogId: String = DEFAULT_CATALOG_ID,
+        instructions: String? = null,
+        mediaUrl: ((url: String) -> String?)? = null,
+        onError: ((error: A2UIError, messageId: String) -> Unit)? = null,
+    ) : this(catalog, catalogId, instructions, null, mediaUrl, onError)
+
     override val format: AIUIFormat = AIUIFormat.A2UI
 
     /** The info string of the fenced block an agent writes a reply's A2UI in: `ui:a2ui@1.0`. */
