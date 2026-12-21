@@ -65,7 +65,7 @@ backend's to choose, and the router refuses a device that names one. Web search 
 
 - **Conversations** are the router's, in the drawer the menu button opens: `sessions.query()`
   lists this user's, `sessions.search` finds them by title, and the router titles each one as it
-  goes. They are under Today, Yesterday, This week and then their month, by when the agent last answered.
+  goes. They are under Today, Yesterday, This week and then their month, by last answer, else start.
   Pull the list down to read it again; hold one to delete it. A new chat opens its session as it
   shows, and one never sent to is deleted again on leaving it.
   One that ended carries on when it is next asked something.
@@ -83,7 +83,7 @@ backend's to choose, and the router refuses a device that names one. Web search 
   [A2UI](https://a2ui.org) or [OpenUI](https://openui.com). It is the agent's instructions, kept by
   `assistant`'s backend (`GET`/`PUT /reply-format`), so every app answers the same way, from
   the next new conversation on. The app reads it on opening and keeps the last choice on the
-  phone. Turning Interactive UI off there creates this phone's new conversations with `ui = false`.
+  phone. Interactive UI off there creates new conversations with `ui = false`.
   With A2UI or OpenUI, "Plan a weekend in Ohrid" answers with UI in place of the reply's
   words, which `AgentSessionScreen` draws with `stream-agents-android-a2ui`'s `A2UIRenderer` or
   `stream-agents-android-openui`'s `OpenUIRenderer`. One `AIUIHost` holds both for the screen's
