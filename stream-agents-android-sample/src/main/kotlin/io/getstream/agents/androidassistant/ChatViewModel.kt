@@ -85,6 +85,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val screenId = MutableStateFlow(0)
     private val failed = MutableStateFlow<String?>(null)
     private val incognito = MutableStateFlow(false)
+    private val interactive = MutableStateFlow(InteractiveUi.stored(application))
 
     /**
      * The conversation open, or null for a new one that has not been written to, or an incognito
@@ -207,6 +208,24 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (chosen == format.value) return
         format.value = chosen
         ReplyFormat.store(getApplication(), chosen)
+    }
+
+    /**
+     * Whether new conversations started on this phone are told the agent's UI instructions. A
+     * conversation keeps what it was started with.
+     */
+    val interactiveUi: StateFlow<Boolean> = interactive.asStateFlow()
+
+    /**
+     * Has new conversations told the agent's UI instructions, or not. A new one on screen that
+     * nothing was asked in is started again, so it is one of them.
+     */
+    fun chooseInteractiveUi(on: Boolean) {
+        if (on == interactive.value) return
+        interactive.value = on
+        InteractiveUi.store(getApplication(), on)
+        val untouched = openedFor == null && states.value.messages.value.isEmpty()
+        if (untouched && !voiceShown.value) show(null, incognito.value)
     }
 
     /** Has the agent's UI wear [chosen], in every conversation, straight away. */
@@ -442,6 +461,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val sessionId = openedFor
         // Only true is sent: left out, the session is kept, as the router's default is.
         val keepsNothing = incognito.value.takeIf { it }
+        // Only false is sent: left out, the agent's UI instructions stay in.
+        val withoutUi = interactive.value.takeIf { !it }
         val scope = screenScope
         val state =
             AgentSessionState.create(
@@ -461,6 +482,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                                 tools = tools,
                                 returnUrl = Assistant.RETURN_URL,
                                 incognito = keepsNothing,
+                                ui = withoutUi,
                             )
                         )
             }

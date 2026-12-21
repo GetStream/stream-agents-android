@@ -125,6 +125,7 @@ fun AssistantApp(chat: ChatViewModel = viewModel(), conversations: Conversations
     val voiceShown by chat.isVoiceShown.collectAsStateWithLifecycle()
     val open by chat.session.collectAsStateWithLifecycle()
     val replyFormat by chat.replyFormat.collectAsStateWithLifecycle()
+    val interactiveUi by chat.interactiveUi.collectAsStateWithLifecycle()
     val brand by chat.brand.collectAsStateWithLifecycle()
     var isSettingsShown by rememberSaveable { mutableStateOf(false) }
     // While a finger is on a reply's map, a sideways drag pans the map rather than opening the
@@ -136,6 +137,8 @@ fun AssistantApp(chat: ChatViewModel = viewModel(), conversations: Conversations
         SettingsScreen(
             replyFormat = replyFormat,
             onReplyFormat = chat::chooseReplyFormat,
+            interactiveUi = interactiveUi,
+            onInteractiveUi = chat::chooseInteractiveUi,
             brand = brand,
             onBrand = chat::chooseBrand,
             onBack = { isSettingsShown = false },
