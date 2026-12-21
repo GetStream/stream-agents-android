@@ -54,6 +54,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -88,6 +89,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -133,6 +136,7 @@ import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.BulletHandler
+import com.mikepenz.markdown.model.MarkdownTypography
 import com.mikepenz.markdown.model.markdownPadding
 import com.mikepenz.markdown.model.rememberMarkdownState
 import io.getstream.agents.android.ui.internal.DefaultLinkSchemes
@@ -435,16 +439,17 @@ private fun SourcesRow(sources: List<MessagePart.Source>, modifier: Modifier = M
 @Composable
 private fun MarkdownBody(text: String, modifier: Modifier = Modifier) {
     val colorScheme = MaterialTheme.colorScheme
+    val style = LocalStreamAIMarkdownStyle.current
     val codeBackground = streamAITokens().buttonSecondaryBackground
     val colors =
         markdownColor(
-            text = colorScheme.onSurface,
+            text = replyTextColor(style, colorScheme),
             codeBackground = codeBackground,
-            inlineCodeBackground = codeBackground,
+            inlineCodeBackground = inlineCodeFill(style, codeBackground),
             dividerColor = colorScheme.outlineVariant,
             tableBackground = colorScheme.surfaceContainerLow,
         )
-    val typography = markdownTypography()
+    val typography = replyTypography(style)
     val components = remember {
         markdownComponents(
             codeBlock = codeBlock(MaxHighlightedCodeLength),
@@ -462,6 +467,61 @@ private fun MarkdownBody(text: String, modifier: Modifier = Modifier) {
             padding = padding,
             components = components,
             modifier = modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** The color of a reply's text: the one [style] sets, or else [scheme]'s `onSurface`. */
+internal fun replyTextColor(style: StreamAIMarkdownStyle, scheme: ColorScheme): Color =
+    style.textColor.takeOrElse { scheme.onSurface }
+
+/** The fill behind inline code: the one [style] sets, or else [fallback]. */
+internal fun inlineCodeFill(style: StreamAIMarkdownStyle, fallback: Color): Color =
+    style.inlineCodeBackground.takeOrElse { fallback }
+
+/**
+ * The body text style [style] sets, or `null` when it sets none. The renderer draws a style's own
+ * color over the text color, so a text color [style] sets is put on it.
+ */
+internal fun replyTextStyle(style: StreamAIMarkdownStyle): TextStyle? {
+    val textColor = style.textColor
+    return style.textStyle?.let { if (textColor.isSpecified) it.copy(color = textColor) else it }
+}
+
+/**
+ * The span inline code gets in reasoning: monospace, or [style] at the size of the text around it,
+ * over [background].
+ */
+internal fun reasoningCodeStyle(style: TextStyle?, background: Color): SpanStyle {
+    val span =
+        style?.toSpanStyle()?.copy(fontSize = TextUnit.Unspecified)
+            ?: SpanStyle(fontFamily = FontFamily.Monospace)
+    return span.copy(background = background)
+}
+
+/**
+ * The renderer's typography with the body and inline code styles [style] sets. Headings, block
+ * code, links and tables keep the renderer's own, and so does a quote's italic. Inline code with
+ * no style of its own is the body text in monospace, as the renderer has it.
+ */
+@Composable
+private fun replyTypography(style: StreamAIMarkdownStyle): MarkdownTypography {
+    val defaults = markdownTypography()
+    val body = replyTextStyle(style)
+    val inlineCode = style.inlineCodeStyle
+    return if (body == null && inlineCode == null) {
+        defaults
+    } else {
+        val text = body ?: defaults.text
+        markdownTypography(
+            text = text,
+            inlineCode = inlineCode ?: text.copy(fontFamily = FontFamily.Monospace),
+            quote = body?.plus(SpanStyle(fontStyle = FontStyle.Italic)) ?: defaults.quote,
+            paragraph = body ?: defaults.paragraph,
+            ordered = body ?: defaults.ordered,
+            bullet = body ?: defaults.bullet,
+            list = body ?: defaults.list,
+            table = defaults.table,
         )
     }
 }
@@ -884,17 +944,15 @@ private fun ReasoningPanel(
             LaunchedEffect(shownProse, part.isStreaming) {
                 if (part.isStreaming && following) proseScroll.scrollTo(proseScroll.maxValue)
             }
-            val codeBackground = tokens.buttonSecondaryBackground
+            val markdownStyle = LocalStreamAIMarkdownStyle.current
+            val codeBackground = inlineCodeFill(markdownStyle, tokens.buttonSecondaryBackground)
+            val codeStyle = markdownStyle.inlineCodeStyle
             val linkColor = MaterialTheme.colorScheme.primary
             val styledProse =
-                remember(shownProse, codeBackground, linkColor) {
+                remember(shownProse, codeBackground, codeStyle, linkColor) {
                     inlineMarkdown(
                         text = shownProse,
-                        codeStyle =
-                            SpanStyle(
-                                fontFamily = FontFamily.Monospace,
-                                background = codeBackground,
-                            ),
+                        codeStyle = reasoningCodeStyle(codeStyle, codeBackground),
                         linkStyle =
                             SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
                     )
