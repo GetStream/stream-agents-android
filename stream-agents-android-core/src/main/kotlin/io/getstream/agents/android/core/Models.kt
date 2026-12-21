@@ -228,9 +228,9 @@ public data class AgentResponse(
     }
 
     /**
-     * The reply's text as it is written. Each value is text to append: joined, the values are
-     * every step of the reply with a line break between steps, and the last step is what [await]
-     * returns, save for whitespace around it. A revision that changes text already emitted, as a
+     * The reply's text as it is written. Each value is text to append: joined, the values are every
+     * step of the reply with a line break between steps, and the last step is what [await] returns,
+     * save for whitespace around it. A revision that changes text already emitted, as a
      * speech-to-speech model makes to its transcript, is not emitted; only what it adds to the end
      * is.
      *

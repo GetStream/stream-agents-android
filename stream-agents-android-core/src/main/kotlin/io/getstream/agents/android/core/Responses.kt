@@ -187,8 +187,8 @@ internal constructor(
 
     /**
      * Waits for a recorded response to settle when there is no live socket (for example on a `watch
-     * = false` session or a response returned by [list]) and returns how it ended, as its items
-     * say it.
+     * = false` session or a response returned by [list]) and returns how it ended, as its items say
+     * it.
      */
     internal suspend fun awaitRecorded(response: AgentResponse): FinalResponse {
         if (response.id.isEmpty()) throw AgentsException.Configuration(UNNAMED_TURN)
