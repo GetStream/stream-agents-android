@@ -141,7 +141,10 @@ fun AssistantApp(chat: ChatViewModel = viewModel(), conversations: Conversations
             onInteractiveUi = chat::chooseInteractiveUi,
             brand = brand,
             onBrand = chat::chooseBrand,
-            onBack = { isSettingsShown = false },
+            onBack = {
+                isSettingsShown = false
+                chat.closeSettings()
+            },
         )
         return
     }

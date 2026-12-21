@@ -86,6 +86,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val failed = MutableStateFlow<String?>(null)
     private val incognito = MutableStateFlow(false)
     private val interactive = MutableStateFlow(InteractiveUi.stored(application))
+    // Whether the conversation on screen was started with the agent's UI instructions.
+    private var shownWithUi = interactive.value
 
     /**
      * The conversation open, or null for a new one that has not been written to, or an incognito
@@ -223,16 +225,23 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
      */
     val interactiveUi: StateFlow<Boolean> = interactive.asStateFlow()
 
-    /**
-     * Has new conversations told the agent's UI instructions, or not. A new one on screen that
-     * nothing was asked in is started again, so it is one of them.
-     */
+    /** Has new conversations told the agent's UI instructions, or not. */
     fun chooseInteractiveUi(on: Boolean) {
-        if (on == interactive.value) return
         interactive.value = on
         InteractiveUi.store(getApplication(), on)
+    }
+
+    /**
+     * Applies what changed in the settings as they close: a new conversation on screen that
+     * nothing was asked in is started again if Interactive UI no longer matches it. A setting the
+     * backend refused is still shown.
+     */
+    fun closeSettings() {
         val untouched = openedFor == null && states.value.messages.value.isEmpty()
-        if (untouched && !voiceShown.value) show(null, incognito.value)
+        if (shownWithUi == interactive.value || !untouched || voiceShown.value) return
+        val refused = failed.value
+        show(null, incognito.value)
+        failed.value = refused
     }
 
     /** Has the agent's UI wear [chosen], in every conversation, straight away. */
@@ -470,6 +479,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val keepsNothing = incognito.value.takeIf { it }
         // Only false is sent: left out, the agent's UI instructions stay in.
         val withoutUi = interactive.value.takeIf { !it }
+        shownWithUi = interactive.value
         // The session a new conversation created, which starting again after it stopped carries
         // on rather than creating another.
         var created: String? = null
