@@ -28,7 +28,12 @@ STREAM_ACCELERATION_CUSTOMER_ID=examples \
 go run ./backend
 ```
 
-The backend listens on `:8098`. Tell the app the Stream key, in `local.properties` at the root of
+The backend listens on `:8098`. Before the first conversation, list the `return_url` the app sends,
+`io.getstream.visionagents.androidassistant:/connected`, in `allowed_return_urls` of the app
+policy, as `assistant`'s README says: without the entry the router refuses each new conversation
+with a 400 `validation_failed`.
+
+Tell the app the Stream key, in `local.properties` at the root of
 this repository, which git ignores:
 
 ```properties
@@ -149,9 +154,8 @@ backend's to choose, and the router refuses a device that names one. Web search 
   an event in the calendar new events go in, at the time it is due, with an alert then; it takes
   a due time, which iOS's may leave out. `send_email` has `assistant`'s backend send it
   through the router's proxy for the person's Gmail (`POST /gmail/send`).
-- **Sign-ins go back to the app.** Every new conversation names
-  `io.getstream.visionagents.androidassistant:/connected` as its session's `return_url`, the
-  app's own scheme in the reverse domain form the router asks for. `SignIn.kt` is the browser
+- **Sign-ins go back to the app.** Every new conversation names that `return_url`, the app's
+  own scheme in the reverse domain form the router asks for. `SignIn.kt` is the browser
   half of a connector's sign-in: `authenticate(url)` opens `launch_url#handoff_token=<token>` in
   an Auth Tab (`androidx.browser` 1.10.0) and returns the `…:/connected` URL the router sent it
   back to, with `connection_id` and `status`, or null when the person closed it. Where the
