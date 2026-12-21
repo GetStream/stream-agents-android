@@ -204,7 +204,7 @@ Name the class in `AndroidManifest.xml`: `<application android:name=".AgentsApp"
 
 ### 2. Send a message with `responses.create`
 
-`session.responses.create` asks the agent something in writing and returns an `AgentResponse` that you can stream with `events()` or wait on with `await()`:
+`session.responses.create` asks the agent something in writing and returns an `AgentResponse` that you can stream with `events()` or `textDeltas()` and wait on with `await()` or `awaitResult()`:
 
 ```kotlin
 import io.getstream.agents.android.core.AgentEvent

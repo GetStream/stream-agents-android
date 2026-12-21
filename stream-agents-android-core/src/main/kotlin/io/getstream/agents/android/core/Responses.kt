@@ -70,8 +70,8 @@ internal constructor(
     private val asking: (String, () -> CreateResponseRequest) -> Unit = { _, _ -> },
     /**
      * Subscribes a live [ResponseStream] before the request leaves so early socket frames are
-     * buffered for [AgentResponse.events] and [AgentResponse.await]. Returns null when there is no
-     * live socket.
+     * buffered for [AgentResponse.events], [AgentResponse.await] and [AgentResponse.awaitResult].
+     * Returns null when there is no live socket.
      */
     private val watching: () -> ResponseStream? = { null },
 ) {
@@ -187,9 +187,10 @@ internal constructor(
 
     /**
      * Waits for a recorded response to settle when there is no live socket (for example on a `watch
-     * = false` session or a response returned by [list]) and returns its final answer text.
+     * = false` session or a response returned by [list]) and returns how it ended, as its items
+     * say it.
      */
-    internal suspend fun awaitRecorded(response: AgentResponse): String {
+    internal suspend fun awaitRecorded(response: AgentResponse): FinalResponse {
         if (response.id.isEmpty()) throw AgentsException.Configuration(UNNAMED_TURN)
         var current = response
         var waitMs = 200L
@@ -215,12 +216,22 @@ internal constructor(
             )
         }
         var answer = ""
+        val thoughts = mutableListOf<ResponseItem>()
+        var blocked = false
         unwind(current.id).collect { item ->
             if (item.kind == ResponseItem.Kind.Answer && item.text.isNotEmpty()) {
                 answer = item.text
             }
+            if (item.kind == ResponseItem.Kind.Thought) thoughts += item
+            if (item.kind == ResponseItem.Kind.Blocked) blocked = true
         }
-        return answer
+        return FinalResponse(
+            text = answer,
+            // Appended with nothing between them, as a live response appends its deltas.
+            reasoning = thoughts.sortedBy { it.ordinal }.joinToString("") { it.text },
+            isBlocked = blocked,
+            isInterrupted = current.status == AgentResponse.Status.Cancelled,
+        )
     }
 
     private suspend fun findResponse(id: String): AgentResponse? {
@@ -382,12 +393,14 @@ internal fun Any?.toJsonElement(): JsonElement =
 internal class ResponseStream(private val detach: (ResponseStream) -> Unit) {
     private val lock = Any()
     private val channel = Channel<AgentEvent>(EVENT_BUFFER)
-    private val result = CompletableDeferred<String>()
+    private val result = CompletableDeferred<FinalResponse>()
     private val consumed = AtomicBoolean(false)
 
     private var done = false
     private val turnDeltas = StringBuilder()
     private var lastAnswer = ""
+    private val reasoning = StringBuilder()
+    private var blocked = false
     private var pendingWork = false
     private var pendingTurnId = ""
     private val activeCalls = mutableSetOf<String>()
@@ -404,7 +417,9 @@ internal class ResponseStream(private val detach: (ResponseStream) -> Unit) {
         }
     }
 
-    suspend fun await(): String = result.await()
+    suspend fun await(): String = result.await().text
+
+    suspend fun awaitResult(): FinalResponse = result.await()
 
     /** Drops this stream before it was handed to a caller (e.g. when the HTTP request failed). */
     fun cancel() {
@@ -457,6 +472,8 @@ internal class ResponseStream(private val detach: (ResponseStream) -> Unit) {
 
         var finished = false
         var finalAnswer: String? = null
+        var interrupted = false
+        var settled: FinalResponse? = null
         var failure: AgentsException? = null
         var endedWithoutAnswer = false
         var emit = true
@@ -475,6 +492,15 @@ internal class ResponseStream(private val detach: (ResponseStream) -> Unit) {
                 AgentEvent.Kind.ResponseDelta -> {
                     if (event["replace"].isTrue) turnDeltas.clear()
                     turnDeltas.append(event.text)
+                }
+
+                AgentEvent.Kind.ReasoningDelta -> {
+                    reasoning.append(event.text)
+                }
+
+                AgentEvent.Kind.Blocked -> {
+                    // Noted only: a refusal does not settle the response.
+                    blocked = true
                 }
 
                 AgentEvent.Kind.ToolCallStarted,
@@ -502,6 +528,7 @@ internal class ResponseStream(private val detach: (ResponseStream) -> Unit) {
                                 done = true
                                 finished = true
                                 finalAnswer = lastAnswer
+                                interrupted = true
                             }
                         }
                     }
@@ -518,6 +545,8 @@ internal class ResponseStream(private val detach: (ResponseStream) -> Unit) {
                             done = true
                             finished = true
                             finalAnswer = lastAnswer
+                            // More was owed and a stopped call is why it will not come.
+                            interrupted = hasPending
                         } else {
                             pendingWork = true
                             pendingTurnId = event.turnId
@@ -529,6 +558,7 @@ internal class ResponseStream(private val detach: (ResponseStream) -> Unit) {
                     done = true
                     finished = true
                     finalAnswer = turnDeltas.toString().ifEmpty { lastAnswer }
+                    interrupted = true
                 }
 
                 AgentEvent.Kind.Error -> {
@@ -559,6 +589,15 @@ internal class ResponseStream(private val detach: (ResponseStream) -> Unit) {
 
                 else -> Unit
             }
+            if (finished && failure == null && !endedWithoutAnswer) {
+                settled =
+                    FinalResponse(
+                        text = finalAnswer.orEmpty(),
+                        reasoning = reasoning.toString(),
+                        isBlocked = blocked,
+                        isInterrupted = interrupted,
+                    )
+            }
         }
 
         if (emit) {
@@ -586,7 +625,7 @@ internal class ResponseStream(private val detach: (ResponseStream) -> Unit) {
                 }
                 else -> {
                     channel.close()
-                    result.complete(finalAnswer.orEmpty())
+                    result.complete(settled!!)
                 }
             }
         }
@@ -613,5 +652,57 @@ internal class ResponseStream(private val detach: (ResponseStream) -> Unit) {
 
         val replyFailures = setOf(AgentEvent.ErrorContext.Llm, AgentEvent.ErrorContext.Unnamed)
         val unscreenedErrors = setOf("prompt_injection", "prompt_injection_unchecked")
+    }
+}
+
+/**
+ * The text of one response's events as values to append, for [AgentResponse.textDeltas].
+ *
+ * A step is one reply of the response: it ends at a `responded` said without a purpose, and a
+ * response that calls tools has several. Each event gives the step's text so far, and what that
+ * adds to the end of what was emitted of the step is emitted. Text that no longer starts with what
+ * was emitted has rewritten it, which appending cannot say, so nothing is emitted for it.
+ */
+internal fun Flow<AgentEvent>.textDeltas(): Flow<String> = flow {
+    // The step's text so far, and how much of it this flow has emitted.
+    var current = ""
+    var emitted = ""
+    // Whether an earlier step emitted text, so the next value starts on a new line.
+    var breakPending = false
+
+    suspend fun advance(text: String) {
+        if (!text.startsWith(emitted)) return
+        val added = text.substring(emitted.length)
+        if (added.isEmpty()) return
+        emit(if (breakPending) "\n" + added else added)
+        breakPending = false
+        emitted = text
+    }
+
+    collect { event ->
+        // A line said with a purpose, such as a tool's status update, is not the reply.
+        if (event.string("purpose").isNotEmpty()) return@collect
+        when (event.kind) {
+            AgentEvent.Kind.Responding -> {
+                // A step that began starts from nothing, as the response's own text does.
+                if (emitted.isNotEmpty()) breakPending = true
+                current = ""
+                emitted = ""
+            }
+
+            AgentEvent.Kind.ResponseDelta -> {
+                current = if (event["replace"].isTrue) event.text else current + event.text
+                advance(current)
+            }
+
+            AgentEvent.Kind.Responded -> {
+                advance(event.text.ifEmpty { current })
+                if (emitted.isNotEmpty()) breakPending = true
+                current = ""
+                emitted = ""
+            }
+
+            else -> Unit
+        }
     }
 }

@@ -206,8 +206,37 @@ public data class AgentResponse(
         val responses =
             owner
                 ?: throw AgentsException.Configuration("this response is not attached to a session")
+        return responses.awaitRecorded(this).text
+    }
+
+    /**
+     * Waits for this response to finish, as [await] does, and returns how it ended: the final
+     * answer text, the reasoning before it, and whether it was refused or interrupted.
+     *
+     * Throws what [await] throws: a failure is never returned as a result. On an unwatched session
+     * (`watch = false`) or a response from [Responses.list], the result is built from
+     * [Responses.items] once the turn settles.
+     */
+    public suspend fun awaitResult(): FinalResponse {
+        stream?.let {
+            return it.awaitResult()
+        }
+        val responses =
+            owner
+                ?: throw AgentsException.Configuration("this response is not attached to a session")
         return responses.awaitRecorded(this)
     }
+
+    /**
+     * The reply's text as it is written. Each value is text to append: joined, the values are
+     * every step of the reply with a line break between steps, and the last step is what [await]
+     * returns, save for whitespace around it. A revision that changes text already emitted, as a
+     * speech-to-speech model makes to its transcript, is not emitted; only what it adds to the end
+     * is.
+     *
+     * Built on [events], so it is collected once, instead of [events], and throws what it throws.
+     */
+    public fun textDeltas(): Flow<String> = events().textDeltas()
 
     internal fun attach(responses: Responses, stream: ResponseStream? = null): AgentResponse {
         this.owner = responses
@@ -256,6 +285,37 @@ public data class AgentResponse(
                 finishedAt = instantOrNull(schema.finishedAt),
             )
     }
+}
+
+/** How a response ended: what [AgentResponse.awaitResult] returns. */
+public class FinalResponse
+internal constructor(
+    /** The agent's final answer: what [AgentResponse.await] returns. */
+    public val text: String,
+    /** What the model thought before answering, as it was written, or empty. */
+    public val reasoning: String,
+    /**
+     * Whether a guardrail refused something while the response ran; [text] is then usually the
+     * refusal. It is not tied to this response's own turn: any refusal on the session while the
+     * response ran sets it, and a refusal alone does not finish the response.
+     */
+    public val isBlocked: Boolean,
+    /** Whether the reply was stopped before it finished; [text] is what was written by then. */
+    public val isInterrupted: Boolean,
+) {
+    override fun equals(other: Any?): Boolean =
+        this === other ||
+            other is FinalResponse &&
+                text == other.text &&
+                reasoning == other.reasoning &&
+                isBlocked == other.isBlocked &&
+                isInterrupted == other.isInterrupted
+
+    override fun hashCode(): Int = listOf(text, reasoning, isBlocked, isInterrupted).hashCode()
+
+    override fun toString(): String =
+        "FinalResponse(text=$text, reasoning=$reasoning, isBlocked=$isBlocked, " +
+            "isInterrupted=$isInterrupted)"
 }
 
 /** One thing that happened inside a turn: the question, a thought, a tool, the answer. */
