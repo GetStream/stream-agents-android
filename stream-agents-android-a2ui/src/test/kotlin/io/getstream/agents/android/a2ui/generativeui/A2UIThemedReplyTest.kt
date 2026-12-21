@@ -17,11 +17,15 @@
 package io.getstream.agents.android.a2ui.generativeui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.Indication
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -29,6 +33,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import io.getstream.agents.android.a2ui.compose.A2UITheme
 import io.getstream.agents.android.a2ui.compose.A2UIThemed
@@ -56,6 +61,14 @@ internal class A2UIThemedReplyTest {
 
     // Shows a reply with one Text, "Hello", in an app whose text on a surface is blue.
     private fun show(theme: A2UITheme?, variant: String = "body") {
+        show(theme, listOf(text("root", "Hello", variant)))
+    }
+
+    private fun text(id: String, text: String, variant: String = "body") =
+        mapOf("id" to id, "component" to "Text", "text" to text, "variant" to variant)
+
+    // Shows a reply with one surface of [components], whose root is "root".
+    private fun show(theme: A2UITheme?, components: List<Map<String, Any>>) {
         val renderer = A2UIRenderer(theme = theme)
         val engine =
             A2UIEngine(
@@ -65,12 +78,10 @@ internal class A2UIThemedReplyTest {
                 schedule = { _, _ -> },
                 scope = CoroutineScope(SupervisorJob()),
             )
-        val text =
-            mapOf("id" to "root", "component" to "Text", "text" to "Hello", "variant" to variant)
         val message =
             mapOf(
                 "version" to "1.0",
-                "createSurface" to mapOf("surfaceId" to "a", "components" to listOf(text)),
+                "createSurface" to mapOf("surfaceId" to "a", "components" to components),
             )
         val document = AIUIDocument(AIUIFormat.A2UI, isStreaming = false, content = message)
         val content = engine.content(document, "m1")!!
@@ -115,6 +126,55 @@ internal class A2UIThemedReplyTest {
     }
 
     @Test
+    fun `a style that sets only a font family keeps the default size and line height`() {
+        show(A2UITheme(body = TextStyle(fontFamily = FontFamily.Serif)))
+
+        val style = styleOf("Hello")
+        assertEquals(FontFamily.Serif, style.fontFamily)
+        assertEquals(Typography().bodyMedium.fontSize, style.fontSize)
+        assertEquals(Typography().bodyMedium.lineHeight, style.lineHeight)
+    }
+
+    @Test
+    fun `a heading is drawn in the theme's heading style over the default`() {
+        val headings = listOf(TextStyle(fontFamily = FontFamily.Serif))
+        show(A2UITheme(headings = headings), listOf(text("root", "# Title")))
+
+        val style = styleOf("Title")
+        assertEquals(FontFamily.Serif, style.fontFamily)
+        assertEquals(Typography().headlineSmall.fontSize, style.fontSize)
+    }
+
+    @Test
+    fun `a borderless button's text is drawn in the accent color`() {
+        val button =
+            mapOf(
+                "id" to "root",
+                "component" to "Button",
+                "child" to "label",
+                "variant" to "borderless",
+                "action" to mapOf("event" to mapOf("name" to "go")),
+            )
+        show(A2UITheme(accent = Color.Red), listOf(button, text("label", "Go")))
+
+        assertEquals(Color.Red, styleOf("Go").color)
+    }
+
+    @Test
+    fun `the indication around the reply is kept`() {
+        val mine = ripple(color = Color.Red)
+        var seen: Indication? = null
+        compose.setContent {
+            CompositionLocalProvider(LocalIndication provides mine) {
+                A2UIThemed(A2UITheme(accent = Color.Green)) { seen = LocalIndication.current }
+            }
+        }
+        compose.waitForIdle()
+
+        assertEquals(mine, seen)
+    }
+
+    @Test
     fun `a caption is drawn in the theme's caption style`() {
         show(A2UITheme(caption = TextStyle(fontSize = 9.sp)), variant = "caption")
 
@@ -134,9 +194,10 @@ internal class A2UIThemedReplyTest {
 
     private fun styleOf(text: String): TextStyle {
         val results = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText(text).performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
-            it(results)
-        }
+        // The text's own node: a button merges its text into itself.
+        compose
+            .onNodeWithText(text, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
         return results.single().layoutInput.style
     }
 }
