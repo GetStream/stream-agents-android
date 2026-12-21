@@ -16,6 +16,7 @@
 
 package io.getstream.agents.android.a2ui.compose
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -31,7 +32,7 @@ import androidx.compose.ui.text.TextStyle
 
 /**
  * Colors and text styles for the components an A2UI reply draws. A value left unset follows the
- * MaterialTheme around the reply.
+ * MaterialTheme around the reply, and so does each field left unset in a text style.
  *
  * @param accent The color of filled buttons, selected controls and the input in focus.
  * @param onAccent The color of text and icons on [accent].
@@ -43,7 +44,7 @@ import androidx.compose.ui.text.TextStyle
  * @param error The color of validation messages and of an input whose checks fail.
  * @param body The style of body text.
  * @param caption The style of captions and validation messages.
- * @param label The style of an input's label.
+ * @param label The style of the label above a choice list or slider.
  * @param headings Heading styles from the largest down; the first three are used.
  */
 @Immutable
@@ -75,9 +76,10 @@ internal fun A2UIThemed(theme: A2UITheme?, content: @Composable () -> Unit) {
         content()
         return
     }
-    // MaterialTheme sets the text style to its own body style; text that names no style keeps the
-    // one around the reply.
+    // MaterialTheme sets the text style to its own body style and the indication to its ripple;
+    // text that names no style, and what a person taps, keep the ones around the reply.
     val textStyle = LocalTextStyle.current
+    val indication = LocalIndication.current
     val base = MaterialTheme.colorScheme
     val colorScheme = remember(theme, base) { theme.colorScheme(base) }
     MaterialTheme(
@@ -90,6 +92,7 @@ internal fun A2UIThemed(theme: A2UITheme?, content: @Composable () -> Unit) {
         CompositionLocalProvider(
             LocalA2UITheme provides theme,
             LocalTextStyle provides textStyle,
+            LocalIndication provides indication,
             LocalContentColor provides contentColor,
             content = content,
         )
@@ -112,29 +115,32 @@ internal fun A2UITheme.colorScheme(base: ColorScheme): ColorScheme =
         error = error.takeOrElse { base.error },
     )
 
+// Each helper is the typography's style with the fields the theme's style sets put over it.
+
 /** The style of body text. */
 @Composable
 internal fun a2uiBodyStyle(): TextStyle =
-    LocalA2UITheme.current?.body ?: MaterialTheme.typography.bodyMedium
+    MaterialTheme.typography.bodyMedium.merge(LocalA2UITheme.current?.body)
 
 /** The style of captions and validation messages. */
 @Composable
 internal fun a2uiCaptionStyle(): TextStyle =
-    LocalA2UITheme.current?.caption ?: MaterialTheme.typography.bodySmall
+    MaterialTheme.typography.bodySmall.merge(LocalA2UITheme.current?.caption)
 
-/** The style of a component's label, such as an input's. */
+/** The style of the label above a choice list or slider. */
 @Composable
 internal fun a2uiLabelStyle(): TextStyle =
-    LocalA2UITheme.current?.label ?: MaterialTheme.typography.labelLarge
+    MaterialTheme.typography.labelLarge.merge(LocalA2UITheme.current?.label)
 
 /** The style of a heading of [level], 1 the largest of three. */
 @Composable
 internal fun a2uiHeadingStyle(level: Int): TextStyle {
     val typography = MaterialTheme.typography
-    return LocalA2UITheme.current?.headings?.getOrNull(level - 1)
-        ?: when (level) {
+    val default =
+        when (level) {
             1 -> typography.headlineSmall
             2 -> typography.titleLarge
             else -> typography.titleMedium
         }
+    return default.merge(LocalA2UITheme.current?.headings?.getOrNull(level - 1))
 }

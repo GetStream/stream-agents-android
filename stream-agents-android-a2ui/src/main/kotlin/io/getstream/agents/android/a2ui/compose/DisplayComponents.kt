@@ -190,5 +190,5 @@ internal fun MediaPlaceholder(modifier: Modifier, content: @Composable () -> Uni
     }
 }
 
-/** The style of a component's label, such as an input's. */
+/** The style of the label above a choice list or slider. */
 @Composable internal fun labelStyle(): TextStyle = a2uiLabelStyle()
