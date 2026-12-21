@@ -137,16 +137,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         states.flatMapLatest { it.session }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Why the backend would not take a setting, or why the session stopped, or null. */
-    val failure: StateFlow<String?> =
+    val failure: StateFlow<Failure?> =
         session
             .flatMapLatest { session ->
-                if (session == null) failed
+                if (session == null) failed.map { failureOf(it, stopped = null) }
                 else
                     combine(failed, session.failure) { setting, stopped ->
-                        setting ?: stopped?.message
+                        failureOf(setting, stopped?.message)
                     }
             }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Puts away a failure that trying again would not change. */
+    fun dismissFailure() {
+        failed.value = null
+    }
 
     private val calling = MutableStateFlow<VoiceSession?>(null)
     private val voiceShown = MutableStateFlow(false)
@@ -555,6 +560,23 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val LANDING_WAIT = 60.seconds
     }
 }
+
+/**
+ * What went wrong, as the pill over the composer says it. [canRetry] is whether trying again can
+ * help: a session that stopped can be started again, and anything else is only put away.
+ */
+internal data class Failure(val text: String, val canRetry: Boolean)
+
+/**
+ * The failure to show: the [setting] the backend would not take first, and then why the session
+ * [stopped].
+ */
+internal fun failureOf(setting: String?, stopped: String?): Failure? =
+    when {
+        setting != null -> Failure(setting, canRetry = false)
+        stopped != null -> Failure(stopped, canRetry = true)
+        else -> null
+    }
 
 /**
  * Whether the question asked in a new conversation reached its channel: true once it has, false
