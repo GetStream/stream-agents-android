@@ -195,9 +195,11 @@ internal class A2UIThemedReplyTest {
     private fun styleOf(text: String): TextStyle {
         val results = mutableListOf<TextLayoutResult>()
         // The text's own node: a button merges its text into itself.
-        compose
-            .onNodeWithText(text, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        compose.onNodeWithText(text, useUnmergedTree = true).performSemanticsAction(
+            SemanticsActions.GetTextLayoutResult
+        ) {
+            it(results)
+        }
         return results.single().layoutInput.style
     }
 }
