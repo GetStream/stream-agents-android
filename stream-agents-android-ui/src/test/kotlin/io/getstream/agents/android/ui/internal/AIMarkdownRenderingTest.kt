@@ -23,6 +23,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -82,6 +83,20 @@ class AIMarkdownRenderingTest {
                 .assertExists()
             waitForText(words[last])
         }
+    }
+
+    @Test
+    fun theFirstTextOfAReplyThatStartsEmptyShowsOnItsFirstFrame() {
+        var text by mutableStateOf("")
+        compose.setContent { AIMarkdown(text = text) }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+
+        text = "Hello"
+        Snapshot.sendApplyNotifications()
+        compose.mainClock.advanceTimeByFrame()
+
+        compose.onNodeWithText("Hello", substring = true, useUnmergedTree = true).assertExists()
     }
 
     @Test

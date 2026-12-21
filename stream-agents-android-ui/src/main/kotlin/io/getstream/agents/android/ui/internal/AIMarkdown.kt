@@ -333,7 +333,8 @@ private fun storeLink(link: ASTNode, labelType: IElementType, content: String, l
 private fun rememberReplyLinks(text: String): ReplyLinks {
     val lineage = remember { ReplyLineage() }
     return remember(text) {
-        if (!text.startsWith(lineage.text)) lineage.links = ReplyLinks()
+        // A text after an empty one counts as a new text, so it is parsed at once.
+        if (lineage.text.isEmpty() || !text.startsWith(lineage.text)) lineage.links = ReplyLinks()
         lineage.text = text
         lineage.links
     }
