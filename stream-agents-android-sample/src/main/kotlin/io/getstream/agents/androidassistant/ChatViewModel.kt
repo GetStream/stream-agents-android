@@ -565,7 +565,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
  * What went wrong, as the pill over the composer says it. [canRetry] is whether trying again can
  * help: a session that stopped can be started again, and anything else is only put away.
  */
-internal data class Failure(val text: String, val canRetry: Boolean)
+data class Failure(val text: String, val canRetry: Boolean)
 
 /**
  * The failure to show: the [setting] the backend would not take first, and then why the session
