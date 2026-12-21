@@ -133,8 +133,7 @@ class StreamAIMarkdownStyleTest {
         val style =
             StreamAIMarkdownStyle(
                 textColor = pink,
-                textStyle =
-                    TextStyle(color = teal, fontFamily = FontFamily.Serif, fontSize = 30.sp),
+                textStyle = TextStyle(color = teal, fontFamily = FontFamily.Serif, fontSize = 30.sp),
             )
         compose.setContent {
             StreamAITheme(markdown = style) {
@@ -161,9 +160,11 @@ class StreamAIMarkdownStyleTest {
 
     private fun styleOf(text: String): TextStyle {
         val results = mutableListOf<TextLayoutResult>()
-        compose
-            .onNode(hasText(text), useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        compose.onNode(hasText(text), useUnmergedTree = true).performSemanticsAction(
+            SemanticsActions.GetTextLayoutResult
+        ) {
+            it(results)
+        }
         return results.single().layoutInput.style
     }
 }

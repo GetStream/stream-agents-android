@@ -501,8 +501,8 @@ internal fun reasoningCodeStyle(style: TextStyle?, background: Color): SpanStyle
 
 /**
  * The renderer's typography with the body and inline code styles [style] sets. Headings, block
- * code, links and tables keep the renderer's own, and so does a quote's italic. Inline code with
- * no style of its own is the body text in monospace, as the renderer has it.
+ * code, links and tables keep the renderer's own, and so does a quote's italic. Inline code with no
+ * style of its own is the body text in monospace, as the renderer has it.
  */
 @Composable
 private fun replyTypography(style: StreamAIMarkdownStyle): MarkdownTypography {
