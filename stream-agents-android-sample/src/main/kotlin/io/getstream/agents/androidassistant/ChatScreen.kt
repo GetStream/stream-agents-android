@@ -232,12 +232,18 @@ private class AssistantComponents(
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.weight(1f, fill = false).padding(vertical = 6.dp),
                         )
-                        // A stopped session is started again, with the question it could not
-                        // take; a setting the backend refused has nothing to try again.
-                        if (it.canRetry) {
-                            TextButton(onClick = params.state::retry) { Text("Try again") }
-                        } else {
-                            TextButton(onClick = viewModel::dismissFailure) { Text("Dismiss") }
+                        // A stopped session is carried on, with the question it could not
+                        // take, and an incognito one makes way for a new chat; a setting the
+                        // backend refused has nothing to try again.
+                        when (it.remedy) {
+                            Failure.Remedy.TryAgain ->
+                                TextButton(onClick = params.state::retry) { Text("Try again") }
+                            Failure.Remedy.NewChat ->
+                                TextButton(onClick = { viewModel.show(null, incognito = true) }) {
+                                    Text("New chat")
+                                }
+                            Failure.Remedy.Dismiss ->
+                                TextButton(onClick = viewModel::dismissFailure) { Text("Dismiss") }
                         }
                     }
                 }

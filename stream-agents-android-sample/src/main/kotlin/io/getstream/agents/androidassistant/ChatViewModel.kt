@@ -140,11 +140,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     val failure: StateFlow<Failure?> =
         session
             .flatMapLatest { session ->
-                if (session == null) failed.map { failureOf(it, stopped = null) }
-                else
-                    combine(failed, session.failure) { setting, stopped ->
-                        failureOf(setting, stopped?.message)
+                if (session == null) {
+                    failed.map { failureOf(it, stopped = null, isIncognito = false) }
+                } else {
+                    combine(failed, session.failure, incognito) { setting, stopped, keepsNothing ->
+                        failureOf(setting, stopped?.message, keepsNothing)
                     }
+                }
             }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -468,6 +470,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val keepsNothing = incognito.value.takeIf { it }
         // Only false is sent: left out, the agent's UI instructions stay in.
         val withoutUi = interactive.value.takeIf { !it }
+        // The session a new conversation created, which starting again after it stopped carries
+        // on rather than creating another.
+        var created: String? = null
         val scope = screenScope
         val state =
             AgentSessionState.create(
@@ -478,7 +483,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     signIn?.authenticate(Uri.parse(url))?.getQueryParameter("status") == "connected"
                 },
             ) {
-                sessionId?.let { Assistant.agents.sessions.resume(it, tools) }
+                val resumed = sessionToResume(sessionId, created, keepsNothing != null)
+                resumed?.let { Assistant.agents.sessions.resume(it, tools) }
                     ?: Assistant.agents
                         .agent(Assistant.AGENT_NAME)
                         .sessions
@@ -490,6 +496,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                                 ui = withoutUi,
                             )
                         )
+                        .also { created = it.id }
             }
         scope.launch {
             val session = state.session.filterNotNull().first()
@@ -562,19 +569,36 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 }
 
 /**
- * What went wrong, as the pill over the composer says it. [canRetry] is whether trying again can
- * help: a session that stopped can be started again, and anything else is only put away.
+ * The session a conversation's state opens again: the one it was [listed] as, or the one it
+ * [created], unless that is incognito. An incognito session has no channel to read the conversation
+ * back from, so it is created again.
  */
-data class Failure(val text: String, val canRetry: Boolean)
+internal fun sessionToResume(listed: String?, created: String?, isIncognito: Boolean): String? =
+    listed ?: created?.takeUnless { isIncognito }
+
+/** What went wrong, as the pill over the composer says it, and what it offers to do about it. */
+data class Failure(val text: String, val remedy: Remedy) {
+    enum class Remedy {
+        /** A session that stopped is started again, carrying the conversation on. */
+        TryAgain,
+
+        /** An incognito session that stopped cannot be carried on: a new incognito chat can. */
+        NewChat,
+
+        /** Trying again would not change it, so it is only put away. */
+        Dismiss,
+    }
+}
 
 /**
  * The failure to show: the [setting] the backend would not take first, and then why the session
- * [stopped].
+ * [stopped], which [isIncognito] decides the remedy for.
  */
-internal fun failureOf(setting: String?, stopped: String?): Failure? =
+internal fun failureOf(setting: String?, stopped: String?, isIncognito: Boolean): Failure? =
     when {
-        setting != null -> Failure(setting, canRetry = false)
-        stopped != null -> Failure(stopped, canRetry = true)
+        setting != null -> Failure(setting, Failure.Remedy.Dismiss)
+        stopped != null ->
+            Failure(stopped, if (isIncognito) Failure.Remedy.NewChat else Failure.Remedy.TryAgain)
         else -> null
     }
 

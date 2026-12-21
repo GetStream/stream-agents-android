@@ -24,32 +24,45 @@ class FailureTest {
     @Test
     fun `a session that stopped can be tried again`() {
         assertEquals(
-            Failure("The socket closed.", canRetry = true),
-            failureOf(setting = null, stopped = "The socket closed."),
+            Failure("The socket closed.", Failure.Remedy.TryAgain),
+            failureOf(setting = null, stopped = "The socket closed.", isIncognito = false),
         )
     }
 
     @Test
     fun `a setting the backend refused is only put away`() {
         assertEquals(
-            Failure("The backend would not change the reply format.", canRetry = false),
-            failureOf(setting = "The backend would not change the reply format.", stopped = null),
+            Failure("The backend would not change the reply format.", Failure.Remedy.Dismiss),
+            failureOf(
+                setting = "The backend would not change the reply format.",
+                stopped = null,
+                isIncognito = false,
+            ),
         )
     }
 
     @Test
     fun `a refused setting shows before a stopped session`() {
         assertEquals(
-            Failure("The backend would not change the reply format.", canRetry = false),
+            Failure("The backend would not change the reply format.", Failure.Remedy.Dismiss),
             failureOf(
                 setting = "The backend would not change the reply format.",
                 stopped = "The socket closed.",
+                isIncognito = false,
             ),
         )
     }
 
     @Test
+    fun `an incognito session that stopped offers a new chat`() {
+        assertEquals(
+            Failure("The socket closed.", Failure.Remedy.NewChat),
+            failureOf(setting = null, stopped = "The socket closed.", isIncognito = true),
+        )
+    }
+
+    @Test
     fun `nothing wrong shows nothing`() {
-        assertNull(failureOf(setting = null, stopped = null))
+        assertNull(failureOf(setting = null, stopped = null, isIncognito = false))
     }
 }
