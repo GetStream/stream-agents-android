@@ -30,8 +30,8 @@ go run ./backend
 
 The backend listens on `:8098`. Before the first conversation, list the `return_url` the app sends,
 `io.getstream.visionagents.androidassistant:/connected`, in `allowed_return_urls` of the app
-policy, as `assistant`'s README says: without the entry the router refuses each new conversation
-with a 400 `validation_failed`.
+policy with `PUT /v1/policies/app` from a server-side caller, which replaces the whole policy.
+Without the entry the router refuses each new conversation with a 400 `validation_failed`.
 
 Tell the app the Stream key, in `local.properties` at the root of
 this repository, which git ignores:

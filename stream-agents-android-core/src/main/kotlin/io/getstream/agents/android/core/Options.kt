@@ -74,10 +74,10 @@ public data class SessionOptions(
     /**
      * Where a sign-in the conversation asks for goes back to. Name the app's own scheme in reverse
      * domain form, such as `com.example.app:/connected`, and the router hands the browser back to
-     * the app. It is kept with the session, so a conversation carried on later goes back there too.
-     * The router refuses a session whose URL the app's policy does not list in
-     * `allowed_return_urls`, which your backend sets. Null sends the sign-in back to the dashboard,
-     * which a phone cannot open.
+     * the app. It is kept with the session, so a conversation carried on later goes back there too,
+     * while the app's policy still lists it in `allowed_return_urls`, which your backend sets. The
+     * router refuses a new session whose URL is not listed. Null sends the sign-in back to the
+     * dashboard, which a phone cannot open.
      */
     val returnUrl: String? = null,
     /**
