@@ -19,6 +19,8 @@
 package io.getstream.agents.android.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasText
@@ -28,10 +30,14 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.MarkdownTypography
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,6 +55,7 @@ class StreamAIMarkdownStyleTest {
     private val fill = Color(0xFFEEEEEE)
     private val pink = Color(0xFFD81B60)
     private val teal = Color(0xFF00897B)
+    private val body = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.5.sp)
 
     @Test
     fun unsetValuesKeepTheDefaults() {
@@ -56,7 +63,7 @@ class StreamAIMarkdownStyleTest {
 
         assertEquals(scheme.onSurface, replyTextColor(style, scheme))
         assertEquals(fill, inlineCodeFill(style, fill))
-        assertNull(replyTextStyle(style))
+        assertEquals(body, replyBodyStyle(body, style))
         assertEquals(
             SpanStyle(fontFamily = FontFamily.Monospace, background = fill),
             reasoningCodeStyle(style.inlineCodeStyle, fill),
@@ -81,13 +88,32 @@ class StreamAIMarkdownStyleTest {
 
     @Test
     fun theTextColorWinsOverTheTextStylesColor() {
-        val body = TextStyle(color = teal, fontSize = 18.sp)
+        val set = TextStyle(color = teal, fontSize = 18.sp)
 
         assertEquals(
-            body.copy(color = pink),
-            replyTextStyle(StreamAIMarkdownStyle(textColor = pink, textStyle = body)),
+            body.merge(set).copy(color = pink),
+            replyBodyStyle(body, StreamAIMarkdownStyle(textColor = pink, textStyle = set)),
         )
-        assertEquals(body, replyTextStyle(StreamAIMarkdownStyle(textStyle = body)))
+        assertEquals(body.merge(set), replyBodyStyle(body, StreamAIMarkdownStyle(textStyle = set)))
+    }
+
+    @Test
+    fun aPartialTextStyleKeepsTheFieldsItLeavesUnset() {
+        val style = StreamAIMarkdownStyle(textStyle = TextStyle(fontSize = 18.sp))
+
+        val merged = replyBodyStyle(body, style)
+
+        assertEquals(18.sp, merged.fontSize)
+        assertEquals(24.sp, merged.lineHeight)
+        assertEquals(0.5.sp, merged.letterSpacing)
+    }
+
+    @Test
+    fun reasoningInlineCodeWithOnlyAColorStaysMonospace() {
+        val span = reasoningCodeStyle(TextStyle(color = teal), fill)
+
+        assertEquals(teal, span.color)
+        assertEquals(FontFamily.Monospace, span.fontFamily)
     }
 
     @Test
@@ -121,10 +147,74 @@ class StreamAIMarkdownStyleTest {
         compose.waitForIdle()
 
         assertEquals(StreamAIMarkdownStyle(), themed)
-        assertEquals(Color.Unspecified, themed?.textColor)
-        assertNull(themed?.textStyle)
-        assertNull(themed?.inlineCodeStyle)
-        assertEquals(Color.Unspecified, themed?.inlineCodeBackground)
+    }
+
+    @Test
+    fun aBodyStyleReachesTheBodySlotsLinksAndInlineCodeOnly() {
+        val set = TextStyle(fontFamily = FontFamily.Serif, fontSize = 30.sp)
+        val (defaults, styled) = typographies(StreamAIMarkdownStyle(textStyle = set))
+
+        assertKeepsTheRest(defaults, styled)
+        assertEquals(defaults.text.merge(set), styled.text)
+        listOf(styled.paragraph, styled.ordered, styled.bullet, styled.list).forEach {
+            assertEquals(styled.text, it)
+        }
+        assertEquals(defaults.quote.merge(set), styled.quote)
+        assertEquals(FontStyle.Italic, styled.quote.fontStyle)
+        assertEquals(styled.text.copy(fontFamily = FontFamily.Monospace), styled.inlineCode)
+        assertLinksFollowTheBody(styled)
+        assertEquals(30.sp, styled.textLink.style?.fontSize)
+    }
+
+    @Test
+    fun anInlineCodeStyleChangesInlineCodeOnly() {
+        val code = TextStyle(color = teal)
+        val (defaults, styled) = typographies(StreamAIMarkdownStyle(inlineCodeStyle = code))
+
+        assertKeepsTheRest(defaults, styled)
+        assertEquals(defaults.text, styled.text)
+        assertEquals(defaults.paragraph, styled.paragraph)
+        assertEquals(defaults.quote, styled.quote)
+        assertEquals(defaults.textLink, styled.textLink)
+        assertEquals(defaults.inlineCode.merge(code), styled.inlineCode)
+        assertEquals(FontFamily.Monospace, styled.inlineCode.fontFamily)
+        assertEquals(teal, styled.inlineCode.color)
+    }
+
+    @Test
+    fun aBodyAndAnInlineCodeStyleBothApply() {
+        val set = TextStyle(fontSize = 20.sp)
+        val code = TextStyle(fontWeight = FontWeight.Medium)
+        val (defaults, styled) =
+            typographies(StreamAIMarkdownStyle(textStyle = set, inlineCodeStyle = code))
+
+        assertKeepsTheRest(defaults, styled)
+        assertEquals(defaults.text.merge(set), styled.text)
+        assertEquals(
+            styled.text.copy(fontFamily = FontFamily.Monospace).merge(code),
+            styled.inlineCode,
+        )
+        assertLinksFollowTheBody(styled)
+    }
+
+    @Test
+    fun aTextColorAloneColorsTheBodySlots() {
+        val (defaults, styled) = typographies(StreamAIMarkdownStyle(textColor = pink))
+
+        assertKeepsTheRest(defaults, styled)
+        assertEquals(defaults.text.copy(color = pink), styled.text)
+        assertEquals(defaults.quote.copy(color = pink), styled.quote)
+        assertEquals(pink, styled.inlineCode.color)
+        assertEquals(defaults.textLink, styled.textLink)
+    }
+
+    @Test
+    fun aTextColorWinsOverAColorInTheAppsTypography() {
+        val colored = Typography(bodyLarge = TextStyle(color = teal, fontSize = 16.sp))
+        val (_, styled) = typographies(StreamAIMarkdownStyle(textColor = pink), colored)
+
+        assertEquals(pink, styled.text.color)
+        assertEquals(pink, styled.paragraph.color)
     }
 
     @Test
@@ -156,6 +246,43 @@ class StreamAIMarkdownStyleTest {
         assertEquals(FontFamily.Serif, drawn.fontFamily)
         assertEquals(30.sp, drawn.fontSize)
         assertEquals(pink, drawn.color)
+    }
+
+    private fun typographies(
+        style: StreamAIMarkdownStyle,
+        typography: Typography = Typography(),
+    ): Pair<MarkdownTypography, MarkdownTypography> {
+        var defaults: MarkdownTypography? = null
+        var styled: MarkdownTypography? = null
+        compose.setContent {
+            MaterialTheme(typography = typography) {
+                defaults = markdownTypography()
+                styled = replyTypography(style)
+            }
+        }
+        compose.waitForIdle()
+        return defaults!! to styled!!
+    }
+
+    private fun assertKeepsTheRest(defaults: MarkdownTypography, styled: MarkdownTypography) {
+        assertEquals(defaults.h1, styled.h1)
+        assertEquals(defaults.h2, styled.h2)
+        assertEquals(defaults.h3, styled.h3)
+        assertEquals(defaults.h4, styled.h4)
+        assertEquals(defaults.h5, styled.h5)
+        assertEquals(defaults.h6, styled.h6)
+        assertEquals(defaults.code, styled.code)
+        assertEquals(defaults.table, styled.table)
+    }
+
+    private fun assertLinksFollowTheBody(styled: MarkdownTypography) {
+        val link =
+            styled.text.copy(
+                color = Color.Unspecified,
+                fontWeight = FontWeight.Bold,
+                textDecoration = TextDecoration.Underline,
+            )
+        assertEquals(link.toSpanStyle(), styled.textLink.style)
     }
 
     private fun styleOf(text: String): TextStyle {
