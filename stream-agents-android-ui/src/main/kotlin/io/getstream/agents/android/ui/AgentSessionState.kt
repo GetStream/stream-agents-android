@@ -403,22 +403,18 @@ private class LiveSessionController(
                             signIn = signIn,
                         )
                     engineFlow.value = engine
-                    childScope.launch {
-                        engine.messages.collect { msgs ->
+                    followEngine(
+                        engine = engine,
+                        scope = childScope,
+                        onMessages = { msgs ->
                             engineMessages = msgs
                             publishMessages()
-                        }
-                    }
-                    childScope.launch { engine.status.collect { statusFlow.value = it } }
-                    childScope.launch {
-                        engine.hasOlderMessages.collect { hasOlderMessagesFlow.value = it }
-                    }
-                    childScope.launch {
-                        engine.isLoadingOlderMessages.collect { loadingOlderFlow.value = it }
-                        engine.latestCarriesToolSteps.collect {
-                            latestCarriesToolStepsFlow.value = it
-                        }
-                    }
+                        },
+                        status = statusFlow,
+                        hasOlderMessages = hasOlderMessagesFlow,
+                        isLoadingOlderMessages = loadingOlderFlow,
+                        latestCarriesToolSteps = latestCarriesToolStepsFlow,
+                    )
                     toolCallsJob?.cancel()
                     toolCallsJob =
                         scope.launch {
@@ -677,4 +673,23 @@ private class LiveSessionController(
             isLoadingOlderMessages = loadingOlderFlow.asStateFlow(),
             latestCarriesToolSteps = latestCarriesToolStepsFlow.asStateFlow(),
         )
+}
+
+/** Keeps what a session's state shows in step with [engine] for as long as [scope] lives. */
+internal fun followEngine(
+    engine: ChatEngine,
+    scope: CoroutineScope,
+    onMessages: (List<AIMessage>) -> Unit,
+    status: MutableStateFlow<ThinkingStatus>,
+    hasOlderMessages: MutableStateFlow<Boolean>,
+    isLoadingOlderMessages: MutableStateFlow<Boolean>,
+    latestCarriesToolSteps: MutableStateFlow<Boolean>,
+) {
+    scope.launch { engine.messages.collect { msgs -> onMessages(msgs) } }
+    scope.launch { engine.status.collect { status.value = it } }
+    scope.launch { engine.hasOlderMessages.collect { hasOlderMessages.value = it } }
+    scope.launch {
+        engine.isLoadingOlderMessages.collect { isLoadingOlderMessages.value = it }
+        engine.latestCarriesToolSteps.collect { latestCarriesToolSteps.value = it }
+    }
 }
