@@ -119,6 +119,35 @@ class WireTest {
     }
 
     @Test
+    fun `an error reads the kind of failure and the page that explains it`() {
+        val error =
+            assertNotNull(
+                AgentEvent.decode(
+                        """{"code":"prompt_injection","context":"llm","doc_url":"https://getstream.io/agents/docs/api/errors/#prompt_injection","error":"refused","error_type":"invalid_request","type":"error"}"""
+                    )
+                    ?.error
+            )
+
+        assertEquals("invalid_request", error.type)
+        assertEquals("https://getstream.io/agents/docs/api/errors/#prompt_injection", error.docUrl)
+        assertEquals("prompt_injection", error.code)
+        assertEquals("refused", error.message)
+    }
+
+    @Test
+    fun `an error that names no kind or page reads them as null`() {
+        listOf(
+                """{"type":"error","context":"llm","code":"provider_error","error":"x"}""",
+                """{"type":"error","context":"llm","error":"x","error_type":"","doc_url":""}""",
+            )
+            .forEach { frame ->
+                val error = assertNotNull(AgentEvent.decode(frame)?.error, frame)
+                assertNull(error.type, frame)
+                assertNull(error.docUrl, frame)
+            }
+    }
+
+    @Test
     fun `an error naming a part the SDK does not know keeps its name`() {
         val error =
             assertNotNull(

@@ -227,7 +227,7 @@ client, and a generated one would be public API we did not design.
 ## Errors
 
 One sealed `AgentsException`: `Http` (status, the router's reason, `Retry-After`), `Transport`,
-`SocketClosed` (code, reason), `Unreadable`, `Configuration`, `Reported` (code, context). Keep
+`SocketClosed` (code, reason), `Unreadable`, `Configuration`, `Reported` (code, context, type, docUrl). Keep
 transport failure, an HTTP status, a decoded body and a close code distinct; never classify by
 parsing a message. Every `failure` the SDK publishes is one: `AgentSession.failure`,
 `VoiceSession.failure` (the call's and the device's errors as `Transport`, with them as the

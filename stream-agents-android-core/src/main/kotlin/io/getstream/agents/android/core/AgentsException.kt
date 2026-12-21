@@ -104,21 +104,33 @@ public sealed class AgentsException(message: String, cause: Throwable? = null) :
      * none; [context] is the part of the agent that failed, such as `stt`, `llm`, `tts` or `edge`,
      * and empty when the router named none; the message is for a person, and is never empty: when
      * the agent gave no sentence it says what the report does name, such as "the agent reported a
-     * failure in llm (rate_limited)", so a banner showing it is never blank.
+     * failure in llm (rate_limited)", so a banner showing it is never blank. [type] is the kind of
+     * failure, such as `invalid_request`, and [docUrl] the page that explains [code]; both are null
+     * when the router named none.
      *
      * Compared by what it holds, so a conversation that reports the same thing is the same.
      */
-    public class Reported(public val code: String, public val context: String, message: String) :
-        AgentsException(message.ifEmpty { said(code, context) }) {
+    public class Reported
+    @JvmOverloads
+    constructor(
+        public val code: String,
+        public val context: String,
+        message: String,
+        public val type: String? = null,
+        public val docUrl: String? = null,
+    ) : AgentsException(message.ifEmpty { said(code, context) }) {
         override fun equals(other: Any?): Boolean =
             other is Reported &&
                 code == other.code &&
                 context == other.context &&
-                message == other.message
+                message == other.message &&
+                type == other.type &&
+                docUrl == other.docUrl
 
-        override fun hashCode(): Int = listOf(code, context, message).hashCode()
+        override fun hashCode(): Int = listOf(code, context, message, type, docUrl).hashCode()
 
-        override fun toString(): String = "Reported(code=$code, context=$context, message=$message)"
+        override fun toString(): String =
+            "Reported(code=$code, context=$context, message=$message, type=$type, docUrl=$docUrl)"
 
         private companion object {
             fun said(code: String, context: String): String =
