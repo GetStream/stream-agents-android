@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 
 /** Themeable corner shapes used across Stream AI Compose components. */
@@ -63,6 +64,36 @@ public val LocalStreamAIShapes: ProvidableCompositionLocal<StreamAIShapes> =
         StreamAIShapes()
     }
 
+/** How a reply's Markdown text and its inline code are drawn. Unset values keep the defaults. */
+@Immutable
+public data class StreamAIMarkdownStyle(
+    /**
+     * The color of all of the reply's text, headings, tables and code included. It wins over a
+     * color [textStyle] names. Reasoning keeps its own color.
+     */
+    public val textColor: Color = Color.Unspecified,
+    /**
+     * The style of the reply's body text: paragraphs, lists, quotes and links. Fields left unset
+     * keep the defaults. Headings keep theirs. A size in `em` is relative to each part's default
+     * size.
+     */
+    public val textStyle: TextStyle? = null,
+    /**
+     * The style of inline code. Fields left unset keep the defaults: the body text in monospace. A
+     * color it names wins over [textColor]. In reasoning, inline code keeps the size of the text
+     * around it; everything else applies.
+     */
+    public val inlineCodeStyle: TextStyle? = null,
+    /** The fill behind inline code; [Color.Transparent] for none. */
+    public val inlineCodeBackground: Color = Color.Unspecified,
+)
+
+/** Provides the active [StreamAIMarkdownStyle] down the composition tree. */
+public val LocalStreamAIMarkdownStyle: ProvidableCompositionLocal<StreamAIMarkdownStyle> =
+    staticCompositionLocalOf {
+        StreamAIMarkdownStyle()
+    }
+
 /**
  * Curated Light and Dark Material 3 color schemes and [StreamAIShapes] for Stream AI components.
  *
@@ -81,7 +112,33 @@ public val LocalStreamAIShapes: ProvidableCompositionLocal<StreamAIShapes> =
  * @param typography The Material typography. The user bubble and the empty state take its font
  *   family from the body and title roles, with size, line height and heading weight fixed by the
  *   design scale.
+ * @param markdown How a reply's Markdown text and its inline code are drawn, read from
+ *   [LocalStreamAIMarkdownStyle].
  */
+@Composable
+public fun StreamAITheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    colorScheme: ColorScheme =
+        if (darkTheme) {
+            StreamAIThemeDefaults.darkColorScheme()
+        } else {
+            StreamAIThemeDefaults.lightColorScheme()
+        },
+    typography: Typography = MaterialTheme.typography,
+    shapes: StreamAIShapes = StreamAIThemeDefaults.shapes(),
+    markdown: StreamAIMarkdownStyle = StreamAIMarkdownStyle(),
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(
+        LocalStreamAIShapes provides shapes,
+        LocalStreamAIMarkdownStyle provides markdown,
+    ) {
+        MaterialTheme(colorScheme = colorScheme, typography = typography, content = content)
+    }
+}
+
+/** Kept for binary compatibility with the version that took no Markdown style. */
+@Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun StreamAITheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -95,9 +152,14 @@ public fun StreamAITheme(
     shapes: StreamAIShapes = StreamAIThemeDefaults.shapes(),
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalStreamAIShapes provides shapes) {
-        MaterialTheme(colorScheme = colorScheme, typography = typography, content = content)
-    }
+    StreamAITheme(
+        darkTheme = darkTheme,
+        colorScheme = colorScheme,
+        typography = typography,
+        shapes = shapes,
+        markdown = StreamAIMarkdownStyle(),
+        content = content,
+    )
 }
 
 /** Default color palettes and shapes used by [StreamAITheme]. */

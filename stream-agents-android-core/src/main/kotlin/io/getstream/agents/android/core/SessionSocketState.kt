@@ -818,7 +818,13 @@ private constructor(
                     .let { if (error.context in replyFailures) it.endedOpenReplies(at) else it }
                     .copy(
                         failure =
-                            AgentsException.Reported(error.code, error.context.wire, error.message)
+                            AgentsException.Reported(
+                                error.code,
+                                error.context.wire,
+                                error.message,
+                                error.type,
+                                error.docUrl,
+                            )
                     )
             }
 

@@ -3,7 +3,7 @@
 The Android half of [assistant](https://github.com/GetStream/Agents/tree/main/examples/voice_agents/assistant) in GetStream/Agents: Juno, the same agent, talked to by an
 Android app. The agent, its instructions, and the two Go programs that store it and sign the
 phone's Stream token are all `assistant`'s. Only the app is here. The web app is
-[react_assistant](https://github.com/GetStream/Agents/tree/main/examples/voice_agents/react_assistant).
+[react-assistant](https://github.com/GetStream/stream-agents-js/tree/main/sample-apps/react/react-assistant).
 
 The app builds against the SDK modules of this repository (`project(":stream-agents-android-*")`),
 so a change to the SDK shows up in the app without publishing it.
@@ -28,7 +28,12 @@ STREAM_ACCELERATION_CUSTOMER_ID=examples \
 go run ./backend
 ```
 
-The backend listens on `:8098`. Tell the app the Stream key, in `local.properties` at the root of
+The backend listens on `:8098`. Before the first conversation, list the `return_url` the app sends,
+`io.getstream.visionagents.androidassistant:/connected`, in `allowed_return_urls` of the app
+policy with `PUT /v1/policies/app` from a server-side caller, which replaces the whole policy.
+Without the entry the router refuses each new conversation with a 400 `validation_failed`.
+
+Tell the app the Stream key, in `local.properties` at the root of
 this repository, which git ignores:
 
 ```properties
@@ -60,7 +65,7 @@ backend's to choose, and the router refuses a device that names one. Web search 
 
 - **Conversations** are the router's, in the drawer the menu button opens: `sessions.query()`
   lists this user's, `sessions.search` finds them by title, and the router titles each one as it
-  goes. They are under Today, Yesterday, This week and then their month, by when they started.
+  goes. They are under Today, Yesterday, This week and then their month, by last answer, else start.
   Pull the list down to read it again; hold one to delete it. A new chat opens its session as it
   shows, and one never sent to is deleted again on leaving it.
   One that ended carries on when it is next asked something.
@@ -78,7 +83,8 @@ backend's to choose, and the router refuses a device that names one. Web search 
   [A2UI](https://a2ui.org) or [OpenUI](https://openui.com). It is the agent's instructions, kept by
   `assistant`'s backend (`GET`/`PUT /reply-format`), so every app answers the same way, from
   the next new conversation on. The app reads it on opening and keeps the last choice on the
-  phone. With A2UI or OpenUI, "Plan a weekend in Ohrid" answers with UI in place of the reply's
+  phone. Interactive UI off there creates new conversations with `ui = false`.
+  With A2UI or OpenUI, "Plan a weekend in Ohrid" answers with UI in place of the reply's
   words, which `AgentSessionScreen` draws with `stream-agents-android-a2ui`'s `A2UIRenderer` or
   `stream-agents-android-openui`'s `OpenUIRenderer`. One `AIUIHost` holds both for the screen's
   life, whatever the format, so earlier replies keep their UI and its state when the format
@@ -132,7 +138,7 @@ backend's to choose, and the router refuses a device that names one. Web search 
   card over the call; the call is followed by a second session with none. The agent is Stream's
   voice glow (`VoiceGlow`, from `stream-agents-android-voice`), moving with its voice in Stream's colors and with yours in red, with
   a word for what it is doing and captions two lines at a time, as in the
-  [Android demo](https://github.com/GetStream/Agents/blob/main/examples/voice_agents/android_demo/README.md#what-the-app-shows), whose `Captions.kt` this
+  [Android demo](../stream-agents-android-demo-sample/README.md#what-the-app-shows), whose `Captions.kt` this
   is; the levels come from `VoiceSession.agentLevel()` and `personLevel()`. The microphone is asked for as voice mode opens. Hang up, the close
   button or Back take the agent off the call and go back to the chat.
 - **The camera** button in voice mode shows Juno what the phone is pointing at, through the back
@@ -149,9 +155,8 @@ backend's to choose, and the router refuses a device that names one. Web search 
   an event in the calendar new events go in, at the time it is due, with an alert then; it takes
   a due time, which iOS's may leave out. `send_email` has `assistant`'s backend send it
   through the router's proxy for the person's Gmail (`POST /gmail/send`).
-- **Sign-ins go back to the app.** Every new conversation names
-  `io.getstream.visionagents.androidassistant:/connected` as its session's `return_url`, the
-  app's own scheme in the reverse domain form the router asks for. `SignIn.kt` is the browser
+- **Sign-ins go back to the app.** Every new conversation names that `return_url`, the app's
+  own scheme in the reverse domain form the router asks for. `SignIn.kt` is the browser
   half of a connector's sign-in: `authenticate(url)` opens `launch_url#handoff_token=<token>` in
   an Auth Tab (`androidx.browser` 1.10.0) and returns the `…:/connected` URL the router sent it
   back to, with `connection_id` and `status`, or null when the person closed it. Where the
@@ -179,8 +184,7 @@ URLs, the customer id, the Stream key, the agent's name and the user.
   other parts keep the Material look, since the A2UI renderer reads Material's theme, not
   OpenUI's.
 - An animation as the card appears on a call: it shows at once.
-- Think harder, which iOS offers in the composer's options: Stream's Android composer has no
-  options sheet.
+- Think harder: Stream's Android composer has no options sheet.
 - A seat selector that brings its own `reserve_table` tool while it is shown, as iOS's does: the
   Kotlin SDK has `AgentSession.addTools` and `removeTool` (#2050), but this sample doesn't use them
   yet.

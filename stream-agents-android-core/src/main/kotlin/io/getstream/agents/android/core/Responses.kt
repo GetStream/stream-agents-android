@@ -539,7 +539,14 @@ internal class ResponseStream(private val detach: (ResponseStream) -> Unit) {
                     ) {
                         done = true
                         finished = true
-                        failure = AgentsException.Reported(err.code, err.context.wire, err.message)
+                        failure =
+                            AgentsException.Reported(
+                                err.code,
+                                err.context.wire,
+                                err.message,
+                                err.type,
+                                err.docUrl,
+                            )
                     }
                 }
 

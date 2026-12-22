@@ -75,7 +75,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param phone 
  * @param projectId The project of the conversation. From a server-side caller, the router also adds it as the cost tag \"project\", unless tags or the agent config set that tag.
  * @param resumeHistory 
- * @param returnUrl The page of your app that the browser returns to after a login or a consent that the chat requires. The browser gets connection_id and status in the query. By default, the browser goes back to the dashboard. The URL must follow the rules of return_url of createAuthorization.
+ * @param returnUrl The page of your app that the browser returns to after a login or a consent that the chat requires. The browser gets connection_id and status in the query. By default, the browser goes back to the dashboard. The URL must follow the rules of return_url of createAuthorization. A return_url from a client device must also match an entry in allowed_return_urls of the app policy. When you continue or fork a session that a client device opened, the new session keeps the return_url only while an entry still matches it. Otherwise the return_url is dropped, and the continue or fork still succeeds. A fork that a client device makes is checked the same way, whoever opened the session it forks.
  * @param search The model for web search, or none for no search tool. Only a server-side caller can set it. By default, the session uses the search of the agent config, or search-fast if there is no config.
  * @param startVoice If true, voice starts when the session opens, as with startSessionVoice. The operation returns when the agent is on the call. If you set call, start_voice must be true.
  * @param sts The speech-to-speech model. When voice starts, this model hears and speaks, and the session uses no stt, llm or tts. Only a server-side caller can set it. By default, the session uses the sts of the agent config.
@@ -202,7 +202,7 @@ internal data class CreateSessionRequest (
     @SerialName(value = "resume_history")
     val resumeHistory: ResumeHistory? = null,
 
-    /* The page of your app that the browser returns to after a login or a consent that the chat requires. The browser gets connection_id and status in the query. By default, the browser goes back to the dashboard. The URL must follow the rules of return_url of createAuthorization. */
+    /* The page of your app that the browser returns to after a login or a consent that the chat requires. The browser gets connection_id and status in the query. By default, the browser goes back to the dashboard. The URL must follow the rules of return_url of createAuthorization. A return_url from a client device must also match an entry in allowed_return_urls of the app policy. When you continue or fork a session that a client device opened, the new session keeps the return_url only while an entry still matches it. Otherwise the return_url is dropped, and the continue or fork still succeeds. A fork that a client device makes is checked the same way, whoever opened the session it forks. */
     @SerialName(value = "return_url")
     val returnUrl: kotlin.String? = null,
 

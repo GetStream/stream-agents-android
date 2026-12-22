@@ -160,7 +160,8 @@ public data class AgentEvent(
 
     /**
      * What an `error` event reports, or null when this event is not one: which part of the agent
-     * failed, the router's code for it, and its words.
+     * failed, the router's code for it, its words, and the kind of failure and the page that
+     * explains it when the router names them.
      */
     public val error: Error?
         get() =
@@ -170,6 +171,8 @@ public data class AgentEvent(
                     context = ErrorContext(string("context")),
                     code = string("code"),
                     message = errorText,
+                    type = string("error_type").ifEmpty { null },
+                    docUrl = string("doc_url").ifEmpty { null },
                 )
 
     /** A string field, or the empty string. */
@@ -448,7 +451,26 @@ public data class AgentEvent(
         val code: String,
         /** What went wrong, as the router said it. */
         val message: String,
-    )
+        /** The kind of failure, such as `invalid_request`, or null when the router named none. */
+        val type: String? = null,
+        /** The page that explains [code], or null when the router named none. */
+        val docUrl: String? = null,
+    ) {
+        @Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+        public constructor(
+            context: ErrorContext,
+            code: String,
+            message: String,
+        ) : this(context = context, code = code, message = message, type = null, docUrl = null)
+
+        @Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+        public fun copy(
+            context: ErrorContext = this.context,
+            code: String = this.code,
+            message: String = this.message,
+        ): Error =
+            Error(context = context, code = code, message = message, type = type, docUrl = docUrl)
+    }
 
     /**
      * The part of the agent an [Error] is about. One the router added after this SDK shipped keeps
