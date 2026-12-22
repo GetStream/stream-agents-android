@@ -37,36 +37,35 @@ internal data class Component(
     /** A property as the agent wrote it. */
     fun dynamic(key: String): DynamicValue = DynamicValue.of(properties[key])
 
-    /** The checks the component declares. */
+    /** The checks the component declares: its `@checks`, or without that key its `checks`. */
     val checks: List<CheckRule>
-        get() = CheckRule.list(properties["checks"])
-
-    /** The component as JSON. */
-    fun toJson(): Map<String, Any?> =
-        LinkedHashMap<String, Any?>().apply {
-            put("id", id)
-            put("component", type)
-            catalogId?.let { put("catalogId", it) }
-            accessibility?.let { put("accessibility", it) }
-            metadata?.let { put("metadata", it) }
-            putAll(properties)
-        }
+        get() = CheckRule.list(properties[if (CHECKS_KEY in properties) CHECKS_KEY else "checks"])
 
     companion object {
+        /** The key a component's checks are read from first. It stays in the properties. */
+        const val CHECKS_KEY = "@checks"
+
+        private const val ACCESSIBILITY_KEY = "@accessibility"
+
         private val ENVELOPE_KEYS =
-            setOf("id", "component", "catalogId", "accessibility", "metadata")
+            setOf("id", "component", "catalogId", ACCESSIBILITY_KEY, "metadata")
 
         /** Reads a component, or `null` without an `id` and a `component` type. */
         fun of(json: Map<String, Any?>): Component? {
             val id = (json["id"] as? String)?.takeIf { it.isNotEmpty() } ?: return null
             val type = (json["component"] as? String)?.takeIf { it.isNotEmpty() } ?: return null
+            // `@accessibility` is read first, and the bare `accessibility` only without that key.
+            // Beside it the bare key is a property like any other, so a catalog that doesn't
+            // declare it, as the basic one doesn't, has it reported as an unknown property.
+            val accessibilityKey =
+                if (json.containsKey(ACCESSIBILITY_KEY)) ACCESSIBILITY_KEY else "accessibility"
             return Component(
                 id = id,
                 type = type,
                 catalogId = json["catalogId"] as? String,
-                accessibility = A2UIJson.map(json["accessibility"])?.takeIf { it.isNotEmpty() },
+                accessibility = A2UIJson.map(json[accessibilityKey])?.takeIf { it.isNotEmpty() },
                 metadata = A2UIJson.map(json["metadata"]),
-                properties = json.filterKeys { it !in ENVELOPE_KEYS },
+                properties = json.filterKeys { it !in ENVELOPE_KEYS && it != accessibilityKey },
                 hasInvalidCatalogId = json.containsKey("catalogId") && json["catalogId"] !is String,
             )
         }
