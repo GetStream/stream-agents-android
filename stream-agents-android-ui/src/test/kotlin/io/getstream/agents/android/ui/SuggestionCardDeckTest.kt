@@ -17,10 +17,14 @@
 package io.getstream.agents.android.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
@@ -207,6 +211,66 @@ class SuggestionCardDeckTest {
 
         compose.onNodeWithText(Header).assertDoesNotExist()
     }
+
+    /** On a tall screen the two open cards end above where the header stood. */
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h900dp")
+    fun theHeaderTakesNoTapsWhileExpandedAndKeepsItsState() {
+        shown =
+            listOf(
+                Suggestion(title = "Plan my week", prompt = "Plan my week"),
+                Suggestion(title = "Draft an email", prompt = "Draft an email"),
+            )
+        var signIns = 0
+        compose.setContent {
+            StreamAITheme {
+                SuggestionCardDeck(
+                    suggestions = shown,
+                    expanded = expanded,
+                    onExpandedChange = { expanded = it },
+                    onSuggestionClick = { clicked += it },
+                    header = {
+                        var taps by remember { mutableIntStateOf(0) }
+                        Button(
+                            onClick = {
+                                taps++
+                                signIns++
+                            }
+                        ) {
+                            Text("Sign in $taps")
+                        }
+                    },
+                )
+            }
+        }
+        compose.onNodeWithText("Sign in 0").performClick()
+        compose.waitForIdle()
+        val button = centerOf("Sign in 1")
+
+        // Mid-fade, the header is still placed but takes no taps.
+        compose.mainClock.autoAdvance = false
+        expanded = true
+        Snapshot.sendApplyNotifications()
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        val midway = topOf(shown[1].title)
+        compose.onRoot().performTouchInput { click(button) }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertTrue(midway > topOf(shown[1].title) + 1f, "the click landed mid-fade")
+        assertEquals(1, signIns)
+
+        compose.onRoot().performTouchInput { click(button) }
+        compose.waitForIdle()
+
+        assertEquals(1, signIns)
+        assertEquals(emptyList(), clicked)
+        expanded = false
+        compose.waitForIdle()
+        compose.onNodeWithText("Sign in 1").assertIsDisplayed()
+    }
+
+    private fun topOf(text: String): Float =
+        compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
 
     private fun centerOf(text: String): Offset =
         compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.center
