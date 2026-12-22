@@ -1,6 +1,6 @@
 # Files copied from GetStream/Agents. Refresh with scripts/sync-spec.sh <ref>.
-agents_commit=2e04583a6ac3c07327535c518ccbefa51b7ec528
-773c375560dc2e471a4f4434521b92063df33424 acceleration/api/openapi.yaml
-aefe56d3e4302662d5133ae0dd9abde574082f15 acceleration/internal/api/sessionws.go
-4168538ccfed802f99d6ac9688c80502736d0bbe acceleration/internal/session/tool_call_state.go
+agents_commit=9e64e6287f077dbfe218c98bd5be467d820d3617
+756453b099ea7816ee7a4f4880307b29d2495785 acceleration/api/openapi.yaml
+66a13c258de67355dc62541349f755c130749927 acceleration/internal/api/sessionws.go
+5ad619730811d9264ed342611a459fa8d1b263f7 acceleration/internal/session/tool_call_state.go
 0f2087e053a0c2d92c27688af2e9e61e4b4f7d05 examples/voice_agents/assistant/UIComponents.json
