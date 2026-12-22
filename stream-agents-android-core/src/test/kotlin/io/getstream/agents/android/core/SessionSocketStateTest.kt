@@ -967,6 +967,45 @@ class SessionSocketStateTest {
     }
 
     @Test
+    fun `a reported failure carries the kind of failure and the page that explains it`() {
+        val page = "https://getstream.io/agents/docs/api/errors/#model_failed"
+        val conversation =
+            SessionSocketState()
+                .after(
+                    """{"code":"model_failed","context":"tts","doc_url":"$page","error":"something went wrong","error_type":"unavailable","type":"error"}"""
+                )
+
+        assertEquals(
+            AgentsException.Reported(
+                "model_failed",
+                "tts",
+                "something went wrong",
+                "unavailable",
+                page,
+            ),
+            conversation.failure,
+        )
+    }
+
+    @Test
+    fun `reported failures that differ only in the page are not the same`() {
+        fun reported(docUrl: String?) =
+            AgentsException.Reported("model_failed", "tts", "x", "unavailable", docUrl)
+        val named = reported("https://a.example")
+
+        assertNotEquals(named, reported("https://b.example"))
+        assertNotEquals(named, reported(null))
+        assertNotEquals(named, AgentsException.Reported("model_failed", "tts", "x"))
+        assertEquals(named, reported("https://a.example"))
+        assertEquals(named.hashCode(), reported("https://a.example").hashCode())
+        assertEquals(
+            "Reported(code=model_failed, context=tts, message=x, type=unavailable, " +
+                "docUrl=https://a.example)",
+            named.toString(),
+        )
+    }
+
+    @Test
     fun `a reported failure always says something`() {
         mapOf(
                 """{"type":"error","context":"tts","error":"the voice is unknown"}""" to
