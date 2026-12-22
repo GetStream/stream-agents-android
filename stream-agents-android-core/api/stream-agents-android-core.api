@@ -272,6 +272,7 @@ public final class io/getstream/agents/android/core/AgentEvent$ToolCallState$Sta
 public final class io/getstream/agents/android/core/AgentResponse {
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/time/Instant;Lkotlin/time/Instant;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun await (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun awaitResult (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
@@ -291,6 +292,7 @@ public final class io/getstream/agents/android/core/AgentResponse {
 	public final fun getSessionId ()Ljava/lang/String;
 	public final fun getStatus-sQqi8yw ()Ljava/lang/String;
 	public fun hashCode ()I
+	public final fun textDeltas ()Lkotlinx/coroutines/flow/Flow;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -657,6 +659,16 @@ public final class io/getstream/agents/android/core/FileGuestStore : io/getstrea
 	public fun clear ()V
 	public fun read ()Ljava/lang/String;
 	public fun write (Ljava/lang/String;)V
+}
+
+public final class io/getstream/agents/android/core/FinalResponse {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReasoning ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isBlocked ()Z
+	public final fun isInterrupted ()Z
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/getstream/agents/android/core/ForkOptions {
