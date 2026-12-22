@@ -15,6 +15,7 @@ android {
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             test.useJUnitPlatform()
         }
@@ -51,5 +52,9 @@ dependencies {
     // The JVM implementation of org.json, which android.jar only stubs in unit tests.
     testImplementation(libs.org.json)
     testImplementation(libs.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.compose.ui.test.junit4)
+    // Declares the ComponentActivity the Compose test rule starts.
+    testImplementation(libs.compose.ui.test.manifest)
     testRuntimeOnly(libs.junit.vintage.engine)
 }

@@ -78,7 +78,7 @@ internal fun A2UIButton(scope: A2UIComponentScope) {
     val content: @Composable () -> Unit = {
         // A trigger's own button opens the modal; the content doesn't open it again.
         CompositionLocalProvider(LocalModalOpener provides null) {
-            scope.child()?.let { scope.Child(it) }
+            A2UIButtonContent { scope.child()?.let { scope.Child(it) } }
         }
     }
     Column(modifier = scope.layout.padding(LeafMargin)) {
@@ -216,6 +216,7 @@ internal fun A2UIChoicePicker(scope: A2UIComponentScope) {
                         selected = value in selected,
                         onClick = { toggle(value) },
                         label = { Text(label) },
+                        colors = a2uiFilterChipColors(),
                     )
                 }
             }

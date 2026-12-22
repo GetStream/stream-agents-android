@@ -34,9 +34,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.unit.dp
+import io.getstream.agents.android.a2ui.compose.A2UIAppLook
 import io.getstream.agents.android.a2ui.compose.A2UICatalog
 import io.getstream.agents.android.a2ui.compose.A2UIComponentScope
 import io.getstream.agents.android.a2ui.compose.A2UISurfaceView
+import io.getstream.agents.android.a2ui.compose.A2UITheme
+import io.getstream.agents.android.a2ui.compose.A2UIThemed
 import io.getstream.agents.android.a2ui.core.A2UIJson
 import io.getstream.agents.android.a2ui.core.A2UIProtocol
 import io.getstream.agents.android.a2ui.core.A2UIStream
@@ -95,6 +98,8 @@ internal class A2UIEngine(
 
     private val mediaUrl = renderer.mediaUrl
 
+    private val theme: A2UITheme? = renderer.theme
+
     /** How the basic catalog's components look. */
     private val basicLook: A2UICatalog = renderer.catalog
 
@@ -142,20 +147,22 @@ internal class A2UIEngine(
         }
         SideEffect { reply.update(messages, isStreaming) }
         val revision by reply.revision
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(SurfaceSpacing),
-        ) {
-            // Keyed by id, so a surface never takes over what a deleted one remembered.
-            reply.processor.surfaces.values.forEach { surface ->
-                key(surface.surfaceId) {
-                    A2UISurfaceView(
-                        surface = surface,
-                        revision = revision,
-                        catalog = reply.catalog,
-                        entrances = true,
-                        mediaUrl = mediaUrl,
-                    )
+        A2UIThemed(theme) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(SurfaceSpacing),
+            ) {
+                // Keyed by id, so a surface never takes over what a deleted one remembered.
+                reply.processor.surfaces.values.forEach { surface ->
+                    key(surface.surfaceId) {
+                        A2UISurfaceView(
+                            surface = surface,
+                            revision = revision,
+                            catalog = reply.catalog,
+                            entrances = true,
+                            mediaUrl = mediaUrl,
+                        )
+                    }
                 }
             }
         }
@@ -196,8 +203,8 @@ internal class A2UIEngine(
                 host.send(AIUIAction(reply.messageId, AIUIFormat.A2UI, event, label, details))
             }
         // The parent's weight and the agent's accessibility attributes apply to it like to any
-        // other.
-        Box(scope.modifier) { component.Content(arguments, context) }
+        // other. It draws in the app's look, not the reply's theme, which is the catalog's.
+        Box(scope.modifier) { A2UIAppLook { component.Content(arguments, context) } }
     }
 
     /**

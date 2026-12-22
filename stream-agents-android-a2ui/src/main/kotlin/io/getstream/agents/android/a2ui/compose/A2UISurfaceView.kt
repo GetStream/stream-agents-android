@@ -173,7 +173,7 @@ internal fun ValidationMessages(messages: List<String>, modifier: Modifier = Mod
         messages.forEach { message ->
             Text(
                 text = message,
-                style = MaterialTheme.typography.bodySmall,
+                style = a2uiCaptionStyle(),
                 color = MaterialTheme.colorScheme.error,
             )
         }
