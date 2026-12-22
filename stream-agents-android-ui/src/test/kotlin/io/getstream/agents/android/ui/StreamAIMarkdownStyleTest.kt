@@ -34,10 +34,12 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.MarkdownTypography
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -251,6 +253,62 @@ class StreamAIMarkdownStyleTest {
         assertEquals(FontFamily.Serif, drawn.fontFamily)
         assertEquals(30.sp, drawn.fontSize)
         assertEquals(pink, drawn.color)
+    }
+
+    @Test
+    fun anEmSizeBecomesSpAgainstEachSlotsOwnSize() {
+        val style = StreamAIMarkdownStyle(textStyle = TextStyle(fontSize = 1.5.em))
+
+        assertEquals(24.sp, replyBodyStyle(body, style).fontSize)
+        val (defaults, styled) = typographies(style)
+        listOf(
+                defaults.text to styled.text,
+                defaults.quote to styled.quote,
+                defaults.paragraph to styled.paragraph,
+                defaults.ordered to styled.ordered,
+                defaults.bullet to styled.bullet,
+                defaults.list to styled.list,
+            )
+            .forEach { (slot, set) -> assertEquals((slot.fontSize.value * 1.5f).sp, set.fontSize) }
+    }
+
+    @Test
+    fun aQuoteDrawsWithAnEmBodySize() {
+        val quoted = "A quoted line"
+        showReply(
+            "> $quoted\n\nAfter the quote",
+            StreamAIMarkdownStyle(textStyle = TextStyle(fontSize = 1.1.em)),
+        )
+
+        val size = styleOf(quoted).fontSize
+        assertTrue(size.isSp, "the quote is drawn at $size")
+    }
+
+    @Test
+    fun aBlockFormulaTakesTheTextColor() {
+        showReply("Before\n\n$$\nQ\n$$\n\nAfter", StreamAIMarkdownStyle(textColor = pink), "Q")
+
+        assertEquals(pink, styleOf("Q").color)
+    }
+
+    private fun showReply(reply: String, style: StreamAIMarkdownStyle, awaited: String = "After") {
+        compose.setContent {
+            StreamAITheme(markdown = style) {
+                AIMessageItem(
+                    AssistantMessageParams(
+                        AIMessage(id = "a1", role = MessageRole.Assistant, text = reply)
+                    )
+                )
+            }
+        }
+        // The renderer reads the Markdown off the main thread.
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose
+                .onAllNodes(hasText(awaited, substring = true), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        compose.waitForIdle()
     }
 
     private fun typographies(

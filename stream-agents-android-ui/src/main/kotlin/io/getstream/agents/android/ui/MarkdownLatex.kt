@@ -333,7 +333,15 @@ public fun AIMessageItem(
                                 }
                             }
                             is MarkdownSegment.LatexBlock -> {
-                                LatexBlock(expression = segment.expression, modifier = PartPadding)
+                                LatexBlock(
+                                    expression = segment.expression,
+                                    modifier = PartPadding,
+                                    textColor =
+                                        replyTextColor(
+                                            LocalStreamAIMarkdownStyle.current,
+                                            MaterialTheme.colorScheme,
+                                        ),
+                                )
                             }
                         }
                     }
@@ -482,13 +490,26 @@ internal fun inlineCodeFill(style: StreamAIMarkdownStyle, fallback: Color): Colo
 
 /**
  * [slot] with the fields [style]'s body text style sets merged in, and its text color on top. The
- * renderer draws a style's own color over the text color, so the text color is put on the style.
+ * renderer draws a style's own color over the text color, so the text color is put on the style. A
+ * font size in `em` becomes `sp` against [slot]'s size: the renderer turns the quote's size into
+ * dp, which only an `sp` size allows.
  */
 internal fun replyBodyStyle(slot: TextStyle, style: StreamAIMarkdownStyle): TextStyle {
     val merged = slot.merge(style.textStyle)
+    val size = merged.fontSize
+    val sized =
+        if (size.isEm) {
+            val base = if (slot.fontSize.isSp) slot.fontSize else DefaultFontSize
+            merged.copy(fontSize = (base.value * size.value).sp)
+        } else {
+            merged
+        }
     val textColor = style.textColor
-    return if (textColor.isSpecified) merged.copy(color = textColor) else merged
+    return if (textColor.isSpecified) sized.copy(color = textColor) else sized
 }
+
+/** The size Compose draws text at when nothing sets one. */
+private val DefaultFontSize = 14.sp
 
 /**
  * The span inline code gets in reasoning: monospace with the fields [style] sets merged in, at the

@@ -74,7 +74,8 @@ public data class StreamAIMarkdownStyle(
     public val textColor: Color = Color.Unspecified,
     /**
      * The style of the reply's body text: paragraphs, lists, quotes and links. Fields left unset
-     * keep the defaults. Headings keep theirs.
+     * keep the defaults. Headings keep theirs. A size in `em` is relative to each part's default
+     * size.
      */
     public val textStyle: TextStyle? = null,
     /**
