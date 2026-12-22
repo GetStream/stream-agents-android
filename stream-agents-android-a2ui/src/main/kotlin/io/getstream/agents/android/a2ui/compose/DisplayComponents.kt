@@ -60,8 +60,16 @@ internal fun A2UIText(scope: A2UIComponentScope) {
     val caption = scope.hint("variant") == "caption"
     val typography = MaterialTheme.typography
     val style = if (caption) a2uiCaptionStyle() else a2uiBodyStyle()
+    // A color the theme's own style sets wins; one from the app's typography doesn't.
+    val theme = LocalA2UITheme.current
     val color =
-        if (caption) MaterialTheme.colorScheme.onSurfaceVariant else LocalContentColor.current
+        themedColor(
+            own = if (caption) theme?.caption else theme?.body,
+            otherwise =
+                if (caption) MaterialTheme.colorScheme.onSurfaceVariant
+                else LocalContentColor.current,
+        )
+    val headingColor = { level: Int -> themedColor(theme?.headings?.getOrNull(level - 1), color) }
     val modifier = scope.modifier.padding(LeafMargin)
     if (text.none { it in MarkdownMarkers }) {
         Text(text = text, modifier = modifier, style = style, color = color)
@@ -74,9 +82,9 @@ internal fun A2UIText(scope: A2UIComponentScope) {
             colors = markdownColor(text = color),
             typography =
                 markdownTypography(
-                    h1 = a2uiHeadingStyle(1).copy(color = color),
-                    h2 = a2uiHeadingStyle(2).copy(color = color),
-                    h3 = a2uiHeadingStyle(3).copy(color = color),
+                    h1 = a2uiHeadingStyle(1).copy(color = headingColor(1)),
+                    h2 = a2uiHeadingStyle(2).copy(color = headingColor(2)),
+                    h3 = a2uiHeadingStyle(3).copy(color = headingColor(3)),
                     h4 = style.copy(fontWeight = FontWeight.SemiBold, color = color),
                     h5 = style.copy(fontWeight = FontWeight.SemiBold, color = color),
                     h6 = style.copy(fontWeight = FontWeight.SemiBold, color = color),

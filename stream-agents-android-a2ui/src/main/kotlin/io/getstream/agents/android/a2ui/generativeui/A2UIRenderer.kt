@@ -67,7 +67,7 @@ import io.getstream.agents.android.ui.AIUIToolDefinition
  * @param instructions What the agent's model is told before A2UI's own instructions, such as which
  *   answers to write as UI and when to use the app's components.
  * @param theme The colors and text styles of the catalog's components. Without it, they follow the
- *   MaterialTheme around the reply.
+ *   MaterialTheme around the reply, as the app's components always do.
  * @param mediaUrl The URL an image, video or audio clip loads from, given the one the agent wrote,
  *   or `null` to not load it, such as to load media from the app's own storage or through its CDN.
  *   The agent writes these URLs, so return only ones the app trusts. It runs while the reply draws,

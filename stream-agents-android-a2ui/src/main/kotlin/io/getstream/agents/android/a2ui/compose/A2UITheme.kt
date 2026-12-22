@@ -16,30 +16,39 @@
 
 package io.getstream.agents.android.a2ui.compose
 
+import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableChipColors
+import androidx.compose.material3.TimePickerColors
+import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.TextStyle
 
 /**
- * Colors and text styles for the components an A2UI reply draws. A value left unset follows the
- * MaterialTheme around the reply, and so does each field left unset in a text style.
+ * Colors and text styles for the catalog's components an A2UI reply draws; the app's own components
+ * keep the app's look. A value left unset follows the MaterialTheme around the reply, and so does
+ * each field left unset in a text style.
  *
  * @param accent The color of filled buttons, selected controls and the input in focus.
  * @param onAccent The color of text and icons on [accent].
  * @param text The color of text and icons, what a person types into an input included.
  * @param secondaryText The color of captions, quotes, and an input's label and supporting text.
  * @param surface The background of cards, dialogs and pickers.
- * @param subtleSurface The background of media that has nothing to show yet.
+ * @param subtleSurface The background of media that has nothing to show yet and of a time picker's
+ *   clock face; the clock face takes [surface] when this is unset.
  * @param border The color of outlines and dividers.
  * @param error The color of validation messages and of an input whose checks fail.
  * @param body The style of body text.
@@ -66,6 +75,18 @@ public data class A2UITheme(
 /** The theme of the reply that holds the composition, when its renderer has one. */
 internal val LocalA2UITheme = staticCompositionLocalOf<A2UITheme?> { null }
 
+/** What the app around a themed reply draws with, given back to the app's own components. */
+@Immutable
+internal class AppLook(
+    val colorScheme: ColorScheme,
+    val contentColor: Color,
+    val textStyle: TextStyle,
+    val indication: Indication,
+)
+
+/** The look of the app around the themed reply that holds the composition. */
+internal val LocalAppLook = staticCompositionLocalOf<AppLook?> { null }
+
 /**
  * Draws [content] with [theme]: its colors as the roles of the color scheme the components read,
  * and its text styles through the `a2ui*Style` functions. Without a theme [content] draws as it is.
@@ -81,7 +102,12 @@ internal fun A2UIThemed(theme: A2UITheme?, content: @Composable () -> Unit) {
     val textStyle = LocalTextStyle.current
     val indication = LocalIndication.current
     val base = MaterialTheme.colorScheme
+    val outerContentColor = LocalContentColor.current
     val colorScheme = remember(theme, base) { theme.colorScheme(base) }
+    val appLook =
+        remember(base, outerContentColor, textStyle, indication) {
+            AppLook(base, outerContentColor, textStyle, indication)
+        }
     MaterialTheme(
         colorScheme = colorScheme,
         shapes = MaterialTheme.shapes,
@@ -91,9 +117,37 @@ internal fun A2UIThemed(theme: A2UITheme?, content: @Composable () -> Unit) {
         val contentColor = theme.text.takeOrElse { LocalContentColor.current }
         CompositionLocalProvider(
             LocalA2UITheme provides theme,
+            LocalAppLook provides appLook,
             LocalTextStyle provides textStyle,
             LocalIndication provides indication,
             LocalContentColor provides contentColor,
+            content = content,
+        )
+    }
+}
+
+/**
+ * Draws [content], one of the app's own components, with the look of the app around the themed
+ * reply, as if no theme were there. Outside a themed reply [content] draws as it is.
+ */
+@Composable
+internal fun A2UIAppLook(content: @Composable () -> Unit) {
+    val look = LocalAppLook.current
+    if (look == null) {
+        content()
+        return
+    }
+    MaterialTheme(
+        colorScheme = look.colorScheme,
+        shapes = MaterialTheme.shapes,
+        typography = MaterialTheme.typography,
+    ) {
+        CompositionLocalProvider(
+            LocalA2UITheme provides null,
+            LocalAppLook provides null,
+            LocalTextStyle provides look.textStyle,
+            LocalIndication provides look.indication,
+            LocalContentColor provides look.contentColor,
             content = content,
         )
     }
@@ -109,11 +163,60 @@ internal fun A2UITheme.colorScheme(base: ColorScheme): ColorScheme =
         onSurfaceVariant = secondaryText.takeOrElse { base.onSurfaceVariant },
         surface = surface.takeOrElse { base.surface },
         surfaceContainerHigh = surface.takeOrElse { base.surfaceContainerHigh },
+        surfaceContainerHighest =
+            subtleSurface.takeOrElse { surface.takeOrElse { base.surfaceContainerHighest } },
         surfaceVariant = subtleSurface.takeOrElse { base.surfaceVariant },
         outline = border.takeOrElse { base.outline },
         outlineVariant = border.takeOrElse { base.outlineVariant },
         error = error.takeOrElse { base.error },
     )
+
+/** The colors of a selected control: its background, and its text and icons. */
+internal class SelectedColors(val container: Color, val content: Color)
+
+/**
+ * The colors selected chips, hours, minutes and periods are drawn in, from the themed [scheme]: the
+ * theme's accent and the color on it, or `null` to keep each control's own when there is no accent.
+ */
+internal fun A2UITheme?.selectedColors(scheme: ColorScheme): SelectedColors? =
+    if (this?.accent?.isSpecified == true) SelectedColors(scheme.primary, scheme.onPrimary)
+    else null
+
+/** The colors of a filter chip, with the selected one in [selectedColors]. */
+@Composable
+internal fun a2uiFilterChipColors(): SelectableChipColors {
+    val selected =
+        LocalA2UITheme.current.selectedColors(MaterialTheme.colorScheme)
+            ?: return FilterChipDefaults.filterChipColors()
+    return FilterChipDefaults.filterChipColors(
+        selectedContainerColor = selected.container,
+        selectedLabelColor = selected.content,
+        selectedLeadingIconColor = selected.content,
+        selectedTrailingIconColor = selected.content,
+    )
+}
+
+/** The colors of a time picker, with the selected hour or minute and period in [selectedColors]. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun a2uiTimePickerColors(): TimePickerColors {
+    val selected =
+        LocalA2UITheme.current.selectedColors(MaterialTheme.colorScheme)
+            ?: return TimePickerDefaults.colors()
+    return TimePickerDefaults.colors(
+        timeSelectorSelectedContainerColor = selected.container,
+        timeSelectorSelectedContentColor = selected.content,
+        periodSelectorSelectedContainerColor = selected.container,
+        periodSelectorSelectedContentColor = selected.content,
+    )
+}
+
+/**
+ * The color text in [own], a style of the theme's, is drawn in: the style's own color when it sets
+ * one, and [otherwise] when it doesn't.
+ */
+internal fun themedColor(own: TextStyle?, otherwise: Color): Color =
+    own?.color?.takeOrElse { otherwise } ?: otherwise
 
 // Each helper is the typography's style with the fields the theme's style sets put over it.
 

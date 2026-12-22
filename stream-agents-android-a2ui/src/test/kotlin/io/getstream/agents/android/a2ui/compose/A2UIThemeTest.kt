@@ -19,6 +19,7 @@ package io.getstream.agents.android.a2ui.compose
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 internal class A2UIThemeTest {
@@ -92,5 +93,34 @@ internal class A2UIThemeTest {
         assertEquals(base.tertiaryContainer, scheme.tertiaryContainer)
         assertEquals(base.surfaceContainer, scheme.surfaceContainer)
         assertEquals(base.surfaceContainerLow, scheme.surfaceContainerLow)
+    }
+
+    @Test
+    fun `the clock face takes the subtle surface, or else the surface`() {
+        val both = A2UITheme(surface = Color.Red, subtleSurface = Color.Green).colorScheme(base)
+        val surfaceOnly = A2UITheme(surface = Color.Red).colorScheme(base)
+        val neither = A2UITheme(accent = Color.Red).colorScheme(base)
+
+        assertEquals(Color.Green, both.surfaceContainerHighest)
+        assertEquals(Color.Red, surfaceOnly.surfaceContainerHighest)
+        assertEquals(base.surfaceContainerHighest, neither.surfaceContainerHighest)
+    }
+
+    @Test
+    fun `selected controls take the accent and the color on it`() {
+        val theme = A2UITheme(accent = Color.Red, onAccent = Color.Green)
+
+        val selected = theme.selectedColors(theme.colorScheme(base))
+
+        assertEquals(Color.Red, selected?.container)
+        assertEquals(Color.Green, selected?.content)
+    }
+
+    @Test
+    fun `without an accent selected controls keep their own colors`() {
+        val theme = A2UITheme(onAccent = Color.Green, text = Color.Red)
+
+        assertNull(theme.selectedColors(theme.colorScheme(base)))
+        assertNull(null.selectedColors(base))
     }
 }

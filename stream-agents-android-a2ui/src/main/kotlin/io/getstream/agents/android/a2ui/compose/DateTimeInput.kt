@@ -210,7 +210,7 @@ private fun TimeDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = label?.let { { Text(it) } },
-        text = { TimePicker(state = state) },
+        text = { TimePicker(state = state, colors = a2uiTimePickerColors()) },
         confirmButton = {
             TextButton(onClick = { onPick(state.hour, state.minute) }) {
                 Text(stringResource(R.string.stream_ai_a2ui_ok))

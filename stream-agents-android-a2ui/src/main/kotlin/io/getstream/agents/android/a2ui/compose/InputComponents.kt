@@ -216,6 +216,7 @@ internal fun A2UIChoicePicker(scope: A2UIComponentScope) {
                         selected = value in selected,
                         onClick = { toggle(value) },
                         label = { Text(label) },
+                        colors = a2uiFilterChipColors(),
                     )
                 }
             }

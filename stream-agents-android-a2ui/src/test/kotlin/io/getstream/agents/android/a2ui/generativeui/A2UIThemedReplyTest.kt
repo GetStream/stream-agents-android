@@ -19,11 +19,16 @@ package io.getstream.agents.android.a2ui.generativeui
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TimePickerColors
 import androidx.compose.material3.Typography
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
@@ -37,6 +42,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import io.getstream.agents.android.a2ui.compose.A2UITheme
 import io.getstream.agents.android.a2ui.compose.A2UIThemed
+import io.getstream.agents.android.a2ui.compose.a2uiTimePickerColors
+import io.getstream.agents.android.ui.AIUIComponent
+import io.getstream.agents.android.ui.AIUIComponentDefinition
 import io.getstream.agents.android.ui.AIUIDocument
 import io.getstream.agents.android.ui.AIUIFormat
 import io.getstream.agents.android.ui.AIUIHost
@@ -59,6 +67,8 @@ internal class A2UIThemedReplyTest {
 
     private val errors = mutableListOf<A2UIError>()
 
+    private val appScheme = lightColorScheme()
+
     // Shows a reply with one Text, "Hello", in an app whose text on a surface is blue.
     private fun show(theme: A2UITheme?, variant: String = "body") {
         show(theme, listOf(text("root", "Hello", variant)))
@@ -67,13 +77,19 @@ internal class A2UIThemedReplyTest {
     private fun text(id: String, text: String, variant: String = "body") =
         mapOf("id" to id, "component" to "Text", "text" to text, "variant" to variant)
 
-    // Shows a reply with one surface of [components], whose root is "root".
-    private fun show(theme: A2UITheme?, components: List<Map<String, Any>>) {
+    // Shows a reply with one surface of [components], whose root is "root", in an app with
+    // [typography] and the app's own [appComponents].
+    private fun show(
+        theme: A2UITheme?,
+        components: List<Map<String, Any>>,
+        typography: Typography = Typography(),
+        appComponents: List<AIUIComponent> = emptyList(),
+    ) {
         val renderer = A2UIRenderer(theme = theme)
         val engine =
             A2UIEngine(
                 renderer = renderer,
-                host = AIUIHost(listOf(renderer)) {},
+                host = AIUIHost(listOf(renderer), components = appComponents) {},
                 onError = { error, _ -> errors.add(error) },
                 schedule = { _, _ -> },
                 scope = CoroutineScope(SupervisorJob()),
@@ -86,7 +102,7 @@ internal class A2UIThemedReplyTest {
         val document = AIUIDocument(AIUIFormat.A2UI, isStreaming = false, content = message)
         val content = engine.content(document, "m1")!!
         compose.setContent {
-            MaterialTheme {
+            MaterialTheme(colorScheme = appScheme, typography = typography) {
                 // The color of text around the reply. A surface's default is the scheme's
                 // onBackground when its background and surface roles are equal, as by default.
                 Surface(contentColor = Color.Blue) { content() }
@@ -190,6 +206,110 @@ internal class A2UIThemedReplyTest {
         }
 
         assertEquals(31.sp, styleOf("Plain").fontSize)
+    }
+
+    @Test
+    fun `a heading is drawn in the color of the theme's heading style`() {
+        val headings = listOf(TextStyle(color = Color.Magenta))
+        show(
+            A2UITheme(text = Color.Red, headings = headings),
+            listOf(text("root", "# Title\nBody")),
+        )
+
+        assertEquals(Color.Magenta, styleOf("Title").color)
+        assertEquals(Color.Red, styleOf("Body").color)
+    }
+
+    @Test
+    fun `a heading the theme gives no color is drawn in the body style's color`() {
+        val theme = A2UITheme(body = TextStyle(color = Color.Magenta))
+        show(theme, listOf(text("root", "## Title")))
+
+        assertEquals(Color.Magenta, styleOf("Title").color)
+    }
+
+    @Test
+    fun `body text is drawn in the color of the theme's body style`() {
+        show(A2UITheme(text = Color.Red, body = TextStyle(color = Color.Magenta)))
+
+        assertEquals(Color.Magenta, styleOf("Hello").color)
+    }
+
+    @Test
+    fun `a caption is drawn in the color of the theme's caption style`() {
+        val theme =
+            A2UITheme(secondaryText = Color.Green, caption = TextStyle(color = Color.Magenta))
+        show(theme, variant = "caption")
+
+        assertEquals(Color.Magenta, styleOf("Hello").color)
+    }
+
+    @Test
+    fun `a color in the app's typography does not reach themed text`() {
+        val typography = Typography(bodyMedium = TextStyle(color = Color.Magenta))
+        show(A2UITheme(text = Color.Red), listOf(text("root", "Hello")), typography = typography)
+
+        assertEquals(Color.Red, styleOf("Hello").color)
+    }
+
+    @Test
+    fun `the app's components draw in the app's look, not the theme's`() {
+        var scheme: ColorScheme? = null
+        var contentColor: Color? = null
+        val badge =
+            AIUIComponent(
+                AIUIComponentDefinition(name = "brand_badge", description = "A badge.")
+            ) { _, _ ->
+                scheme = MaterialTheme.colorScheme
+                contentColor = LocalContentColor.current
+            }
+        val theme = A2UITheme(text = Color.White, surface = Color.Black, accent = Color.Red)
+        show(
+            theme,
+            listOf(mapOf("id" to "root", "component" to "BrandBadge")),
+            appComponents = listOf(badge),
+        )
+        compose.waitForIdle()
+
+        assertEquals(Color.Blue, contentColor)
+        assertEquals(appScheme.primary, scheme?.primary)
+        assertEquals(appScheme.onSurface, scheme?.onSurface)
+        assertEquals(appScheme.surfaceContainerHighest, scheme?.surfaceContainerHighest)
+        assertTrue(errors.isEmpty())
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun `a time picker's selected hour and period are drawn in the accent`() {
+        var picker: TimePickerColors? = null
+        compose.setContent {
+            MaterialTheme(colorScheme = appScheme) {
+                A2UIThemed(A2UITheme(accent = Color.Red, onAccent = Color.Green)) {
+                    picker = a2uiTimePickerColors()
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        assertEquals(Color.Red, picker?.timeSelectorSelectedContainerColor)
+        assertEquals(Color.Green, picker?.timeSelectorSelectedContentColor)
+        assertEquals(Color.Red, picker?.periodSelectorSelectedContainerColor)
+        assertEquals(Color.Green, picker?.periodSelectorSelectedContentColor)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun `without an accent a time picker keeps its own selected colors`() {
+        var picker: TimePickerColors? = null
+        compose.setContent {
+            MaterialTheme(colorScheme = appScheme) {
+                A2UIThemed(A2UITheme(text = Color.Red)) { picker = a2uiTimePickerColors() }
+            }
+        }
+        compose.waitForIdle()
+
+        assertEquals(appScheme.primaryContainer, picker?.timeSelectorSelectedContainerColor)
+        assertEquals(appScheme.tertiaryContainer, picker?.periodSelectorSelectedContainerColor)
     }
 
     private fun styleOf(text: String): TextStyle {
