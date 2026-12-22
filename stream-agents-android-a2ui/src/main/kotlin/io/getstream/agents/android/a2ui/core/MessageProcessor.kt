@@ -668,7 +668,8 @@ internal class MessageProcessor(
     }
 
     // The properties of [component] its catalog doesn't declare, or that break their schema, and
-    // the required ones it lacks.
+    // the required ones it lacks. `@checks` is never unknown: it is held to the schema of `checks`
+    // where the component declares that, and to none elsewhere.
     private fun propertyErrors(
         component: Component,
         definition: ComponentDefinition,
@@ -690,8 +691,11 @@ internal class MessageProcessor(
             }
         for ((key, value) in component.properties) {
             val propertyPointer = "$pointer/${pointerEscape(key)}"
-            val schema = definition.properties[key]
+            val isChecks = key == Component.CHECKS_KEY
+            val schema =
+                definition.properties[key] ?: definition.properties["checks"].takeIf { isChecks }
             if (schema == null) {
+                if (isChecks) continue
                 errors +=
                     RendererError(
                         RendererError.VALIDATION_FAILED,

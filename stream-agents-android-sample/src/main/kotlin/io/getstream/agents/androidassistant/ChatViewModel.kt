@@ -85,6 +85,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val screenId = MutableStateFlow(0)
     private val failed = MutableStateFlow<String?>(null)
     private val incognito = MutableStateFlow(false)
+    private val interactive = MutableStateFlow(InteractiveUi.stored(application))
+    // Whether the conversation on screen was started with the agent's UI instructions.
+    private var shownWithUi = interactive.value
 
     /**
      * The conversation open, or null for a new one that has not been written to, or an incognito
@@ -136,16 +139,23 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         states.flatMapLatest { it.session }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Why the backend would not take a setting, or why the session stopped, or null. */
-    val failure: StateFlow<String?> =
+    val failure: StateFlow<Failure?> =
         session
             .flatMapLatest { session ->
-                if (session == null) failed
-                else
-                    combine(failed, session.failure) { setting, stopped ->
-                        setting ?: stopped?.message
+                if (session == null) {
+                    failed.map { failureOf(it, stopped = null, isIncognito = false) }
+                } else {
+                    combine(failed, session.failure, incognito) { setting, stopped, keepsNothing ->
+                        failureOf(setting, stopped?.message, keepsNothing)
                     }
+                }
             }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Puts away a failure that trying again would not change. */
+    fun dismissFailure() {
+        failed.value = null
+    }
 
     private val calling = MutableStateFlow<VoiceSession?>(null)
     private val voiceShown = MutableStateFlow(false)
@@ -207,6 +217,31 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (chosen == format.value) return
         format.value = chosen
         ReplyFormat.store(getApplication(), chosen)
+    }
+
+    /**
+     * Whether new conversations started on this phone are told the agent's UI instructions. A
+     * conversation keeps what it was started with.
+     */
+    val interactiveUi: StateFlow<Boolean> = interactive.asStateFlow()
+
+    /** Has new conversations told the agent's UI instructions, or not. */
+    fun chooseInteractiveUi(on: Boolean) {
+        interactive.value = on
+        InteractiveUi.store(getApplication(), on)
+    }
+
+    /**
+     * Applies what changed in the settings as they close: a new conversation on screen that nothing
+     * was asked in is started again if Interactive UI no longer matches it. A setting the backend
+     * refused is still shown.
+     */
+    fun closeSettings() {
+        val untouched = openedFor == null && states.value.messages.value.isEmpty()
+        if (shownWithUi == interactive.value || !untouched || voiceShown.value) return
+        val refused = failed.value
+        show(null, incognito.value)
+        failed.value = refused
     }
 
     /** Has the agent's UI wear [chosen], in every conversation, straight away. */
@@ -442,6 +477,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val sessionId = openedFor
         // Only true is sent: left out, the session is kept, as the router's default is.
         val keepsNothing = incognito.value.takeIf { it }
+        // Only false is sent: left out, the agent's UI instructions stay in.
+        val withoutUi = interactive.value.takeIf { !it }
+        shownWithUi = interactive.value
+        // The session a new conversation created, which starting again after it stopped carries
+        // on rather than creating another.
+        var created: String? = null
         val scope = screenScope
         val state =
             AgentSessionState.create(
@@ -452,7 +493,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     signIn?.authenticate(Uri.parse(url))?.getQueryParameter("status") == "connected"
                 },
             ) {
-                sessionId?.let { Assistant.agents.sessions.resume(it, tools) }
+                val resumed = sessionToResume(sessionId, created, keepsNothing != null)
+                resumed?.let { Assistant.agents.sessions.resume(it, tools) }
                     ?: Assistant.agents
                         .agent(Assistant.AGENT_NAME)
                         .sessions
@@ -461,8 +503,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                                 tools = tools,
                                 returnUrl = Assistant.RETURN_URL,
                                 incognito = keepsNothing,
+                                ui = withoutUi,
                             )
                         )
+                        .also { created = it.id }
             }
         scope.launch {
             val session = state.session.filterNotNull().first()
@@ -533,6 +577,40 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val LANDING_WAIT = 60.seconds
     }
 }
+
+/**
+ * The session a conversation's state opens again: the one it was [listed] as, or the one it
+ * [created], unless that is incognito. An incognito session has no channel to read the conversation
+ * back from, so it is created again.
+ */
+internal fun sessionToResume(listed: String?, created: String?, isIncognito: Boolean): String? =
+    listed ?: created?.takeUnless { isIncognito }
+
+/** What went wrong, as the pill over the composer says it, and what it offers to do about it. */
+data class Failure(val text: String, val remedy: Remedy) {
+    enum class Remedy {
+        /** A session that stopped is started again, carrying the conversation on. */
+        TryAgain,
+
+        /** An incognito session that stopped cannot be carried on: a new incognito chat can. */
+        NewChat,
+
+        /** Trying again would not change it, so it is only put away. */
+        Dismiss,
+    }
+}
+
+/**
+ * The failure to show: the [setting] the backend would not take first, and then why the session
+ * [stopped], which [isIncognito] decides the remedy for.
+ */
+internal fun failureOf(setting: String?, stopped: String?, isIncognito: Boolean): Failure? =
+    when {
+        setting != null -> Failure(setting, Failure.Remedy.Dismiss)
+        stopped != null ->
+            Failure(stopped, if (isIncognito) Failure.Remedy.NewChat else Failure.Remedy.TryAgain)
+        else -> null
+    }
 
 /**
  * Whether the question asked in a new conversation reached its channel: true once it has, false

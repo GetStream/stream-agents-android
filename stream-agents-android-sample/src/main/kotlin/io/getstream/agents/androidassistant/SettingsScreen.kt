@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -39,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -50,14 +52,17 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Juno's settings: how the agent writes its replies, [replyFormat], which [onReplyFormat] changes,
- * and the brand its UI wears, [brand], which [onBrand] changes. [onBack] leaves, as the system back
- * does.
+ * whether this phone's new conversations may have UI, [interactiveUi], which [onInteractiveUi]
+ * changes, and the brand its UI wears, [brand], which [onBrand] changes. [onBack] leaves, as the
+ * system back does.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     replyFormat: ReplyFormat,
     onReplyFormat: (ReplyFormat) -> Unit,
+    interactiveUi: Boolean,
+    onInteractiveUi: (Boolean) -> Unit,
     brand: Brand,
     onBrand: (Brand) -> Unit,
     onBack: () -> Unit,
@@ -109,6 +114,28 @@ fun SettingsScreen(
                         )
                     }
                 }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .toggleable(
+                            value = interactiveUi,
+                            onValueChange = onInteractiveUi,
+                            role = Role.Switch,
+                        )
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Column(Modifier.weight(1f).padding(end = 16.dp)) {
+                    Text("Interactive UI", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Off leaves the UI instructions out of this phone's new conversations, " +
+                            "so the agent is expected to answer in text.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = interactiveUi, onCheckedChange = null)
             }
             Text(
                 "Brand",

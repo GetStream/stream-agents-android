@@ -54,6 +54,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -88,6 +89,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.isUnspecified
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -133,6 +137,7 @@ import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.BulletHandler
+import com.mikepenz.markdown.model.MarkdownTypography
 import com.mikepenz.markdown.model.markdownPadding
 import com.mikepenz.markdown.model.rememberMarkdownState
 import io.getstream.agents.android.ui.internal.DefaultLinkSchemes
@@ -328,7 +333,15 @@ public fun AIMessageItem(
                                 }
                             }
                             is MarkdownSegment.LatexBlock -> {
-                                LatexBlock(expression = segment.expression, modifier = PartPadding)
+                                LatexBlock(
+                                    expression = segment.expression,
+                                    modifier = PartPadding,
+                                    textColor =
+                                        replyTextColor(
+                                            LocalStreamAIMarkdownStyle.current,
+                                            MaterialTheme.colorScheme,
+                                        ),
+                                )
                             }
                         }
                     }
@@ -435,16 +448,17 @@ private fun SourcesRow(sources: List<MessagePart.Source>, modifier: Modifier = M
 @Composable
 private fun MarkdownBody(text: String, modifier: Modifier = Modifier) {
     val colorScheme = MaterialTheme.colorScheme
+    val style = LocalStreamAIMarkdownStyle.current
     val codeBackground = streamAITokens().buttonSecondaryBackground
     val colors =
         markdownColor(
-            text = colorScheme.onSurface,
+            text = replyTextColor(style, colorScheme),
             codeBackground = codeBackground,
-            inlineCodeBackground = codeBackground,
+            inlineCodeBackground = inlineCodeFill(style, codeBackground),
             dividerColor = colorScheme.outlineVariant,
             tableBackground = colorScheme.surfaceContainerLow,
         )
-    val typography = markdownTypography()
+    val typography = replyTypography(style)
     val components = remember {
         markdownComponents(
             codeBlock = codeBlock(MaxHighlightedCodeLength),
@@ -464,6 +478,91 @@ private fun MarkdownBody(text: String, modifier: Modifier = Modifier) {
             modifier = modifier.fillMaxWidth(),
         )
     }
+}
+
+/** The color of a reply's text: the one [style] sets, or else [scheme]'s `onSurface`. */
+internal fun replyTextColor(style: StreamAIMarkdownStyle, scheme: ColorScheme): Color =
+    style.textColor.takeOrElse { scheme.onSurface }
+
+/** The fill behind inline code: the one [style] sets, or else [fallback]. */
+internal fun inlineCodeFill(style: StreamAIMarkdownStyle, fallback: Color): Color =
+    style.inlineCodeBackground.takeOrElse { fallback }
+
+/**
+ * [slot] with the fields [style]'s body text style sets merged in, and its text color on top. The
+ * renderer draws a style's own color over the text color, so the text color is put on the style. A
+ * font size in `em` becomes `sp` against [slot]'s size: the renderer turns the quote's size into
+ * dp, which only an `sp` size allows.
+ */
+internal fun replyBodyStyle(slot: TextStyle, style: StreamAIMarkdownStyle): TextStyle {
+    val merged = slot.merge(style.textStyle)
+    val size = merged.fontSize
+    val sized =
+        if (size.isEm) {
+            val base = if (slot.fontSize.isSp) slot.fontSize else DefaultFontSize
+            merged.copy(fontSize = (base.value * size.value).sp)
+        } else {
+            merged
+        }
+    val textColor = style.textColor
+    return if (textColor.isSpecified) sized.copy(color = textColor) else sized
+}
+
+/** The size Compose draws text at when nothing sets one. */
+private val DefaultFontSize = 14.sp
+
+/**
+ * The span inline code gets in reasoning: monospace with the fields [style] sets merged in, at the
+ * size of the text around it, over [background].
+ */
+internal fun reasoningCodeStyle(style: TextStyle?, background: Color): SpanStyle =
+    SpanStyle(fontFamily = FontFamily.Monospace)
+        .merge(style?.toSpanStyle()?.copy(fontSize = TextUnit.Unspecified))
+        .copy(background = background)
+
+/**
+ * The renderer's typography with the body text, text color and inline code [style] sets. Body slots
+ * and inline code keep the fields [style] leaves unset; inline code is the body text in monospace,
+ * as the renderer has it. Links follow the body text in bold and underlined, as the renderer draws
+ * them. Headings, block code and tables keep the renderer's own styles, in the text color when
+ * [style] sets one.
+ */
+@Composable
+internal fun replyTypography(style: StreamAIMarkdownStyle): MarkdownTypography {
+    val defaults = markdownTypography()
+    if (style.textColor.isUnspecified && style.textStyle == null && style.inlineCodeStyle == null) {
+        return defaults
+    }
+    val text = replyBodyStyle(defaults.text, style)
+    val textColor = style.textColor
+    fun colored(slot: TextStyle) = if (textColor.isSpecified) slot.copy(color = textColor) else slot
+    return markdownTypography(
+        h1 = colored(defaults.h1),
+        h2 = colored(defaults.h2),
+        h3 = colored(defaults.h3),
+        h4 = colored(defaults.h4),
+        h5 = colored(defaults.h5),
+        h6 = colored(defaults.h6),
+        text = text,
+        code = colored(defaults.code),
+        inlineCode = text.copy(fontFamily = FontFamily.Monospace).merge(style.inlineCodeStyle),
+        quote = replyBodyStyle(defaults.quote, style),
+        paragraph = replyBodyStyle(defaults.paragraph, style),
+        ordered = replyBodyStyle(defaults.ordered, style),
+        bullet = replyBodyStyle(defaults.bullet, style),
+        list = replyBodyStyle(defaults.list, style),
+        textLink =
+            TextLinkStyles(
+                text
+                    .copy(
+                        color = Color.Unspecified,
+                        fontWeight = FontWeight.Bold,
+                        textDecoration = TextDecoration.Underline,
+                    )
+                    .toSpanStyle()
+            ),
+        table = colored(defaults.table),
+    )
 }
 
 /**
@@ -884,17 +983,15 @@ private fun ReasoningPanel(
             LaunchedEffect(shownProse, part.isStreaming) {
                 if (part.isStreaming && following) proseScroll.scrollTo(proseScroll.maxValue)
             }
-            val codeBackground = tokens.buttonSecondaryBackground
+            val markdownStyle = LocalStreamAIMarkdownStyle.current
+            val codeBackground = inlineCodeFill(markdownStyle, tokens.buttonSecondaryBackground)
+            val codeStyle = markdownStyle.inlineCodeStyle
             val linkColor = MaterialTheme.colorScheme.primary
             val styledProse =
-                remember(shownProse, codeBackground, linkColor) {
+                remember(shownProse, codeBackground, codeStyle, linkColor) {
                     inlineMarkdown(
                         text = shownProse,
-                        codeStyle =
-                            SpanStyle(
-                                fontFamily = FontFamily.Monospace,
-                                background = codeBackground,
-                            ),
+                        codeStyle = reasoningCodeStyle(codeStyle, codeBackground),
                         linkStyle =
                             SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
                     )
