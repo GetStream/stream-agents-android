@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
@@ -48,6 +49,7 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -162,7 +164,7 @@ fun ChatScreen(
 private class AssistantComponents(
     private val viewModel: ChatViewModel,
     private val isIncognito: Boolean,
-    private val failure: String?,
+    private val failure: Failure?,
     private val title: String,
     private val canGoIncognito: Boolean,
     private val onOpenDrawer: () -> Unit,
@@ -212,6 +214,7 @@ private class AssistantComponents(
 
     @Composable
     override fun MessageComposer(params: MessageComposerParams) {
+        val isOffline by params.state.isOffline.collectAsStateWithLifecycle()
         Column(params.modifier.fillMaxWidth()) {
             failure?.let {
                 Surface(
@@ -220,12 +223,41 @@ private class AssistantComponents(
                     modifier =
                         Modifier.padding(horizontal = 16.dp).align(Alignment.CenterHorizontally),
                 ) {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 12.dp),
+                    ) {
+                        // Offline, the screen's own banner offers to try again.
+                        val offers = it.remedy == Failure.Remedy.Dismiss || !isOffline
+                        Text(
+                            it.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier =
+                                Modifier.weight(1f, fill = false)
+                                    .padding(end = if (offers) 0.dp else 12.dp)
+                                    .padding(vertical = 6.dp),
+                        )
+                        // A stopped session is carried on, with the question it could not
+                        // take, and an incognito one makes way for a new chat; a setting the
+                        // backend refused has nothing to try again.
+                        if (offers) {
+                            when (it.remedy) {
+                                Failure.Remedy.TryAgain ->
+                                    TextButton(onClick = params.state::retry) { Text("Try again") }
+                                Failure.Remedy.NewChat ->
+                                    TextButton(
+                                        onClick = { viewModel.show(null, incognito = true) }
+                                    ) {
+                                        Text("New chat")
+                                    }
+                                Failure.Remedy.Dismiss ->
+                                    TextButton(onClick = viewModel::dismissFailure) {
+                                        Text("Dismiss")
+                                    }
+                            }
+                        }
+                    }
                 }
             }
             MessageComposer(
