@@ -108,7 +108,7 @@ internal data class UpdateSessionRequest (
     /**
      * 
      *
-     * Values: none,minimal,low,medium,high,unknown_default_open_api
+     * Values: none,minimal,low,medium,high,max,unknown_default_open_api
      */
     @Serializable(with = ThinkingSerializer::class)
     internal enum class Thinking(val value: kotlin.String) {
@@ -117,6 +117,7 @@ internal data class UpdateSessionRequest (
         @SerialName(value = "low") low("low"),
         @SerialName(value = "medium") medium("medium"),
         @SerialName(value = "high") high("high"),
+        @SerialName(value = "max") max("max"),
         @SerialName(value = "unknown_default_open_api") unknown_default_open_api("unknown_default_open_api");
     }
 
