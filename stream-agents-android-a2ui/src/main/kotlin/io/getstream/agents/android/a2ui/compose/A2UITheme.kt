@@ -153,6 +153,29 @@ internal fun A2UIAppLook(content: @Composable () -> Unit) {
     }
 }
 
+/**
+ * Draws [content], what a button holds, with the colors of the theme's text styles cleared, so its
+ * text takes the button's content color. Outside a themed reply [content] draws as it is.
+ */
+@Composable
+internal fun A2UIButtonContent(content: @Composable () -> Unit) {
+    val theme = LocalA2UITheme.current
+    if (theme == null) {
+        content()
+        return
+    }
+    val cleared = remember(theme) { theme.withoutTextColors() }
+    CompositionLocalProvider(LocalA2UITheme provides cleared, content = content)
+}
+
+/** The theme with no color in its body, caption and heading styles. */
+internal fun A2UITheme.withoutTextColors(): A2UITheme =
+    copy(
+        body = body?.copy(color = Color.Unspecified),
+        caption = caption?.copy(color = Color.Unspecified),
+        headings = headings.map { it.copy(color = Color.Unspecified) },
+    )
+
 /** [base] with the roles the theme's colors stand for replaced by the ones that are set. */
 internal fun A2UITheme.colorScheme(base: ColorScheme): ColorScheme =
     base.copy(

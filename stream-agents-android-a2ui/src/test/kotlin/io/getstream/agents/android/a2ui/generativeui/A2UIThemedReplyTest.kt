@@ -176,6 +176,72 @@ internal class A2UIThemedReplyTest {
         assertEquals(Color.Red, styleOf("Go").color)
     }
 
+    private fun primaryButton(child: String) =
+        mapOf(
+            "id" to "button",
+            "component" to "Button",
+            "child" to child,
+            "variant" to "primary",
+            "action" to mapOf("event" to mapOf("name" to "go")),
+        )
+
+    private fun column(vararg children: String) =
+        mapOf("id" to "root", "component" to "Column", "children" to children.toList())
+
+    @Test
+    fun `a primary button's label takes the color on the accent, not the body style's`() {
+        val theme =
+            A2UITheme(
+                accent = Color.Black,
+                onAccent = Color.White,
+                body = TextStyle(color = Color.Black, fontSize = 21.sp),
+            )
+        show(
+            theme,
+            listOf(
+                column("button", "plain"),
+                primaryButton("label"),
+                text("label", "Go"),
+                text("plain", "Hello"),
+            ),
+        )
+
+        assertEquals(Color.White, styleOf("Go").color)
+        assertEquals(21.sp, styleOf("Go").fontSize)
+        assertEquals(Color.Black, styleOf("Hello").color)
+    }
+
+    @Test
+    fun `the heading and caption styles' colors do not reach a button's label`() {
+        val theme =
+            A2UITheme(
+                accent = Color.Black,
+                onAccent = Color.White,
+                caption = TextStyle(color = Color.Black),
+                headings = listOf(TextStyle(color = Color.Black)),
+            )
+        show(
+            theme,
+            listOf(
+                column("button", "other"),
+                primaryButton("label"),
+                text("label", "# Go"),
+                mapOf(
+                    "id" to "other",
+                    "component" to "Button",
+                    "child" to "small",
+                    "variant" to "primary",
+                    "action" to mapOf("event" to mapOf("name" to "stop")),
+                ),
+                text("small", "Stop", "caption"),
+            ),
+        )
+
+        assertEquals(Color.White, styleOf("Go").color)
+        // The caption style's color is cleared; a caption keeps its own secondary color.
+        assertEquals(appScheme.onSurfaceVariant, styleOf("Stop").color)
+    }
+
     @Test
     fun `the indication around the reply is kept`() {
         val mine = ripple(color = Color.Red)
