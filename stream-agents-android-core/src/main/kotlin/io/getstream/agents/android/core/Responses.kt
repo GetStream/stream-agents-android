@@ -216,19 +216,19 @@ internal constructor(
             )
         }
         var answer = ""
-        val thoughts = mutableListOf<ResponseItem>()
         var blocked = false
         unwind(current.id).collect { item ->
-            if (item.kind == ResponseItem.Kind.Answer && item.text.isNotEmpty()) {
-                answer = item.text
-            }
-            if (item.kind == ResponseItem.Kind.Thought) thoughts += item
+            // A refused turn's reply is recorded as blocked rather than answer, after an empty
+            // blocked item for the refusal itself.
+            val replied =
+                item.kind == ResponseItem.Kind.Answer || item.kind == ResponseItem.Kind.Blocked
+            if (replied && item.text.isNotEmpty()) answer = item.text
             if (item.kind == ResponseItem.Kind.Blocked) blocked = true
         }
         return FinalResponse(
             text = answer,
-            // Appended with nothing between them, as a live response appends its deltas.
-            reasoning = thoughts.sortedBy { it.ordinal }.joinToString("") { it.text },
+            // The router records no reasoning: a thought item is a prompt sent to a skill.
+            reasoning = "",
             isBlocked = blocked,
             isInterrupted = current.status == AgentResponse.Status.Cancelled,
         )

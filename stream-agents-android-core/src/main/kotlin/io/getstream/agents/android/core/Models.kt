@@ -197,7 +197,8 @@ public data class AgentResponse(
      * On a watched session, follows the live socket until the reply completes (including across
      * tool-call turns) and throws [AgentsException.Reported] if the model fails while answering. On
      * an unwatched session (`watch = false`) or a response from [Responses.list], waits until the
-     * turn settles and reads the answer from [Responses.items].
+     * turn settles and reads the answer from [Responses.items]. On either, a reply a guardrail
+     * refused returns the refusal.
      */
     public suspend fun await(): String {
         stream?.let {
@@ -216,8 +217,8 @@ public data class AgentResponse(
      * Throws what [await] throws: a failure is never returned as a result. On an unwatched session
      * (`watch = false`) or a response from [Responses.list], the result is built from
      * [Responses.items] once the turn settles. Those are this response's items only, and
-     * interrupted means its status is cancelled, so the reasoning and both flags can differ from
-     * what a watched session gives for the same response.
+     * interrupted means its status is cancelled, so both flags can differ from what a watched
+     * session gives for the same response. The reasoning is empty there: it is not recorded.
      */
     public suspend fun awaitResult(): FinalResponse {
         stream?.let {
@@ -294,7 +295,10 @@ public class FinalResponse
 internal constructor(
     /** The agent's final answer: what [AgentResponse.await] returns. */
     public val text: String,
-    /** What the model thought before answering, as it was written, or empty. */
+    /**
+     * What the model thought before answering, as it was written, or empty. Always empty when read
+     * from [Responses.items], which do not record it.
+     */
     public val reasoning: String,
     /**
      * Whether a guardrail refused something while the response ran; [text] is then usually the
