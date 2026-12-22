@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.Layout
@@ -176,6 +177,8 @@ internal fun SuggestionStack(
                             .then(if (open) Modifier.clearAndSetSemantics {} else Modifier)
                 ) {
                     header()
+                    // Fading out, the header is still placed; this keeps taps from its buttons.
+                    if (open) Box(Modifier.matchParentSize().pointerInput(Unit) {})
                 }
                 suggestions.forEachIndexed { index, suggestion ->
                     val isPicked = picked == index
@@ -236,7 +239,11 @@ internal fun SuggestionStack(
             val moving = picked ?: travelling
             val scrollY = scroll.value
             layout(width, max(viewport, listHeight)) {
-                headerPlaceable.place((width - headerPlaceable.width) / 2, scrollY + restTop)
+                // Fully open, the header stays composed, keeping its state, but is not placed:
+                // nothing under the list takes taps.
+                if (p < 1f) {
+                    headerPlaceable.place((width - headerPlaceable.width) / 2, scrollY + restTop)
+                }
                 val listTops = IntArray(cards.size)
                 var top = padding
                 expanded.forEachIndexed { index, height ->

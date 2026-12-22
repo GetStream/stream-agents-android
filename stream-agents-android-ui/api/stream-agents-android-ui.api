@@ -431,6 +431,12 @@ public final class io/getstream/agents/android/ui/ComposableSingletons$OfflineSt
 	public final fun getLambda$-715991459$stream_agents_android_ui_release ()Lkotlin/jvm/functions/Function3;
 }
 
+public final class io/getstream/agents/android/ui/ComposableSingletons$SuggestionCardDeckKt {
+	public static final field INSTANCE Lio/getstream/agents/android/ui/ComposableSingletons$SuggestionCardDeckKt;
+	public fun <init> ()V
+	public final fun getLambda$-330737776$stream_agents_android_ui_release ()Lkotlin/jvm/functions/Function2;
+}
+
 public final class io/getstream/agents/android/ui/ComposableSingletons$SuggestionStackKt {
 	public static final field INSTANCE Lio/getstream/agents/android/ui/ComposableSingletons$SuggestionStackKt;
 	public fun <init> ()V
@@ -867,6 +873,10 @@ public final class io/getstream/agents/android/ui/Suggestion {
 	public final fun getTitle ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/getstream/agents/android/ui/SuggestionCardDeckKt {
+	public static final fun SuggestionCardDeck (Ljava/util/List;ZLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZLkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class io/getstream/agents/android/ui/SuggestionsKt {
