@@ -15,6 +15,10 @@
     limitations under the License.
 -->
 <resources>
-    <!-- The approval card's decline -->
+    <!-- The dialog asking for the microphone before a call, and the approval card's decline -->
+    <string name="stream_ai_voice_permission_title">Talk to %1$s</string>
+    <string name="stream_ai_voice_permission_body">Allow microphone access so the agent can hear you. Audio is only used during the call.</string>
+    <string name="stream_ai_voice_permission_continue">Continue</string>
+    <string name="stream_ai_voice_permission_not_now">Not now</string>
     <string name="stream_ai_voice_tool_action_dont_allow">Don\'t Allow</string>
 </resources>
