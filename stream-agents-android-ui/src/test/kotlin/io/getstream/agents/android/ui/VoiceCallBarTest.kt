@@ -221,7 +221,7 @@ class VoiceCallBarTest {
         session: AgentSession,
         onReturnToCall: (() -> Unit)?,
         factory: AgentSessionComponentFactory = ScreenParts,
-        insets: WindowInsets = WindowInsets.safeDrawing,
+        insets: WindowInsets? = null,
     ) {
         val state = screenState(session)
         compose.setContent {
@@ -229,7 +229,7 @@ class VoiceCallBarTest {
                 AgentSessionScreen(
                     state = state,
                     componentFactory = factory,
-                    contentWindowInsets = insets,
+                    contentWindowInsets = insets ?: WindowInsets.safeDrawing,
                     onReturnToCall = onReturnToCall,
                 )
             }
