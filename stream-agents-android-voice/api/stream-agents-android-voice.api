@@ -237,6 +237,11 @@ public final class io/getstream/agents/android/voice/VoiceIndicatorParams {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/getstream/agents/android/voice/VoicePermissionKt {
+	public static final fun VoicePermissionDialog (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Ljava/lang/String;Landroidx/compose/runtime/Composer;II)V
+	public static final fun rememberVoicePermissionRequest (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Ljava/lang/String;Landroidx/compose/runtime/Composer;II)Lkotlin/jvm/functions/Function0;
+}
+
 public final class io/getstream/agents/android/voice/VoiceScreenKt {
 	public static final fun VoiceControls (Lio/getstream/agents/android/voice/VoiceState;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
 	public static final fun VoiceIndicator (Lio/getstream/agents/android/voice/CallConnectionState;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Lio/getstream/agents/android/voice/VoiceVisual;Ljava/util/List;Ljava/util/List;ZLandroidx/compose/runtime/Composer;II)V
