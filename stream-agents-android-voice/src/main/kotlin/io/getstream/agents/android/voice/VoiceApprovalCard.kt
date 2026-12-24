@@ -342,6 +342,7 @@ private fun VoiceToolArguments(text: String, tokens: StreamAITokens) {
                         .heightIn(max = VoiceToolArgumentsMaxHeight)
                         .clip(MaterialTheme.shapes.small)
                         .background(tokens.surfaceCard)
+                        .border(1.dp, tokens.borderSubtleSolid, MaterialTheme.shapes.small)
                         .verticalScroll(rememberScrollState())
                         .padding(8.dp)
             ) {
