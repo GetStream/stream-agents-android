@@ -17,6 +17,7 @@
 package io.getstream.agents.android.voice
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -93,6 +94,23 @@ class VoiceToolApprovalCardTest {
             .assertExists()
         compose.onNode(hasText("What it sends")).assertExists()
         compose.onNode(hasText("Amsterdam", substring = true)).assertExists()
+    }
+
+    @Test
+    fun `while the decision is sent neither button can be pressed`() {
+        compose.setContent {
+            VoiceToolApprovalCard(
+                approval =
+                    VoiceToolApproval(
+                        title = "Allow Weather to use your location?",
+                        isSending = true,
+                    ),
+                onDecide = {},
+            )
+        }
+
+        compose.onNode(hasText("Don't Allow") and hasClickAction()).assertIsNotEnabled()
+        compose.onNode(hasText("Allow") and hasClickAction()).assertIsNotEnabled()
     }
 
     @Test
