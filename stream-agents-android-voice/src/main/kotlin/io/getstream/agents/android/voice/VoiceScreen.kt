@@ -23,11 +23,14 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -292,24 +295,35 @@ internal fun VoiceFeedbackSlot(state: VoiceState, factory: VoiceComponentFactory
     }
 }
 
-/** The waiting line under the captions, while the agent has put something in the chat. */
+/**
+ * The waiting line under the captions, while the agent has put something in the chat. It grows in
+ * and out, so the glow above it glides rather than jumps.
+ */
 @Composable
-internal fun VoiceWaitingSlot(
+private fun VoiceWaitingSlot(
     state: VoiceState,
     factory: VoiceComponentFactory,
     onOpenChat: () -> Unit,
 ) {
     val hasWaitingInChat by state.hasWaitingInChat.collectAsStateWithLifecycle()
-    if (hasWaitingInChat) {
-        Spacer(Modifier.height(8.dp))
-        factory.WaitingCaption(
-            VoiceWaitingCaptionParams(
-                onClick = {
-                    state.chatOpened()
-                    onOpenChat()
-                }
+    val animationsEnabled = rememberAnimationsEnabled()
+    AnimatedVisibility(
+        visible = hasWaitingInChat,
+        enter = if (animationsEnabled) expandVertically() + fadeIn() else EnterTransition.None,
+        exit = if (animationsEnabled) shrinkVertically() + fadeOut() else ExitTransition.None,
+        label = "voice-waiting-line",
+    ) {
+        Column {
+            Spacer(Modifier.height(8.dp))
+            factory.WaitingCaption(
+                VoiceWaitingCaptionParams(
+                    onClick = {
+                        state.chatOpened()
+                        onOpenChat()
+                    }
+                )
             )
-        )
+        }
     }
 }
 
