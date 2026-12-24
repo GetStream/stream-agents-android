@@ -135,7 +135,8 @@ class VoiceCallRecorderTest {
         val recorder = VoiceCallRecorder()
         val shown = assertNotNull(recorder.connected(at = 1_000L, ::call))
 
-        val ending = recorder.failed(AgentsException.Transport(IOException("lost")), endedAt, 2_000L)
+        val ending =
+            recorder.failed(AgentsException.Transport(IOException("lost")), endedAt, 2_000L)
 
         assertSame(shown, ending.detach)
         assertNull(recorder.connected(at = 3_000L, ::call))

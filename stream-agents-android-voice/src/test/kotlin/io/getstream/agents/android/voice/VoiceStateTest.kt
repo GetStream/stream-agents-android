@@ -555,7 +555,11 @@ class VoiceStateTest {
 
             state.hangUp()
             delay(200)
-            assertEquals(1, session.voiceCalls.value.size, "leaving a failed call recorded it again")
+            assertEquals(
+                1,
+                session.voiceCalls.value.size,
+                "leaving a failed call recorded it again",
+            )
         }
 
     @Test

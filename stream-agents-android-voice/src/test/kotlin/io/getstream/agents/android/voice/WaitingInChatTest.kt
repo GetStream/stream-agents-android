@@ -90,9 +90,11 @@ class WaitingInChatTest {
         val waiting = AgentEvent.ToolCallState.Status.Waiting
         val turns = listOf(withCall("t1", "c1", waiting), withCall("t2", "c2", waiting))
 
-        assertEquals(setOf("t2"), waitingInChat(turns, before = emptySet(), approvals = setOf("c1")))
-        val running =
-            listOf(withCall("t3", "c3", AgentEvent.ToolCallState.Status.InProgress))
+        assertEquals(
+            setOf("t2"),
+            waitingInChat(turns, before = emptySet(), approvals = setOf("c1")),
+        )
+        val running = listOf(withCall("t3", "c3", AgentEvent.ToolCallState.Status.InProgress))
         assertEquals(
             emptySet(),
             waitingInChat(running, before = emptySet(), approvals = emptySet()),

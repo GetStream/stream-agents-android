@@ -196,8 +196,8 @@ internal constructor(
      */
     public val connectedAt: StateFlow<Long?>,
     /**
-     * Whether the agent has put something in the chat since the person last spoke, typed or
-     * tapped: interactive UI on a reply, or a tool call waiting on the person there. Cleared by
+     * Whether the agent has put something in the chat since the person last spoke, typed or tapped:
+     * interactive UI on a reply, or a tool call waiting on the person there. Cleared by
      * [chatOpened] or any turn of the person's, and when the call is left.
      */
     public val hasWaitingInChat: StateFlow<Boolean>,
@@ -299,8 +299,8 @@ internal constructor(
         }
 
         /**
-         * [conversation] is the session a start that never made a voice session is recorded on,
-         * or null when there is none to record on.
+         * [conversation] is the session a start that never made a voice session is recorded on, or
+         * null when there is none to record on.
          */
         internal fun createInternal(
             scope: CoroutineScope,
@@ -586,7 +586,9 @@ private class LiveVoiceController(
                         .collect { waitingFlow.value = it }
                 }
                 launch {
-                    combine(waitingFlow, seenFlow) { waiting, seen -> (waiting - seen).isNotEmpty() }
+                    combine(waitingFlow, seenFlow) { waiting, seen ->
+                            (waiting - seen).isNotEmpty()
+                        }
                         .collect { hasWaitingInChatFlow.value = it }
                 }
 
@@ -864,9 +866,9 @@ private class LiveVoiceController(
                         voice?.leave()
                         onLeave?.invoke()
                     }
-                    recording
-                        ?.left(Clock.System.now(), SystemClock.elapsedRealtime())
-                        ?.let { (voice?.session ?: conversation?.invoke())?.recordCall(it) }
+                    recording?.left(Clock.System.now(), SystemClock.elapsedRealtime())?.let {
+                        (voice?.session ?: conversation?.invoke())?.recordCall(it)
+                    }
                 }
             }
     }
