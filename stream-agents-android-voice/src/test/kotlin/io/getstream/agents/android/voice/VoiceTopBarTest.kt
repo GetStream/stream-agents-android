@@ -18,15 +18,25 @@ package io.getstream.agents.android.voice
 
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
+import java.time.Duration
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 
 /** The call screen's header: a title over the call's state or its time. */
 @RunWith(RobolectricTestRunner::class)
@@ -46,7 +56,7 @@ class VoiceTopBarTest {
     }
 
     @Test
-    fun `once connected it reads Voice chat and the time since the call connected`() {
+    fun `once connected it reads Voice chat and the time since the call connected, each second`() {
         val state =
             VoiceState.preview(
                 phase = CallConnectionState.Listening,
@@ -55,21 +65,43 @@ class VoiceTopBarTest {
 
         compose.setContent { VoiceTopBar(state = state) }
 
-        compose.waitUntil(TIMEOUT_MS) {
-            compose
-                .onAllNodes(hasText("Voice chat · ", substring = true))
-                .fetchSemanticsNodes()
-                .isNotEmpty()
-        }
-        val subtitle =
-            compose
-                .onNode(hasText("Voice chat · ", substring = true))
-                .fetchSemanticsNode()
-                .config[SemanticsProperties.Text]
-                .joinToString { it.text }
-        // 42 seconds, or a little more if the clock moved while the test ran.
-        assertTrue(Regex("Voice chat · 00:4[2-9]").matches(subtitle), subtitle)
+        // Robolectric's clock stands still until the test moves it.
+        compose.onNode(hasText("Voice chat · 00:42")).assertExists()
         compose.onNode(hasText("Connecting…")).assertDoesNotExist()
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+        compose.mainClock.advanceTimeBy(1_000L)
+        compose.waitUntil(TIMEOUT_MS) {
+            compose.onAllNodes(hasText("Voice chat · 00:43")).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun `the header pads for the insets it is given`() {
+        val state = VoiceState.preview(phase = CallConnectionState.Connecting, connectedAt = null)
+
+        compose.setContent {
+            Column {
+                VoiceTopBar(
+                    state = state,
+                    windowInsets = WindowInsets(0),
+                    modifier = Modifier.testTag("none"),
+                )
+                val screenInsets = WindowInsets(top = 40.dp)
+                CompositionLocalProvider(LocalVoiceScreenInsets provides screenInsets) {
+                    VoiceComponentFactory.Default.TopBar(VoiceTopBarParams(state))
+                }
+            }
+        }
+
+        val none = compose.onNodeWithTag("none").getUnclippedBoundsInRoot()
+        val screen = compose.onAllNodes(hasText("Assistant"))[1].getUnclippedBoundsInRoot()
+        // The default top bar takes the screen's top inset above its title.
+        assertEquals(
+            (none.bottom + 40.dp + 12.dp).value,
+            screen.top.value,
+            absoluteTolerance = 1f,
+        )
     }
 
     @Test

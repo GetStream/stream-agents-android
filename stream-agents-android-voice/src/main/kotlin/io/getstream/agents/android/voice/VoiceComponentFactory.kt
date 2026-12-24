@@ -16,6 +16,9 @@
 
 package io.getstream.agents.android.voice
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -107,10 +110,14 @@ public data class VoiceToolApprovalParams(
  */
 @Stable
 public interface VoiceComponentFactory {
-    /** The screen's top bar: [VoiceTopBar] by default. */
+    /**
+     * The screen's top bar: [VoiceTopBar] by default, padded for the top and sides of the screen's
+     * `contentWindowInsets`.
+     */
     @Composable
     public fun TopBar(params: VoiceTopBarParams) {
-        VoiceTopBar(state = params.state)
+        val screenInsets = LocalVoiceScreenInsets.current ?: WindowInsets.safeDrawing
+        VoiceTopBar(state = params.state, windowInsets = screenInsets.only(VoiceTopBarInsetSides))
     }
 
     /**

@@ -128,7 +128,11 @@ public fun VoiceScreen(
             modifier = modifier,
             containerColor = containerColor,
             contentWindowInsets = contentWindowInsets,
-            topBar = { factory.TopBar(VoiceTopBarParams(state = state)) },
+            topBar = {
+                CompositionLocalProvider(LocalVoiceScreenInsets provides contentWindowInsets) {
+                    factory.TopBar(VoiceTopBarParams(state = state))
+                }
+            },
             bottomBar = {
                 factory.Controls(VoiceControlsParams(state = state, onStart = startWithPermission))
             },

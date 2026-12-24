@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -53,12 +54,16 @@ import io.getstream.agents.android.ui.rememberCallDuration
  *
  * Use it in a [VoiceComponentFactory.TopBar] override to show another title, such as the agent's
  * name.
+ *
+ * @param windowInsets The insets the header pads for. On [VoiceScreen] the default top bar takes
+ *   the top and sides of the screen's `contentWindowInsets`.
  */
 @Composable
 public fun VoiceTopBar(
     state: VoiceState,
     modifier: Modifier = Modifier,
     title: String = stringResource(R.string.stream_ai_voice_title_default),
+    windowInsets: WindowInsets = WindowInsets.safeDrawing.only(VoiceTopBarInsetSides),
 ) {
     val phase by state.phase.collectAsStateWithLifecycle()
     val connectedAt by state.connectedAt.collectAsStateWithLifecycle()
@@ -68,7 +73,7 @@ public fun VoiceTopBar(
         modifier =
             modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(HeaderInsetSides))
+                .windowInsetsPadding(windowInsets)
                 .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -109,4 +114,12 @@ public fun VoiceTopBar(
     }
 }
 
-private val HeaderInsetSides = WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+/** The sides of the screen's insets the header pads for. */
+internal val VoiceTopBarInsetSides: WindowInsetsSides =
+    WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+
+/**
+ * The window insets of the [VoiceScreen] around the top bar, which its default [VoiceTopBar] takes
+ * the top and sides of.
+ */
+internal val LocalVoiceScreenInsets = staticCompositionLocalOf<WindowInsets?> { null }
