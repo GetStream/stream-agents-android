@@ -387,7 +387,7 @@ private class LiveSessionController(
                         }
                     // Started with the first session and kept until closed, so the rows stay when a
                     // retry opens another session.
-                    if (voiceCallsJob == null) {
+                    if (voiceCallsJob == null && !closed) {
                         voiceCallsJob =
                             followVoiceCalls(
                                 session = sessionFlow,
