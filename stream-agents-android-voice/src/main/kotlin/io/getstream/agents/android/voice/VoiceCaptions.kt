@@ -137,9 +137,9 @@ internal class VoiceCaptionTracker {
 /**
  * The captions band at the bottom of [VoiceScreen]: the words being said, the person's and the
  * agent's alike, two lines at a time. While nothing is said it shows the call's state from [phase]
- * and [isMuted]: "You're muted", else "Connecting…", else "Thinking…" (also while the agent
- * works); otherwise nothing. It keeps the height of two lines, so the indicator above it never
- * jumps as captions appear and fade.
+ * and [isMuted]: "You're muted", else "Connecting…", else "Thinking…" (also while the agent works);
+ * otherwise nothing. It keeps the height of two lines, so the indicator above it never jumps as
+ * captions appear and fade.
  */
 @Composable
 public fun VoiceCaptions(

@@ -48,8 +48,8 @@ import io.getstream.agents.android.ui.rememberCallDuration
 
 /**
  * The call screen's header, [VoiceScreen]'s default top bar: [title] over "Connecting…" while the
- * call connects, then "Voice chat · mm:ss", the time since it connected
- * ([VoiceState.connectedAt]). There is no second line while no call runs or after a call failed.
+ * call connects, then "Voice chat · mm:ss", the time since it connected ([VoiceState.connectedAt]).
+ * There is no second line while no call runs or after a call failed.
  *
  * Use it in a [VoiceComponentFactory.TopBar] override to show another title, such as the agent's
  * name.
