@@ -106,6 +106,8 @@ internal constructor(
     internal val isLoadingOlderMessages: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow(),
     /** Whether the latest stored message carries its reply's tool steps ([carriesToolSteps]). */
     internal val latestCarriesToolSteps: StateFlow<Boolean> = MutableStateFlow(false),
+    /** The calls this device had on the conversation, each placed after a message. */
+    internal val voiceCallRows: StateFlow<List<VoiceCallRow>> = MutableStateFlow(emptyList()),
 ) {
     /**
      * Creates an agent response for [text] and optional local [attachments] (photos and/or audio).
@@ -321,6 +323,7 @@ private class LiveSessionController(
     private val isOfflineFlow = MutableStateFlow(false)
     private val activeToolCallsFlow = MutableStateFlow<List<ToolCall>>(emptyList())
     private val latestCarriesToolStepsFlow = MutableStateFlow(false)
+    private val voiceCallRowsFlow = MutableStateFlow<List<VoiceCallRow>>(emptyList())
     private val observedToolStarts = HashMap<String, Long>()
 
     private val messagesFlow = MutableStateFlow<List<AIMessage>>(emptyList())
@@ -347,6 +350,7 @@ private class LiveSessionController(
     private var engineScope: CoroutineScope? = null
     private var toolCallsJob: Job? = null
     private var connectivityJob: Job? = null
+    private var voiceCallsJob: Job? = null
 
     init {
         scope.coroutineContext[Job]?.invokeOnCompletion { close() }
@@ -381,6 +385,17 @@ private class LiveSessionController(
                             sessionFlow.value = made
                             made
                         }
+                    // Started with the first session and kept until closed, so the rows stay when a
+                    // retry opens another session.
+                    if (voiceCallsJob == null) {
+                        voiceCallsJob =
+                            followVoiceCalls(
+                                session = sessionFlow,
+                                messages = messagesFlow,
+                                rows = voiceCallRowsFlow,
+                                scope = scope,
+                            )
+                    }
                     val context =
                         if (session.session.conversationId.isNotEmpty()) {
                             resolveContext(session)
@@ -627,6 +642,7 @@ private class LiveSessionController(
         closed = true
         connectJob?.cancel()
         stopFollowing()
+        voiceCallsJob?.cancel()
         val session = sessionFlow.value ?: return
         sessionFlow.value = null
         release(session)
@@ -672,6 +688,7 @@ private class LiveSessionController(
             closeAction = ::close,
             isLoadingOlderMessages = loadingOlderFlow.asStateFlow(),
             latestCarriesToolSteps = latestCarriesToolStepsFlow.asStateFlow(),
+            voiceCallRows = voiceCallRowsFlow.asStateFlow(),
         )
 }
 
