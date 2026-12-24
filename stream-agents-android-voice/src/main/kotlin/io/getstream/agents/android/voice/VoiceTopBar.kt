@@ -70,11 +70,7 @@ public fun VoiceTopBar(
     val tokens = currentStreamAITokens()
 
     Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(windowInsets)
-                .padding(12.dp),
+        modifier = modifier.fillMaxWidth().windowInsetsPadding(windowInsets).padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(

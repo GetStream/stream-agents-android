@@ -137,9 +137,11 @@ class VoiceCaptionsTest {
         }
 
         val results = mutableListOf<TextLayoutResult>()
-        compose
-            .onNode(hasText("Two tables\nat eight"))
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        compose.onNode(hasText("Two tables\nat eight")).performSemanticsAction(
+            SemanticsActions.GetTextLayoutResult
+        ) {
+            it(results)
+        }
         val layout = results.single()
         assertEquals(2, layout.lineCount)
         assertFalse(layout.didOverflowHeight)

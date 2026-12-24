@@ -97,11 +97,7 @@ class VoiceTopBarTest {
         val none = compose.onNodeWithTag("none").getUnclippedBoundsInRoot()
         val screen = compose.onAllNodes(hasText("Assistant"))[1].getUnclippedBoundsInRoot()
         // The default top bar takes the screen's top inset above its title.
-        assertEquals(
-            (none.bottom + 40.dp + 12.dp).value,
-            screen.top.value,
-            absoluteTolerance = 1f,
-        )
+        assertEquals((none.bottom + 40.dp + 12.dp).value, screen.top.value, absoluteTolerance = 1f)
     }
 
     @Test
