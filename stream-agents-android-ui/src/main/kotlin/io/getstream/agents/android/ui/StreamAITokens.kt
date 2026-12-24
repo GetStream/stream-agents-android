@@ -31,7 +31,8 @@ import java.util.WeakHashMap
  * Semantic colours the AI components draw with, resolved from the active colour scheme.
  *
  * Elevation 3 is two shadow layers: [shadowElevation3] (y 4, blur 12) under
- * [shadowElevation3Ambient] (y 2, blur 6). [reasoningRule] is the same colour as [textDisabled].
+ * [shadowElevation3Ambient] (y 2, blur 6). [shadowColor] tints the system elevation shadows.
+ * [reasoningRule] is the same colour as [textDisabled].
  */
 @Immutable
 internal data class StreamAITokens(
@@ -60,6 +61,7 @@ internal data class StreamAITokens(
     val shadowElevation2: Color,
     val shadowElevation3: Color,
     val shadowElevation3Ambient: Color,
+    val shadowColor: Color,
 )
 
 /** Token sets for the default schemes, and a derivation for any other scheme. */
@@ -88,9 +90,10 @@ internal object StreamAITokenDefaults {
             reasoningRule = Color(0xFFA3ACBA),
             spinnerArc = Color(0xFF005FFF),
             error = Color(0xFFD90D10),
-            shadowElevation2 = Color.Black.copy(alpha = 0.14f),
-            shadowElevation3 = Color.Black.copy(alpha = 0.24f),
-            shadowElevation3Ambient = Color.Black.copy(alpha = 0.16f),
+            shadowElevation2 = Color.Black.copy(alpha = 0.06f),
+            shadowElevation3 = Color.Black.copy(alpha = 0.11f),
+            shadowElevation3Ambient = Color.Black.copy(alpha = 0.07f),
+            shadowColor = Color.Black.copy(alpha = 0.45f),
         )
 
     val Dark: StreamAITokens =
@@ -120,6 +123,7 @@ internal object StreamAITokenDefaults {
             shadowElevation2 = Color.Black.copy(alpha = 0.22f),
             shadowElevation3 = Color.Black.copy(alpha = 0.32f),
             shadowElevation3Ambient = Color.Black.copy(alpha = 0.22f),
+            shadowColor = Color.Black,
         )
 
     /** Derives tokens from [scheme] so a custom brand keeps its own colours. */
@@ -150,9 +154,10 @@ internal object StreamAITokenDefaults {
             reasoningRule = textDisabled,
             spinnerArc = if (dark) scheme.onSurface else scheme.primary,
             error = scheme.error,
-            shadowElevation2 = Color.Black.copy(alpha = if (dark) 0.22f else 0.14f),
-            shadowElevation3 = Color.Black.copy(alpha = if (dark) 0.32f else 0.24f),
-            shadowElevation3Ambient = Color.Black.copy(alpha = if (dark) 0.22f else 0.16f),
+            shadowElevation2 = Color.Black.copy(alpha = if (dark) 0.22f else 0.06f),
+            shadowElevation3 = Color.Black.copy(alpha = if (dark) 0.32f else 0.11f),
+            shadowElevation3Ambient = Color.Black.copy(alpha = if (dark) 0.22f else 0.07f),
+            shadowColor = if (dark) Color.Black else Color.Black.copy(alpha = 0.45f),
         )
     }
 }
