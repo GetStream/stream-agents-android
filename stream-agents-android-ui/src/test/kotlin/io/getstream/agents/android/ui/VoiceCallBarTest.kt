@@ -21,8 +21,10 @@ package io.getstream.agents.android.ui
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -33,11 +35,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.getstream.agents.android.core.ActiveVoiceCall
 import io.getstream.agents.android.core.AgentSession
 import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.StreamAgents
+import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -120,6 +124,27 @@ class VoiceCallBarTest {
     }
 
     @Test
+    fun `under an empty top bar the bar keeps clear of the top inset`() {
+        val session = openSession()
+        session.attachCall(call())
+        showScreen(session, onReturnToCall = { returns++ }, factory = ListOnly, insets = TopInset)
+
+        val bar = compose.onNodeWithText(Title).getBoundsInRoot()
+        val list = compose.onNodeWithTag(ListTag).getBoundsInRoot()
+        assertNear(24.dp, bar.top)
+        assertTrue(list.top >= bar.bottom, "list $list, bar $bar")
+    }
+
+    @Test
+    fun `with no bar and an empty top bar the list keeps the top inset`() {
+        val session = openSession()
+        showScreen(session, onReturnToCall = { returns++ }, factory = ListOnly, insets = TopInset)
+
+        compose.onNodeWithText(Title).assertDoesNotExist()
+        assertNear(24.dp, compose.onNodeWithTag(ListTag).getBoundsInRoot().top)
+    }
+
+    @Test
     fun `tapping the bar returns to the call`() {
         showBar()
 
@@ -192,18 +217,28 @@ class VoiceCallBarTest {
         return runBlocking { agents.agent("concierge").chat() }.also { session = it }
     }
 
-    private fun showScreen(session: AgentSession, onReturnToCall: (() -> Unit)?) {
+    private fun showScreen(
+        session: AgentSession,
+        onReturnToCall: (() -> Unit)?,
+        factory: AgentSessionComponentFactory = ScreenParts,
+        insets: WindowInsets = WindowInsets.safeDrawing,
+    ) {
         val state = screenState(session)
         compose.setContent {
             StreamAITheme {
                 AgentSessionScreen(
                     state = state,
-                    componentFactory = ScreenParts,
+                    componentFactory = factory,
+                    contentWindowInsets = insets,
                     onReturnToCall = onReturnToCall,
                 )
             }
         }
         compose.waitForIdle()
+    }
+
+    private fun assertNear(expected: Dp, actual: Dp) {
+        assertTrue(abs(expected.value - actual.value) < 1f, "expected $expected, was $actual")
     }
 
     private fun screenState(session: AgentSession): AgentSessionState {
@@ -245,7 +280,17 @@ class VoiceCallBarTest {
         }
     }
 
+    /** The default parts, so the top bar is empty, with a list that is easy to find. */
+    private object ListOnly : AgentSessionComponentFactory {
+        @Composable
+        override fun MessageList(params: MessageListParams) {
+            Box(modifier = params.modifier.testTag(ListTag))
+        }
+    }
+
     private companion object {
+        val TopInset = WindowInsets(top = 24.dp)
+
         const val Title = "In voice call"
         const val Mute = "Mute"
         const val Unmute = "Unmute"
