@@ -426,7 +426,7 @@ public final class io/getstream/agents/android/voice/VoiceToolCallsParams {
 }
 
 public final class io/getstream/agents/android/voice/VoiceTopBarKt {
-	public static final fun VoiceTopBar (Lio/getstream/agents/android/voice/VoiceState;Landroidx/compose/ui/Modifier;Ljava/lang/String;Landroidx/compose/runtime/Composer;II)V
+	public static final fun VoiceTopBar (Lio/getstream/agents/android/voice/VoiceState;Landroidx/compose/ui/Modifier;Ljava/lang/String;Landroidx/compose/foundation/layout/WindowInsets;Landroidx/compose/runtime/Composer;II)V
 }
 
 public final class io/getstream/agents/android/voice/VoiceTopBarParams {
