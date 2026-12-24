@@ -61,7 +61,7 @@ public class VoiceCallRecord(
         Ended,
         /** It was left before it connected. */
         Cancelled,
-        /** It never connected, or it stopped some other way, such as a lost connection or socket. */
+        /** It never connected, or stopped some other way, such as a lost connection or socket. */
         Failed,
     }
 
