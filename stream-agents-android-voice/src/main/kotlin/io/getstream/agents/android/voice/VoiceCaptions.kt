@@ -193,8 +193,16 @@ public fun VoiceCaptions(
             textAlign = TextAlign.Center,
         )
     val measurer = rememberTextMeasurer()
-    // Two lines and the band's padding, at the person's font size.
-    val reserved = with(LocalDensity.current) { style.lineHeight.toDp() } * 2 + BAND_PADDING_Y * 2
+    // Two lines laid out as the band lays them out, so at the person's font size and with each
+    // line rounded up to whole pixels as the text's own layout does, plus the band's padding.
+    val density = LocalDensity.current
+    val reserved =
+        remember(measurer, style, density) {
+            with(density) {
+                val twoLines = measurer.measure(TWO_LINES, style).size.height
+                (twoLines + BAND_PADDING_Y.roundToPx() * 2).toDp()
+            }
+        }
 
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth().height(reserved),
@@ -255,3 +263,4 @@ private class ShownCaption {
 
 private val BAND_PADDING = 16.dp
 private val BAND_PADDING_Y = 12.dp
+private const val TWO_LINES = "A\nA"
