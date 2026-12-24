@@ -58,7 +58,11 @@ public fun VoiceWaitingCaption(onClick: () -> Unit, modifier: Modifier = Modifie
                 .heightIn(min = 48.dp)
                 .clip(shape)
                 .background(tokens.surfaceSubtle, shape)
-                .clickable(role = Role.Button, onClick = onClick)
+                .clickable(
+                    onClickLabel = stringResource(R.string.stream_ai_voice_open_chat),
+                    role = Role.Button,
+                    onClick = onClick,
+                )
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
