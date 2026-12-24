@@ -268,7 +268,8 @@ for the router, Stream Chat and the voice call. There is no call token and no cr
   `give(kind, client)` records an app's own. Both are `@InternalAgentsApi`.
 - `agents.disconnect()` closes only what was built. Leaving a call or closing a session
   disconnects nothing; the next session reuses the client.
-- The chat socket connects for `chat` and `video`, so a voice join names its connection id
+- The chat socket connects for `chat`, and for `video` too when the app built `Backend` with
+  `calls = true`, so a voice join names its connection id
   (`Backend.coordinatorConnectionId()`) when one is open. A join never opens or waits for one.
 - A hand-written type that holds a token (`StreamCredentials`, `Guest`) overrides `toString()` to
   show it as `[redacted]` (`REDACTED`), since a data class prints every field. The generated

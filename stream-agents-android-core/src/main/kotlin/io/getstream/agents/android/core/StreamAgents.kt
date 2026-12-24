@@ -64,7 +64,8 @@ public class StreamAgents(
         context: Context? = null,
         appId: String = "",
         organizationId: String = "",
-    ) : this(Backend(url, customerId, apiKey, okHttpClient, appId, organizationId), context)
+        calls: Boolean = false,
+    ) : this(Backend(url, customerId, apiKey, okHttpClient, appId, organizationId, calls), context)
 
     init {
         if (context != null) backend.appContext = context.applicationContext ?: context

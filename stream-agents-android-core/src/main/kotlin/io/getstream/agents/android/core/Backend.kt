@@ -120,6 +120,12 @@ public class Backend(
      * router.
      */
     public val organizationId: String = "",
+    /**
+     * Whether this app joins Stream Video calls. The Stream Chat socket is then connected for video
+     * too, so a call joined from this device can name it; without calls it is connected for chat
+     * alone.
+     */
+    public val calls: Boolean = false,
 ) : AutoCloseable {
     /** The app identifier placed in unsigned `noauth` JWTs, or empty. */
     public val appId: String
@@ -581,8 +587,8 @@ public class Backend(
 
     /**
      * The connection id of the Stream Chat socket built here for the current key and user, while it
-     * is connected, or null. That socket is connected for chat and video, so a call joined from
-     * this device can name it. Never opens one, and never waits for one opening.
+     * is connected, or null. With [calls] that socket is connected for video too, so a call joined
+     * from this device can name it. Never opens one, and never waits for one opening.
      */
     @InternalAgentsApi
     public fun coordinatorConnectionId(): String? {
