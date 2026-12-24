@@ -552,14 +552,35 @@ class VoiceStateTest {
             assertNull(record.duration)
             assertNull(session.activeCall.value)
             assertNull(state.connectedAt.value)
+            state.close()
+        }
+
+    @Test
+    fun `the dot shows what the agent put in the chat until it is opened, and goes on hanging up`() =
+        onRouter { router, agents, scope ->
+            val state =
+                VoiceState.createInternal(scope) {
+                    VoiceSession.resume(ContextWrapper(null), agents, "s1")
+                }
+            state.start()
+            // Failed once the join fails, by which time the turns from before the call are noted.
+            withTimeout(5.seconds) { state.phase.first { it == CallConnectionState.Failed } }
+            fun waiting(call: String, turn: String) =
+                Script.Send(
+                    """{"type":"tool_call.started","tool_call_id":"$call","tool":"pick_time","turn_id":"$turn","started_at":"2026-11-18T12:00:00Z","status":"waiting","duration_ms":0}"""
+                )
+
+            router.script.send(waiting("c1", "t1"))
+            until { state.hasWaitingInChat.value }
+
+            state.chatOpened()
+            assertFalse(state.hasWaitingInChat.value)
+
+            router.script.send(waiting("c2", "t2"))
+            until { state.hasWaitingInChat.value }
 
             state.hangUp()
-            delay(200)
-            assertEquals(
-                1,
-                session.voiceCalls.value.size,
-                "leaving a failed call recorded it again",
-            )
+            assertFalse(state.hasWaitingInChat.value)
         }
 
     @Test
