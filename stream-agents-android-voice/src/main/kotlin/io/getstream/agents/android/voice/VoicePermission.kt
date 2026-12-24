@@ -71,10 +71,10 @@ import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.ui.currentStreamAITokens
 
 /**
- * The dialog that asks for the microphone before a call, over a scrim: [title], why the agent
- * needs it, and "Continue" and "Not now". Show it before opening the call screen while the
- * microphone is not granted, and ask the system for it on [onContinue]. "Not now", Back and a tap
- * on the scrim call [onDismiss]. [rememberVoicePermissionRequest] does all of that.
+ * The dialog that asks for the microphone before a call, over a scrim: [title], why the agent needs
+ * it, and "Continue" and "Not now". Show it before opening the call screen while the microphone is
+ * not granted, and ask the system for it on [onContinue]. "Not now", Back and a tap on the scrim
+ * call [onDismiss]. [rememberVoicePermissionRequest] does all of that.
  *
  * @param title "Talk to Assistant" unless given; name the agent here.
  */
@@ -91,9 +91,11 @@ public fun VoicePermissionDialog(
 ) {
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        properties =
+            DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        // The scrim below is the dialog's own, in the design's colour, in place of the window's dim.
+        // The scrim below is the dialog's own, in the design's colour, in place of the window's
+        // dim.
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect { window?.setDimAmount(0f) }
 

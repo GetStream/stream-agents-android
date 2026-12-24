@@ -88,7 +88,9 @@ class VoiceToolApprovalCardTest {
             )
         }
 
-        compose.onNode(hasText("The agent needs your location to check the forecast.")).assertExists()
+        compose
+            .onNode(hasText("The agent needs your location to check the forecast."))
+            .assertExists()
         compose.onNode(hasText("What it sends")).assertExists()
         compose.onNode(hasText("Amsterdam", substring = true)).assertExists()
     }

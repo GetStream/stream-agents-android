@@ -136,11 +136,7 @@ internal fun DefaultVoiceToolApprovalCard(
                     )
                 }
                 if (reason != null) {
-                    Text(
-                        text = reason,
-                        style = voiceCaptionStyle(),
-                        color = tokens.textSecondary,
-                    )
+                    Text(text = reason, style = voiceCaptionStyle(), color = tokens.textSecondary)
                 }
             }
         }
@@ -258,10 +254,7 @@ internal fun VoiceOutlinePillButton(
 /** Centres a pill in a slot at least as tall as a touch target. */
 @Composable
 private fun VoicePillSlot(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Box(
-        modifier = modifier.heightIn(min = VoiceTouchTarget),
-        contentAlignment = Alignment.Center,
-    ) {
+    Box(modifier = modifier.heightIn(min = VoiceTouchTarget), contentAlignment = Alignment.Center) {
         content()
     }
 }
@@ -325,11 +318,7 @@ private fun VoiceToolArguments(text: String, tokens: StreamAITokens) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = label,
-                    style = labelStyle,
-                    color = tokens.textSecondary,
-                )
+                Text(text = label, style = labelStyle, color = tokens.textSecondary)
                 Icon(
                     imageVector =
                         if (expanded) {
@@ -343,11 +332,7 @@ private fun VoiceToolArguments(text: String, tokens: StreamAITokens) {
                 )
             }
         } else {
-            Text(
-                text = label,
-                style = labelStyle,
-                color = tokens.textSecondary,
-            )
+            Text(text = label, style = labelStyle, color = tokens.textSecondary)
         }
 
         if (!foldable || expanded) {
