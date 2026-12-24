@@ -77,6 +77,11 @@ import io.getstream.agents.android.ui.currentStreamAITokens
  * [componentFactory], or [LocalVoiceComponentFactory] when it is `null`; override the
  * [VoiceComponentFactory] methods you want to replace. [visual], [indicatorColors], and
  * [listeningColors] reach the indicator through [VoiceIndicatorParams].
+ *
+ * [onOpenChat] opens the conversation while the call goes on. With it, the controls show Open chat,
+ * with a dot while the agent has put something in the chat ([VoiceState.hasWaitingInChat]), and the
+ * line "I've put something in the chat" shows above the controls. Tapping either calls
+ * [VoiceState.chatOpened], then [onOpenChat]. Null shows neither.
  */
 @Composable
 public fun VoiceScreen(
@@ -89,6 +94,7 @@ public fun VoiceScreen(
     containerColor: Color = MaterialTheme.colorScheme.background,
     indicatorColors: List<Color> = VoiceVisualizationDefaults.colors(),
     listeningColors: List<Color> = VoiceVisualizationDefaults.colors(),
+    onOpenChat: (() -> Unit)? = null,
 ) {
     val readAudioLevel: () -> Float? = remember(state) { { state.audioLevel.value } }
     val context = LocalContext.current
@@ -134,7 +140,13 @@ public fun VoiceScreen(
                 }
             },
             bottomBar = {
-                factory.Controls(VoiceControlsParams(state = state, onStart = startWithPermission))
+                factory.Controls(
+                    VoiceControlsParams(
+                        state = state,
+                        onStart = startWithPermission,
+                        onOpenChat = onOpenChat,
+                    )
+                )
             },
         ) { innerPadding ->
             Column(
@@ -172,9 +184,40 @@ public fun VoiceScreen(
                 }
 
                 VoiceCaptionsSlot(state = state, factory = factory)
+
+                if (onOpenChat != null) {
+                    VoiceWaitingSlot(state = state, factory = factory, onOpenChat = onOpenChat)
+                }
             }
         }
     }
+}
+
+@Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun VoiceScreen(
+    state: VoiceState,
+    modifier: Modifier = Modifier,
+    visual: VoiceVisual = VoiceVisual.Glow,
+    autoStart: Boolean = false,
+    componentFactory: VoiceComponentFactory? = null,
+    contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
+    containerColor: Color = MaterialTheme.colorScheme.background,
+    indicatorColors: List<Color> = VoiceVisualizationDefaults.colors(),
+    listeningColors: List<Color> = VoiceVisualizationDefaults.colors(),
+) {
+    VoiceScreen(
+        state = state,
+        modifier = modifier,
+        visual = visual,
+        autoStart = autoStart,
+        componentFactory = componentFactory,
+        contentWindowInsets = contentWindowInsets,
+        containerColor = containerColor,
+        indicatorColors = indicatorColors,
+        listeningColors = listeningColors,
+        onOpenChat = null,
+    )
 }
 
 /**
@@ -244,6 +287,27 @@ internal fun VoiceFeedbackSlot(state: VoiceState, factory: VoiceComponentFactory
                 approval = approval,
                 onDecide = { allowed -> state.decideTool(approval.id, allowed) },
                 modifier = Modifier.fillMaxWidth(),
+            )
+        )
+    }
+}
+
+/** The waiting line under the captions, while the agent has put something in the chat. */
+@Composable
+internal fun VoiceWaitingSlot(
+    state: VoiceState,
+    factory: VoiceComponentFactory,
+    onOpenChat: () -> Unit,
+) {
+    val hasWaitingInChat by state.hasWaitingInChat.collectAsStateWithLifecycle()
+    if (hasWaitingInChat) {
+        Spacer(Modifier.height(8.dp))
+        factory.WaitingCaption(
+            VoiceWaitingCaptionParams(
+                onClick = {
+                    state.chatOpened()
+                    onOpenChat()
+                }
             )
         )
     }
@@ -329,7 +393,32 @@ public fun VoiceIndicator(
     }
 }
 
-/** Circular Material 3 call controls for starting, muting, and hanging up a voice call. */
+/**
+ * Round call controls: "Talk" while there is no call; then mute, Open chat when [onOpenChat] is
+ * set, and hang up. Open chat is disabled until the call is joined and shows a dot while the agent
+ * has put something in the chat ([VoiceState.hasWaitingInChat]); tapping it calls
+ * [VoiceState.chatOpened], then [onOpenChat].
+ */
+@Composable
+public fun VoiceControls(
+    state: VoiceState,
+    onStart: () -> Unit,
+    modifier: Modifier = Modifier,
+    onToggleMute: () -> Unit = state::toggleMute,
+    onHangUp: () -> Unit = state::hangUp,
+    onOpenChat: (() -> Unit)? = null,
+) {
+    DefaultVoiceControls(
+        state = state,
+        onStart = onStart,
+        modifier = modifier,
+        onToggleMute = onToggleMute,
+        onHangUp = onHangUp,
+        onOpenChat = onOpenChat,
+    )
+}
+
+@Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun VoiceControls(
     state: VoiceState,
@@ -338,11 +427,12 @@ public fun VoiceControls(
     onToggleMute: () -> Unit = state::toggleMute,
     onHangUp: () -> Unit = state::hangUp,
 ) {
-    DefaultVoiceControls(
+    VoiceControls(
         state = state,
         onStart = onStart,
         modifier = modifier,
         onToggleMute = onToggleMute,
         onHangUp = onHangUp,
+        onOpenChat = null,
     )
 }

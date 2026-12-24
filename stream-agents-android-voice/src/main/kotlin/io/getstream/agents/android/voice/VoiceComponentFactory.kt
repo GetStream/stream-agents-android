@@ -78,11 +78,42 @@ public data class VoiceCaptionsParams(
         )
 }
 
-/** Parameters passed to [VoiceComponentFactory.Controls]. */
+/**
+ * Parameters passed to [VoiceComponentFactory.Controls]. [onOpenChat] opens the conversation while
+ * the call goes on; null shows no Open chat button.
+ */
 @Stable
 public data class VoiceControlsParams(
     public val state: VoiceState,
     public val onStart: () -> Unit,
+    public val modifier: Modifier = Modifier,
+    public val onOpenChat: (() -> Unit)? = null,
+) {
+    @Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        state: VoiceState,
+        onStart: () -> Unit,
+        modifier: Modifier = Modifier,
+    ) : this(state = state, onStart = onStart, modifier = modifier, onOpenChat = null)
+
+    @Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        state: VoiceState = this.state,
+        onStart: () -> Unit = this.onStart,
+        modifier: Modifier = this.modifier,
+    ): VoiceControlsParams =
+        VoiceControlsParams(
+            state = state,
+            onStart = onStart,
+            modifier = modifier,
+            onOpenChat = onOpenChat,
+        )
+}
+
+/** Parameters passed to [VoiceComponentFactory.WaitingCaption]. [onClick] opens the chat. */
+@Immutable
+public data class VoiceWaitingCaptionParams(
+    public val onClick: () -> Unit,
     public val modifier: Modifier = Modifier,
 )
 
@@ -103,7 +134,8 @@ public data class VoiceToolApprovalParams(
 
 /**
  * Factory for the pieces of [VoiceScreen]: the top bar, the audio-reactive indicator, the captions,
- * the call controls, the tools the agent calls, and the tool approval prompt.
+ * the line saying something waits in the chat, the call controls, the tools the agent calls, and
+ * the tool approval prompt.
  *
  * Every method has a default; override only the ones you want to replace, and provide the factory
  * with `VoiceScreen(componentFactory = ...)` or [LocalVoiceComponentFactory].
@@ -148,10 +180,27 @@ public interface VoiceComponentFactory {
         )
     }
 
-    /** The call controls in the bottom bar. */
+    /**
+     * The call controls in the bottom bar, with Open chat when [VoiceControlsParams.onOpenChat] is
+     * set.
+     */
     @Composable
     public fun Controls(params: VoiceControlsParams) {
-        VoiceControls(state = params.state, onStart = params.onStart, modifier = params.modifier)
+        VoiceControls(
+            state = params.state,
+            onStart = params.onStart,
+            modifier = params.modifier,
+            onOpenChat = params.onOpenChat,
+        )
+    }
+
+    /**
+     * The tappable "I've put something in the chat" line above the controls, shown while the agent
+     * has put something in the chat and the screen has a way to it.
+     */
+    @Composable
+    public fun WaitingCaption(params: VoiceWaitingCaptionParams) {
+        VoiceWaitingCaption(onClick = params.onClick, modifier = params.modifier)
     }
 
     /**
