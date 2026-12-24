@@ -69,9 +69,10 @@ class StreamAIThemeTest {
         assertEquals(primary, tokens.accent)
         assertEquals(primary, tokens.spinnerArc)
         assertEquals(tokens.textDisabled, tokens.reasoningRule)
-        assertEquals(Color.Black.copy(alpha = 0.14f), tokens.shadowElevation2)
-        assertEquals(Color.Black.copy(alpha = 0.24f), tokens.shadowElevation3)
-        assertEquals(Color.Black.copy(alpha = 0.16f), tokens.shadowElevation3Ambient)
+        assertEquals(Color.Black.copy(alpha = 0.06f), tokens.shadowElevation2)
+        assertEquals(Color.Black.copy(alpha = 0.11f), tokens.shadowElevation3)
+        assertEquals(Color.Black.copy(alpha = 0.07f), tokens.shadowElevation3Ambient)
+        assertEquals(Color.Black.copy(alpha = 0.45f), tokens.shadowColor)
     }
 
     @Test
@@ -92,6 +93,7 @@ class StreamAIThemeTest {
         assertEquals(Color.Black.copy(alpha = 0.22f), tokens.shadowElevation2)
         assertEquals(Color.Black.copy(alpha = 0.32f), tokens.shadowElevation3)
         assertEquals(Color.Black.copy(alpha = 0.22f), tokens.shadowElevation3Ambient)
+        assertEquals(Color.Black, tokens.shadowColor)
     }
 
     @Test
