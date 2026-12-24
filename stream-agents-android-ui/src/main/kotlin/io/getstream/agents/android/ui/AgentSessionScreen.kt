@@ -94,6 +94,10 @@ import kotlinx.coroutines.flow.map
  * factory's [MessageList] uses it too. Keep one host for as long as the conversation shows, and
  * send what the person does in it with `state.createResponse(action.label, uiAction =
  * action.json)`.
+ *
+ * With [onReturnToCall], the factory's [AgentSessionComponentFactory.VoiceCallBar] shows under the
+ * top bar while this device is on a call on the conversation (`session.activeCall`), and a tap on
+ * it calls [onReturnToCall]. The conversation starts below the bar.
  */
 @JvmName("AgentSessionScreen")
 @Composable
@@ -106,6 +110,7 @@ public fun AgentSessionScreen(
     contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
     containerColor: Color = MaterialTheme.colorScheme.background,
     ui: AIUIHost? = null,
+    onReturnToCall: (() -> Unit)? = null,
 ) {
     val connection by state.connection.collectAsStateWithLifecycle()
     val hasMessages by state.hasMessages.collectAsStateWithLifecycle()
@@ -113,6 +118,7 @@ public fun AgentSessionScreen(
     val deviceOffline by rememberIsDeviceOffline()
     val isOffline = sessionOffline || deviceOffline
     val onRetry = remember(state) { state::retry }
+    val activeCall by rememberActiveCall(state)
 
     val composerLink = remember { ComposerLink() }
     var suggestionsOpen by rememberSaveable { mutableStateOf(false) }
@@ -178,12 +184,38 @@ public fun AgentSessionScreen(
                 contentWindowInsets =
                     contentWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 topBar = {
-                    factory.TopBar(
-                        TopBarParams(
-                            state = state,
-                            hasMessages = hasMessages,
-                            onCloseSuggestions = onCloseSuggestions,
-                        )
+                    val call = activeCall
+                    TopBarWithCallBar(
+                        insets = contentWindowInsets,
+                        topBar = {
+                            factory.TopBar(
+                                TopBarParams(
+                                    state = state,
+                                    hasMessages = hasMessages,
+                                    onCloseSuggestions = onCloseSuggestions,
+                                )
+                            )
+                        },
+                        callBar =
+                            if (onReturnToCall != null && call != null) {
+                                {
+                                    factory.VoiceCallBar(
+                                        VoiceCallBarParams(
+                                            call = call,
+                                            onClick = onReturnToCall,
+                                            modifier =
+                                                Modifier.windowInsetsPadding(
+                                                        contentWindowInsets.only(
+                                                            WindowInsetsSides.Horizontal
+                                                        )
+                                                    )
+                                                    .padding(horizontal = 16.dp),
+                                        )
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                     )
                 },
             ) { innerPadding ->
@@ -345,6 +377,33 @@ private fun SuggestionsHeader(
             factory.Footer(FooterParams(state = state, showToolCalls = showToolCalls))
         }
     }
+}
+
+/** Kept for binary compatibility with the version without `onReturnToCall`. */
+@Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+@JvmName("AgentSessionScreen")
+@Composable
+public fun AgentSessionScreen(
+    state: AgentSessionState,
+    modifier: Modifier = Modifier,
+    showToolCalls: Boolean = true,
+    suggestions: List<Suggestion> = emptyList(),
+    componentFactory: AgentSessionComponentFactory? = null,
+    contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
+    containerColor: Color = MaterialTheme.colorScheme.background,
+    ui: AIUIHost? = null,
+) {
+    AgentSessionScreen(
+        state = state,
+        modifier = modifier,
+        showToolCalls = showToolCalls,
+        suggestions = suggestions,
+        componentFactory = componentFactory,
+        contentWindowInsets = contentWindowInsets,
+        containerColor = containerColor,
+        ui = ui,
+        onReturnToCall = null,
+    )
 }
 
 /**
