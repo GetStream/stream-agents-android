@@ -38,7 +38,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,9 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.getstream.agents.android.core.ActiveVoiceCall
 import io.getstream.agents.android.core.InternalAgentsApi
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The bar [AgentSessionScreen] shows under its top bar while this device is on a [call]: a glow,
@@ -199,12 +198,15 @@ private fun CallBarButton(
 }
 
 /** This device's call on [state]'s session, following the session as it changes. */
-@OptIn(ExperimentalCoroutinesApi::class)
 @Composable
 internal fun rememberActiveCall(state: AgentSessionState): State<ActiveVoiceCall?> {
-    val calls = remember(state) { state.session.flatMapLatest { it?.activeCall ?: flowOf(null) } }
-    return calls.collectAsStateWithLifecycle(initialValue = state.session.value?.activeCall?.value)
+    val session by state.session.collectAsStateWithLifecycle()
+    return (session?.activeCall ?: NoCall).collectAsStateWithLifecycle()
 }
+
+/** What [rememberActiveCall] follows while there is no session. */
+private val NoCall: StateFlow<ActiveVoiceCall?> =
+    MutableStateFlow<ActiveVoiceCall?>(null).asStateFlow()
 
 /**
  * The screen's [topBar] with [callBar] under it. With an empty top bar the call bar steps below the
