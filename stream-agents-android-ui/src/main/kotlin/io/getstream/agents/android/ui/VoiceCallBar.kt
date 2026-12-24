@@ -60,8 +60,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 
 /**
- * The bar [AgentSessionScreen] shows under its top bar while this device is on a [call]: a glow, "In
- * voice call" over the time since the call connected, and buttons to mute and to hang up. While
+ * The bar [AgentSessionScreen] shows under its top bar while this device is on a [call]: a glow,
+ * "In voice call" over the time since the call connected, and buttons to mute and to hang up. While
  * muted, the time reads "Muted · 00:42" and the glow dims. A tap anywhere else on the bar calls
  * [onClick], to go back to the call screen.
  *
@@ -83,7 +83,11 @@ public fun VoiceCallBar(call: ActiveVoiceCall, onClick: () -> Unit, modifier: Mo
     ) {
         Row(
             modifier =
-                Modifier.clickable(onClickLabel = returnLabel, role = Role.Button, onClick = onClick)
+                Modifier.clickable(
+                        onClickLabel = returnLabel,
+                        role = Role.Button,
+                        onClick = onClick,
+                    )
                     .heightIn(min = 56.dp)
                     .padding(start = 12.dp, end = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -198,15 +202,14 @@ private fun CallBarButton(
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
 internal fun rememberActiveCall(state: AgentSessionState): State<ActiveVoiceCall?> {
-    val calls =
-        remember(state) { state.session.flatMapLatest { it?.activeCall ?: flowOf(null) } }
+    val calls = remember(state) { state.session.flatMapLatest { it?.activeCall ?: flowOf(null) } }
     return calls.collectAsStateWithLifecycle(initialValue = state.session.value?.activeCall?.value)
 }
 
 /**
  * The screen's [topBar] with [callBar] under it. With an empty top bar the call bar steps below the
- * top [insets] itself, as the content would. With neither, it takes no room, so the screen's content
- * keeps its own top inset.
+ * top [insets] itself, as the content would. With neither, it takes no room, so the screen's
+ * content keeps its own top inset.
  */
 @Composable
 internal fun TopBarWithCallBar(

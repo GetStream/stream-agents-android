@@ -339,9 +339,7 @@ public fun MessageComposer(
     }
 
     // A call takes the microphone, so it ends a dictation the way its stop button does.
-    LaunchedEffect(onCall) {
-        if (onCall && dictation == DictationMode.Listening) stopDictation()
-    }
+    LaunchedEffect(onCall) { if (onCall && dictation == DictationMode.Listening) stopDictation() }
 
     // One bar per tick, whatever pace the recognizer reports levels at.
     LaunchedEffect(isListening) {

@@ -215,8 +215,8 @@ public data class ToolAuthorizationParams(
 
 /**
  * Factory for the pieces of [AgentSessionScreen] and [MessageList]: the top bar, the voice call
- * bar, the empty, connecting, and connection-failed states, the offline banner, the list footer, the
- * message list, the composer, user and assistant messages, attachments, reply actions, and tool
+ * bar, the empty, connecting, and connection-failed states, the offline banner, the list footer,
+ * the message list, the composer, user and assistant messages, attachments, reply actions, and tool
  * authorization prompts.
  *
  * Every method has a default; override only the ones you want to replace, and provide the factory
@@ -251,8 +251,8 @@ public interface AgentSessionComponentFactory {
     @Composable public fun TopBar(params: TopBarParams) {}
 
     /**
-     * Under the top bar while this device is on a call and the screen was given a way back to it:
-     * a glow, "In voice call" and the time, mute, and hang up.
+     * Under the top bar while this device is on a call and the screen was given a way back to it: a
+     * glow, "In voice call" and the time, mute, and hang up.
      */
     @Composable
     public fun VoiceCallBar(params: VoiceCallBarParams) {
