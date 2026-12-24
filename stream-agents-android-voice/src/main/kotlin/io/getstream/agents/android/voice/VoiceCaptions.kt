@@ -160,10 +160,15 @@ public fun VoiceCaptions(
             else -> null
         }
     val spoken = caption?.takeIf { it.isVisible && it.text.isNotBlank() }
-    // Spoken words win; a state line shows while none are; else the last words fade out.
-    val text = spoken?.text ?: stateLine ?: caption?.text
+    // Spoken words win; a state line shows while none are; else what was shown last fades out.
     val showsState = spoken == null && stateLine != null
     val targetAlpha = if (spoken != null || showsState) 1f else 0f
+    val shown = remember { ShownCaption() }
+    if (targetAlpha == 1f) {
+        shown.text = spoken?.text ?: stateLine
+        shown.isSecondary = showsState && isMuted
+    }
+    val text = shown.text
 
     val animationsEnabled = rememberAnimationsEnabled()
     val alpha =
@@ -184,13 +189,15 @@ public fun VoiceCaptions(
             lineHeight = 20.sp,
             fontWeight = FontWeight.Normal,
             fontStyle = FontStyle.Normal,
-            color = if (showsState && isMuted) tokens.textSecondary else tokens.textPrimary,
+            color = if (shown.isSecondary) tokens.textSecondary else tokens.textPrimary,
             textAlign = TextAlign.Center,
         )
     val measurer = rememberTextMeasurer()
+    // Two lines and the band's padding, at the person's font size.
+    val reserved = with(LocalDensity.current) { style.lineHeight.toDp() } * 2 + BAND_PADDING_Y * 2
 
     BoxWithConstraints(
-        modifier = modifier.fillMaxWidth().height(CAPTIONS_HEIGHT),
+        modifier = modifier.fillMaxWidth().height(reserved),
         contentAlignment = Alignment.BottomCenter,
     ) {
         val width =
@@ -217,7 +224,7 @@ public fun VoiceCaptions(
                     Modifier.fillMaxWidth()
                         .alpha(alpha)
                         .background(tokens.surfaceSubtle, LocalVoiceShapes.current.captionBand)
-                        .padding(horizontal = BAND_PADDING, vertical = 12.dp)
+                        .padding(horizontal = BAND_PADDING, vertical = BAND_PADDING_Y)
                         .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
@@ -240,7 +247,11 @@ private fun lastTwoLines(layout: TextLayoutResult, text: String): String {
     return text.substring(layout.getLineStart(first)).trim()
 }
 
-private val BAND_PADDING = 16.dp
+/** The last text the band showed, kept so it can fade out after its line ends. */
+private class ShownCaption {
+    var text: String? = null
+    var isSecondary: Boolean = false
+}
 
-// Two lines of 20 sp text in the band's 12 dp padding.
-private val CAPTIONS_HEIGHT = 64.dp
+private val BAND_PADDING = 16.dp
+private val BAND_PADDING_Y = 12.dp

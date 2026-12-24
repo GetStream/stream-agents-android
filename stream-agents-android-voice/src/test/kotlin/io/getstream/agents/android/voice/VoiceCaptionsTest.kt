@@ -18,8 +18,17 @@ package io.getstream.agents.android.voice
 
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import org.junit.Before
@@ -66,6 +75,16 @@ class VoiceCaptionsTest {
     }
 
     @Test
+    fun `muted while connecting shows You're muted`() {
+        compose.setContent {
+            VoiceCaptions(caption = null, phase = CallConnectionState.Connecting, isMuted = true)
+        }
+
+        compose.onNode(hasText("You're muted")).assertExists()
+        compose.onNode(hasText("Connecting…")).assertDoesNotExist()
+    }
+
+    @Test
     fun `thinking and working show Thinking…`() {
         compose.setContent {
             VoiceCaptions(caption = null, phase = CallConnectionState.Thinking)
@@ -85,6 +104,45 @@ class VoiceCaptionsTest {
 
         compose.onNode(hasText("You're muted")).assertExists()
         compose.onNode(hasText("Hello")).assertDoesNotExist()
+    }
+
+    @Test
+    fun `unmuting does not bring back words that were already hidden`() {
+        val faded = VoiceCaption("Hello", isUser = true, isVisible = false)
+        var muted by mutableStateOf(true)
+
+        compose.setContent {
+            VoiceCaptions(caption = faded, phase = CallConnectionState.Listening, isMuted = muted)
+        }
+        compose.onNode(hasText("You're muted")).assertExists()
+
+        muted = false
+        compose.waitForIdle()
+
+        // The muted line fades out; the hidden words are not drawn again.
+        compose.onNode(hasText("Hello")).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a two-line caption is not cut off at a larger font size`() {
+        val words = VoiceCaption("Two tables\nat eight", isUser = false)
+
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, fontScale = 1.3f)
+            ) {
+                VoiceCaptions(caption = words, phase = CallConnectionState.Speaking)
+            }
+        }
+
+        val results = mutableListOf<TextLayoutResult>()
+        compose
+            .onNode(hasText("Two tables\nat eight"))
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        val layout = results.single()
+        assertEquals(2, layout.lineCount)
+        assertFalse(layout.didOverflowHeight)
     }
 
     @Test
