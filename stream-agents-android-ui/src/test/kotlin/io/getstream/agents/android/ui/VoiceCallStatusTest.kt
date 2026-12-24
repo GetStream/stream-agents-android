@@ -16,6 +16,7 @@
 
 package io.getstream.agents.android.ui
 
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
@@ -44,6 +46,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** The "Voice chat" line, on its own and in [MessageList]. */
@@ -142,6 +145,26 @@ class VoiceCallStatusTest {
     }
 
     @Test
+    fun `the thinking indicator keeps its gap under a lone row`() {
+        // No pulse, so the list settles.
+        Settings.Global.putFloat(
+            RuntimeEnvironment.getApplication().contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            0f,
+        )
+        val messages = MutableStateFlow(emptyList<AIMessage>())
+        val rows =
+            MutableStateFlow(
+                listOf(VoiceCallRow(record("c-1"), anchorId = VOICE_CALL_ANCHOR_START))
+            )
+        showList(messages, rows, ThinkingStatus.Thinking(label = Checking))
+
+        val row = compose.onNodeWithText(Ended).getUnclippedBoundsInRoot()
+        val thinking = compose.onNodeWithContentDescription(Checking).getUnclippedBoundsInRoot()
+        assertTrue(thinking.top - row.bottom >= 16.dp, "thinking $thinking, row $row")
+    }
+
+    @Test
     fun `with no messages the row shows in place of the empty conversation`() {
         val messages = MutableStateFlow(emptyList<AIMessage>())
         val rows = MutableStateFlow(listOf(VoiceCallRow(record("c-1"), anchorId = null)))
@@ -159,8 +182,9 @@ class VoiceCallStatusTest {
     private fun showList(
         messages: MutableStateFlow<List<AIMessage>>,
         rows: MutableStateFlow<List<VoiceCallRow>>,
+        status: ThinkingStatus = ThinkingStatus.Idle,
     ) {
-        val state = listState(messages, rows)
+        val state = listState(messages, rows, status)
         compose.setContent {
             StreamAITheme {
                 Box(Modifier.fillMaxWidth().height(600.dp)) {
@@ -174,11 +198,12 @@ class VoiceCallStatusTest {
     private fun listState(
         messages: MutableStateFlow<List<AIMessage>>,
         rows: MutableStateFlow<List<VoiceCallRow>>,
+        status: ThinkingStatus,
     ): AgentSessionState =
         AgentSessionState(
             connection = MutableStateFlow<SessionConnectionState>(SessionConnectionState.Ready),
             messages = messages,
-            status = MutableStateFlow<ThinkingStatus>(ThinkingStatus.Idle),
+            status = MutableStateFlow(status),
             hasMessages = MutableStateFlow(messages.value.isNotEmpty()),
             hasOlderMessages = MutableStateFlow(false),
             isOffline = MutableStateFlow(false),
@@ -228,5 +253,6 @@ class VoiceCallStatusTest {
     private companion object {
         const val Ended = "Voice chat · 04:32"
         const val EmptyTag = "empty"
+        const val Checking = "Checking the calendar"
     }
 }

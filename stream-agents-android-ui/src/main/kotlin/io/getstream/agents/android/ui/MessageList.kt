@@ -434,7 +434,8 @@ private fun MessageListContent(
 
             if (activeThinking != null) {
                 item(key = "__agent_thinking__", contentType = "thinking") {
-                    Box(Modifier.padding(top = if (messages.isNotEmpty()) 16.dp else 0.dp)) {
+                    val anythingAbove = messages.isNotEmpty() || voiceCallRows.isNotEmpty()
+                    Box(Modifier.padding(top = if (anythingAbove) 16.dp else 0.dp)) {
                         AgentThinkingIndicator(thinking = activeThinking, since = thinkingSince)
                     }
                 }
