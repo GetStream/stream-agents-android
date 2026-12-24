@@ -21,12 +21,17 @@ package io.getstream.agents.android.voice
 import android.content.ContextWrapper
 import io.getstream.agents.android.core.AgentEvent
 import io.getstream.agents.android.core.AgentSession
+import io.getstream.agents.android.core.AgentTool
 import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.core.SessionOptions
 import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.StreamAgents
 import io.getstream.agents.android.core.Turn
 import io.getstream.agents.android.core.TurnStep
+import io.getstream.agents.android.core.VoiceCallRecord
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
@@ -50,6 +55,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
+
+private const val CHAT_SESSION =
+    """{"id":"s1","call_id":"","call_type":"","user_id":"john","agent_id":"a1","state":"live","modality":"chat","created_at":"2026-09-24T04:03:19Z","text":true}"""
 
 private const val CALL_SESSION =
     """{"id":"s1","call_id":"s1","call_type":"agent","user_id":"john","agent_id":"a1","state":"live","modality":"voice","created_at":"2026-09-24T04:03:19Z","text":false}"""
@@ -507,6 +516,161 @@ class VoiceStateTest {
                 emptyList(),
                 router.requests.filter { it.path.endsWith("/voice") }.map { it.path },
             )
+            state.close()
+        }
+
+    @Test
+    fun `the preview clears the dot when the chat is opened`() {
+        val state = VoiceState.preview(hasWaitingInChat = true)
+        assertTrue(state.hasWaitingInChat.value)
+        assertTrue(state.connectedAt.value != null, "a joined preview has a connection time")
+
+        state.chatOpened()
+        assertFalse(state.hasWaitingInChat.value)
+
+        state.hangUp()
+        assertNull(state.connectedAt.value)
+    }
+
+    @Test
+    fun `a call that fails to join is recorded on its session as failed and never attached`() =
+        onRouter { _, agents, scope ->
+            val made = CopyOnWriteArrayList<VoiceSession>()
+            val state =
+                VoiceState.createInternal(scope) {
+                    VoiceSession.resume(ContextWrapper(null), agents, "s1").also { made += it }
+                }
+
+            state.start()
+            // With no Stream key the join fails.
+            withTimeout(5.seconds) { state.phase.first { it == CallConnectionState.Failed } }
+            val session = made.single().session
+            until { session.voiceCalls.value.isNotEmpty() }
+
+            val record = session.voiceCalls.value.single()
+            assertEquals(VoiceCallRecord.Outcome.Failed, record.outcome)
+            assertNull(record.duration)
+            assertNull(session.activeCall.value)
+            assertNull(state.connectedAt.value)
+
+            state.hangUp()
+            delay(200)
+            assertEquals(1, session.voiceCalls.value.size, "leaving a failed call recorded it again")
+        }
+
+    @Test
+    fun `hanging up before the voice session is made records a cancelled call`() = runBlocking {
+        val asked = CompletableDeferred<Unit>()
+        val held = CountDownLatch(1)
+        val router =
+            TestRouter().apply {
+                answer = {
+                    if (it.method == "POST" && it.path.endsWith("/voice")) {
+                        asked.complete(Unit)
+                        held.await(5, TimeUnit.SECONDS)
+                        Reply(200, CALL_SESSION)
+                    } else {
+                        Reply(200, CHAT_SESSION)
+                    }
+                }
+            }
+        val agents = StreamAgents(url = router.url, customerId = "acme")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val chat = agents.sessions.resume("s1")
+            val state =
+                VoiceState.forSession(
+                    scope,
+                    MutableStateFlow<AgentSession?>(chat),
+                    ContextWrapper(null),
+                )
+
+            state.start()
+            // The agent is being put on the call: no voice session yet.
+            withTimeout(5.seconds) { asked.await() }
+            state.hangUp()
+            held.countDown()
+
+            until { chat.voiceCalls.value.isNotEmpty() }
+            val record = chat.voiceCalls.value.single()
+            assertEquals(VoiceCallRecord.Outcome.Cancelled, record.outcome)
+            assertNull(record.duration)
+            state.close()
+        } finally {
+            held.countDown()
+            scope.cancel()
+            agents.close()
+            router.close()
+        }
+    }
+
+    @Test
+    fun `hanging up declines the tool approval the call screen shows before leaving`() =
+        onRouter { router, agents, scope ->
+            val refund =
+                AgentTool(
+                    "issue_refund",
+                    "Refund an order.",
+                    approval = AgentTool.Approval("Refund it?"),
+                ) {
+                    "refunded"
+                }
+            val made = CopyOnWriteArrayList<VoiceSession>()
+            // Started here, so leaving closes its socket.
+            val state =
+                VoiceState.createInternal(scope) {
+                    VoiceSession.start(
+                            ContextWrapper(null),
+                            agents,
+                            SessionOptions(tools = listOf(refund)),
+                        )
+                        .also { made += it }
+                }
+
+            state.start()
+            until { made.isNotEmpty() && made.single().session.isConnected.value }
+            router.script.send(
+                Script.Send(
+                    """{"type":"tool_call","id":"c1","name":"issue_refund","arguments":"{}","request_id":"r1","turn_id":"t1"}"""
+                )
+            )
+            until { state.pendingApproval.value?.id == "c1" }
+
+            state.hangUp()
+
+            val frames = mutableListOf<JSONObject>()
+            while (frames.none { it.optString("type") == "tool_result" }) {
+                frames += JSONObject(router.nextSent())
+            }
+            val approval = frames.single { it.optString("type") == "tool_approval" }
+            assertEquals("c1", approval.optString("tool_call_id"))
+            assertFalse(approval.optBoolean("allowed", true))
+            val result = frames.last()
+            assertEquals("c1", result.optString("tool_call_id"))
+            assertTrue(result.optString("error").contains("declined"), "$result")
+            // Both reached the router on the socket the leave then closes.
+            until { router.socketsClosed.isNotEmpty() }
+        }
+
+    @Test
+    fun `a chat whose voice start fails records a failed call on the chat`() =
+        onRouter { router, agents, scope ->
+            val chat = agents.sessions.resume("s1")
+            router.script.send(Script.Close(1012, "the router is restarting"))
+            until { chat.failure.value != null }
+            val state =
+                VoiceState.forSession(
+                    scope,
+                    MutableStateFlow<AgentSession?>(chat),
+                    ContextWrapper(null),
+                )
+
+            state.start()
+
+            until { chat.voiceCalls.value.isNotEmpty() }
+            val record = chat.voiceCalls.value.single()
+            assertEquals(VoiceCallRecord.Outcome.Failed, record.outcome)
+            assertNull(record.duration)
             state.close()
         }
 

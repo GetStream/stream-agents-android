@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.res.stringResource
+import io.getstream.agents.android.core.ActiveVoiceCall
 import io.getstream.agents.android.core.AgentEvent
 import io.getstream.agents.android.core.AgentSession
 import io.getstream.agents.android.core.AgentsException
@@ -37,6 +38,7 @@ import java.net.NoRouteToHostException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -188,11 +190,23 @@ internal constructor(
     public val toolCalls: StateFlow<List<VoiceToolCall>>,
     public val error: StateFlow<VoiceTrouble?>,
     public val audioLevel: StateFlow<Float?>,
+    /**
+     * When this device's call connected, as `SystemClock.elapsedRealtime()`, or null while it isn't
+     * connected. A rejoin keeps it.
+     */
+    public val connectedAt: StateFlow<Long?>,
+    /**
+     * Whether the agent has put something in the chat since the person last spoke, typed or
+     * tapped: interactive UI on a reply, or a tool call waiting on the person there. Cleared by
+     * [chatOpened] or any turn of the person's, and when the call is left.
+     */
+    public val hasWaitingInChat: StateFlow<Boolean>,
     private val startAction: () -> Unit,
     private val setMutedAction: (Boolean) -> Unit,
     private val hangUpAction: () -> Unit,
     private val endAction: () -> Unit,
     private val decideToolAction: (toolCallId: String, allowed: Boolean) -> Unit,
+    private val chatOpenedAction: () -> Unit,
     private val closeAction: () -> Unit,
 ) {
     /** Starts and joins the voice call. Call after `RECORD_AUDIO` permission is granted. */
@@ -204,7 +218,10 @@ internal constructor(
     /** Toggles the local microphone mute state. */
     public fun toggleMute(): Unit = setMutedAction(!isMuted.value)
 
-    /** Leaves the call (and closes the session if this device started it). */
+    /**
+     * Leaves the call (and closes the session if this device started it). The tool approval the
+     * call screen shows ([pendingApproval]) is declined first.
+     */
     public fun hangUp(): Unit = hangUpAction()
 
     /** Ends the voice session for all participants. */
@@ -213,6 +230,13 @@ internal constructor(
     /** Answers a tool approval request raised during the voice session. */
     public fun decideTool(toolCallId: String, allowed: Boolean): Unit =
         decideToolAction(toolCallId, allowed)
+
+    /**
+     * Says the person opened the chat: [hasWaitingInChat] stays false until the agent puts
+     * something new there. Call it when the person opens the chat and again when they come back
+     * from it.
+     */
+    public fun chatOpened(): Unit = chatOpenedAction()
 
     /** Releases audio meters, collectors, and leaves any active call. */
     public fun close(): Unit = closeAction()
@@ -245,6 +269,7 @@ internal constructor(
             val explicitContext = context?.applicationContext ?: context
             return createInternal(
                 scope = scope,
+                conversation = { session.value },
                 onLeave = {
                     val activeSession = session.value ?: return@createInternal
                     if (activeSession.socketState.value.isOnCall) {
@@ -273,14 +298,20 @@ internal constructor(
             }
         }
 
+        /**
+         * [conversation] is the session a start that never made a voice session is recorded on,
+         * or null when there is none to record on.
+         */
         internal fun createInternal(
             scope: CoroutineScope,
+            conversation: (() -> AgentSession?)? = null,
             onLeave: (suspend () -> Unit)? = null,
             createVoiceSession: suspend () -> VoiceSession,
         ): VoiceState {
             val controller =
                 LiveVoiceController(
                     scope = scope,
+                    conversation = conversation,
                     onLeave = onLeave,
                     createVoiceSession = createVoiceSession,
                 )
@@ -302,6 +333,8 @@ internal constructor(
             toolCalls: List<VoiceToolCall> = emptyList(),
             error: VoiceTrouble? = null,
             audioLevel: Float? = 0.55f,
+            connectedAt: Long? = if (isCallJoined) SystemClock.elapsedRealtime() else null,
+            hasWaitingInChat: Boolean = false,
             onStart: () -> Unit = {},
             onHangUp: () -> Unit = {},
             onDecideTool: (toolCallId: String, allowed: Boolean) -> Unit = { _, _ -> },
@@ -315,6 +348,18 @@ internal constructor(
             val toolCallsFlow = MutableStateFlow(toolCalls)
             val errorFlow = MutableStateFlow(error)
             val audioLevelFlow = MutableStateFlow(audioLevel)
+            val connectedAtFlow = MutableStateFlow(connectedAt)
+            val hasWaitingInChatFlow = MutableStateFlow(hasWaitingInChat)
+            val leave = {
+                phaseFlow.value = CallConnectionState.Idle
+                isActiveFlow.value = false
+                isCallJoinedFlow.value = false
+                captionFlow.value = null
+                audioLevelFlow.value = null
+                connectedAtFlow.value = null
+                hasWaitingInChatFlow.value = false
+                onHangUp()
+            }
             return VoiceState(
                 phase = phaseFlow.asStateFlow(),
                 isActive = isActiveFlow.asStateFlow(),
@@ -325,34 +370,59 @@ internal constructor(
                 toolCalls = toolCallsFlow.asStateFlow(),
                 error = errorFlow.asStateFlow(),
                 audioLevel = audioLevelFlow.asStateFlow(),
+                connectedAt = connectedAtFlow.asStateFlow(),
+                hasWaitingInChat = hasWaitingInChatFlow.asStateFlow(),
                 startAction = {
                     phaseFlow.value = CallConnectionState.Listening
                     isActiveFlow.value = true
                     isCallJoinedFlow.value = true
                     errorFlow.value = null
+                    if (connectedAtFlow.value == null) {
+                        connectedAtFlow.value = SystemClock.elapsedRealtime()
+                    }
                     onStart()
                 },
                 setMutedAction = { muted -> isMutedFlow.value = muted },
-                hangUpAction = {
-                    phaseFlow.value = CallConnectionState.Idle
-                    isActiveFlow.value = false
-                    isCallJoinedFlow.value = false
-                    captionFlow.value = null
-                    audioLevelFlow.value = null
-                    onHangUp()
-                },
-                endAction = {
-                    phaseFlow.value = CallConnectionState.Idle
-                    isActiveFlow.value = false
-                    isCallJoinedFlow.value = false
-                    captionFlow.value = null
-                    audioLevelFlow.value = null
-                    onHangUp()
-                },
+                hangUpAction = leave,
+                endAction = leave,
                 decideToolAction = onDecideTool,
+                chatOpenedAction = { hasWaitingInChatFlow.value = false },
                 closeAction = {},
             )
         }
+
+        @Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+        public fun preview(
+            phase: CallConnectionState = CallConnectionState.Speaking,
+            isMuted: Boolean = false,
+            isCallJoined: Boolean = phase.isActive,
+            caption: VoiceCaption? =
+                if (phase == CallConnectionState.Speaking) {
+                    VoiceCaption("I checked your order and it arrives tomorrow.", isUser = false)
+                } else {
+                    null
+                },
+            pendingApproval: VoiceToolApproval? = null,
+            toolCalls: List<VoiceToolCall> = emptyList(),
+            error: VoiceTrouble? = null,
+            audioLevel: Float? = 0.55f,
+            onStart: () -> Unit = {},
+            onHangUp: () -> Unit = {},
+            onDecideTool: (toolCallId: String, allowed: Boolean) -> Unit = { _, _ -> },
+        ): VoiceState =
+            preview(
+                phase = phase,
+                isMuted = isMuted,
+                isCallJoined = isCallJoined,
+                caption = caption,
+                pendingApproval = pendingApproval,
+                toolCalls = toolCalls,
+                error = error,
+                audioLevel = audioLevel,
+                onStart = onStart,
+                onHangUp = onHangUp,
+                onDecideTool = onDecideTool,
+            )
     }
 }
 
@@ -390,6 +460,7 @@ internal fun voiceTroubleForContext(context: String): VoiceTrouble =
 @OptIn(ExperimentalCoroutinesApi::class)
 private class LiveVoiceController(
     private val scope: CoroutineScope,
+    private val conversation: (() -> AgentSession?)?,
     private val onLeave: (suspend () -> Unit)?,
     private val createVoiceSession: suspend () -> VoiceSession,
 ) {
@@ -402,11 +473,22 @@ private class LiveVoiceController(
     private val toolCallsFlow = MutableStateFlow<List<VoiceToolCall>>(emptyList())
     private val errorFlow = MutableStateFlow<VoiceTrouble?>(null)
     private val audioLevel = MutableStateFlow<Float?>(null)
+    private val connectedAtFlow = MutableStateFlow<Long?>(null)
+    private val hasWaitingInChatFlow = MutableStateFlow(false)
+
+    /** The turns that put something in the chat for the person on this call. */
+    private val waitingFlow = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Those of [waitingFlow] that were there when the person last opened the chat. */
+    private val seenFlow = MutableStateFlow<Set<String>>(emptySet())
 
     @Volatile private var activeVoice: VoiceSession? = null
 
     /** The start under way, until it is left. */
     private var starting: Starting? = null
+
+    /** The call of the start under way, until it is left. Under [lock]. */
+    private var recorder: VoiceCallRecorder? = null
 
     /** The leave under way, which a start waits for. */
     private var leaving: Job? = null
@@ -428,9 +510,11 @@ private class LiveVoiceController(
         if (phaseFlow.value.isActive) return
         // A call that failed is left before it is joined again, and a hang-up still under way is
         // waited for, so the agent is put on the call after it was taken off, not before.
+        val recording = VoiceCallRecorder()
         val failed =
             synchronized(lock) {
                 starting?.job?.cancel()
+                recorder = recording
                 activeVoice.also { activeVoice = null }
             }
         val before = leaving
@@ -438,6 +522,8 @@ private class LiveVoiceController(
         errorFlow.value = null
         captionFlow.value = null
         toolCallsFlow.value = emptyList()
+        connectedAtFlow.value = null
+        forgetWaitingInChat()
 
         val made = CompletableDeferred<VoiceSession?>()
         val job =
@@ -459,6 +545,10 @@ private class LiveVoiceController(
                         isCallJoinedFlow.value = false
                         errorFlow.value = trouble
                         setPhase(CallConnectionState.Failed)
+                        recording
+                            .failed(e, Clock.System.now(), SystemClock.elapsedRealtime())
+                            .record
+                            ?.let { conversation?.invoke()?.recordCall(it) }
                         return@launch
                     }
                 made.complete(voice)
@@ -482,6 +572,24 @@ private class LiveVoiceController(
                     }
                 }
 
+                // What the agent put in the chat for the person meanwhile.
+                launch {
+                    combine(voice.session.socketState, voice.session.approvals) {
+                            conversation,
+                            approvals ->
+                            waitingInChat(
+                                conversation.turns,
+                                earlier,
+                                approvals.mapTo(HashSet()) { it.id },
+                            )
+                        }
+                        .collect { waitingFlow.value = it }
+                }
+                launch {
+                    combine(waitingFlow, seenFlow) { waiting, seen -> (waiting - seen).isNotEmpty() }
+                        .collect { hasWaitingInChatFlow.value = it }
+                }
+
                 // Observe mute state, failures, and pending tool approvals
                 launch {
                     combine(
@@ -501,6 +609,17 @@ private class LiveVoiceController(
                                 )
                             }
                             if (failure != null) {
+                                val ending =
+                                    recording.failed(
+                                        failure,
+                                        Clock.System.now(),
+                                        SystemClock.elapsedRealtime(),
+                                    )
+                                ending.detach?.let { voice.session.detachCall(it) }
+                                ending.record?.let { voice.session.recordCall(it) }
+                                if (ending.detach != null || ending.record != null) {
+                                    connectedAtFlow.value = null
+                                }
                                 errorFlow.value =
                                     when {
                                         isVoiceOfflineError(failure) -> VoiceTrouble.Offline
@@ -536,6 +655,7 @@ private class LiveVoiceController(
                 launch {
                     voice.isJoined.collect { joined ->
                         if (joined) {
+                            attach(voice, recording)
                             runCallLoop(voice)
                         } else {
                             audioLevel.value = null
@@ -549,6 +669,34 @@ private class LiveVoiceController(
         // waits for it forever.
         job.invokeOnCompletion { made.complete(null) }
         starting = Starting(job, made)
+    }
+
+    /**
+     * Shows the call on its session the first time [voice] joins in this start, unless it was left
+     * or another start took over meanwhile.
+     */
+    private fun attach(voice: VoiceSession, recording: VoiceCallRecorder) {
+        val now = SystemClock.elapsedRealtime()
+        synchronized(lock) {
+            if (activeVoice !== voice) return
+            val call =
+                recording.connected(now) { connectedAt ->
+                    ActiveVoiceCall(connectedAt, isMutedFlow.asStateFlow(), ::setMuted, ::hangUp)
+                } ?: return
+            connectedAtFlow.value = call.connectedAt
+            voice.session.attachCall(call)
+        }
+    }
+
+    fun chatOpened() {
+        seenFlow.update { it + waitingFlow.value }
+        hasWaitingInChatFlow.value = false
+    }
+
+    private fun forgetWaitingInChat() {
+        waitingFlow.value = emptySet()
+        seenFlow.value = emptySet()
+        hasWaitingInChatFlow.value = false
     }
 
     private suspend fun runCallLoop(voice: VoiceSession) {
@@ -666,15 +814,27 @@ private class LiveVoiceController(
     }
 
     private fun leaveInternal(endForAll: Boolean) {
-        val (pending, joined) =
-            synchronized(lock) {
-                val pending = starting
-                starting = null
-                pending?.job?.cancel()
-                val joined = activeVoice
-                activeVoice = null
-                pending to joined
-            }
+        val pending: Starting?
+        val joined: VoiceSession?
+        val recording: VoiceCallRecorder?
+        val call: ActiveVoiceCall?
+        synchronized(lock) {
+            pending = starting
+            starting = null
+            pending?.job?.cancel()
+            joined = activeVoice
+            activeVoice = null
+            recording = recorder
+            recorder = null
+            call = recording?.leaving()
+        }
+        // The approval the call screen shows is declined before the call is left. Ending the
+        // session for everyone settles it anyway.
+        val declined = if (endForAll) null else pendingApprovalFlow.value?.id
+        // Off the session at once, not after the leave's network round trip.
+        if (call != null) joined?.session?.detachCall(call)
+        connectedAtFlow.value = null
+        forgetWaitingInChat()
         audioLevel.value = null
         setPhase(CallConnectionState.Idle)
         isMutedFlow.value = false
@@ -691,12 +851,22 @@ private class LiveVoiceController(
                     // A call still being joined is left once its voice session is made. One never
                     // made can still have put the agent on the call.
                     val voice = joined ?: pending?.voice?.await()
+                    if (declined != null) {
+                        try {
+                            joined?.session?.decide(declined, allowed = false)
+                        } catch (_: AgentsException) {
+                            // Not sent: leaving goes on, and the router settles the call.
+                        }
+                    }
                     if (endForAll) {
                         voice?.end()
                     } else {
                         voice?.leave()
                         onLeave?.invoke()
                     }
+                    recording
+                        ?.left(Clock.System.now(), SystemClock.elapsedRealtime())
+                        ?.let { (voice?.session ?: conversation?.invoke())?.recordCall(it) }
                 }
             }
     }
@@ -712,11 +882,14 @@ private class LiveVoiceController(
             toolCalls = toolCallsFlow.asStateFlow(),
             error = errorFlow.asStateFlow(),
             audioLevel = audioLevel.asStateFlow(),
+            connectedAt = connectedAtFlow.asStateFlow(),
+            hasWaitingInChat = hasWaitingInChatFlow.asStateFlow(),
             startAction = ::start,
             setMutedAction = ::setMuted,
             hangUpAction = ::hangUp,
             endAction = ::end,
             decideToolAction = ::decideTool,
+            chatOpenedAction = ::chatOpened,
             closeAction = ::close,
         )
 
