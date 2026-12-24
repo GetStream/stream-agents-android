@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -204,6 +205,7 @@ private fun MessageListContent(
     val status by state.status.collectAsStateWithLifecycle()
     val hasOlderMessages by state.hasOlderMessages.collectAsStateWithLifecycle()
     val isLoadingOlder by state.isLoadingOlderMessages.collectAsStateWithLifecycle()
+    val voiceCallRows by state.voiceCallRows.collectAsStateWithLifecycle()
     val composerInset = LocalComposerInset.current
 
     // The rows show only the replies on screen, so the host takes every reply's UI first, and a
@@ -212,7 +214,7 @@ private fun MessageListContent(
 
     val thinking = status as? ThinkingStatus.Thinking
 
-    if (messages.isEmpty() && thinking == null) {
+    if (messages.isEmpty() && thinking == null && voiceCallRows.isEmpty()) {
         Column(modifier = modifier.fillMaxSize().composerInsetPadding(composerInset)) {
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -237,6 +239,11 @@ private fun MessageListContent(
         remember(messages) { messages.lastOrNull { it.role == MessageRole.Assistant }?.id }
     val latestUserId =
         remember(messages) { messages.lastOrNull { it.role == MessageRole.User }?.id }
+
+    // A row shows after its message, inside that message's item; one whose message isn't listed
+    // shows at the end.
+    val (rowsByAnchor, endRows) =
+        remember(messages, voiceCallRows) { arrangeVoiceCallRows(messages, voiceCallRows) }
 
     val lastMessage = messages.lastOrNull()
     val isStreamingAssistantText =
@@ -358,40 +365,58 @@ private fun MessageListContent(
                 key = { _, msg -> msg.id },
                 contentType = { _, msg -> msg.role },
             ) { index, msg ->
-                when (msg.role) {
-                    MessageRole.User -> {
-                        // A new turn sits further from the previous one than parts of a turn.
-                        Box(modifier = Modifier.padding(top = if (index > 0) 24.dp else 0.dp)) {
-                            factory.UserMessage(UserMessageParams(message = msg))
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    when (msg.role) {
+                        MessageRole.User -> {
+                            // A new turn sits further from the previous one than parts of a turn.
+                            Box(
+                                modifier = Modifier.padding(top = if (index > 0) 24.dp else 0.dp)
+                            ) {
+                                factory.UserMessage(UserMessageParams(message = msg))
+                            }
                         }
-                    }
-                    MessageRole.Assistant -> {
-                        // The reply's last part and the actions row pad the space between them.
-                        Column(
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .padding(top = if (index > 0) 16.dp else 0.dp)
-                        ) {
-                            CompositionLocalProvider(LocalThinkingSince provides thinkingSince) {
-                                factory.AssistantMessage(
-                                    AssistantMessageParams(
+                        MessageRole.Assistant -> {
+                            // The reply's last part and the actions row pad the space between
+                            // them.
+                            Column(
+                                modifier =
+                                    Modifier.fillMaxWidth()
+                                        .padding(top = if (index > 0) 16.dp else 0.dp)
+                            ) {
+                                CompositionLocalProvider(
+                                    LocalThinkingSince provides thinkingSince
+                                ) {
+                                    factory.AssistantMessage(
+                                        AssistantMessageParams(
+                                            message = msg,
+                                            onDecideTool = onDecideTool,
+                                            onConnectTool = onConnectTool,
+                                            onDeclineAuthorization = onDeclineAuthorization,
+                                            onRetryAuthorization = onRetryAuthorization,
+                                        )
+                                    )
+                                }
+                                factory.ReplyActions(
+                                    ReplyActionsParams(
                                         message = msg,
-                                        onDecideTool = onDecideTool,
-                                        onConnectTool = onConnectTool,
-                                        onDeclineAuthorization = onDeclineAuthorization,
-                                        onRetryAuthorization = onRetryAuthorization,
+                                        isLatestReply = msg.id == latestAssistantId,
                                     )
                                 )
                             }
-                            factory.ReplyActions(
-                                ReplyActionsParams(
-                                    message = msg,
-                                    isLatestReply = msg.id == latestAssistantId,
-                                )
-                            )
                         }
                     }
+                    rowsByAnchor[msg.id]?.forEach { row ->
+                        key(row.record.id) { VoiceCallStatusItem(factory, row, gapAbove = true) }
+                    }
                 }
+            }
+
+            items(
+                items = endRows,
+                key = { row -> "__voice_call_${row.record.id}" },
+                contentType = { "voice_call" },
+            ) { row ->
+                VoiceCallStatusItem(factory, row, gapAbove = messages.isNotEmpty())
             }
 
             if (activeThinking != null) {
@@ -460,6 +485,18 @@ private fun MessageListContent(
                 }
             )
         }
+    }
+}
+
+/** A call's status line in the list, [gapAbove] spacing it from the item before it. */
+@Composable
+private fun VoiceCallStatusItem(
+    factory: AgentSessionComponentFactory,
+    row: VoiceCallRow,
+    gapAbove: Boolean,
+) {
+    Box(modifier = Modifier.padding(top = if (gapAbove) 16.dp else 0.dp)) {
+        factory.VoiceCallStatus(VoiceCallStatusParams(record = row.record))
     }
 }
 

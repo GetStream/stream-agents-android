@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import io.getstream.agents.android.core.ActiveVoiceCall
+import io.getstream.agents.android.core.VoiceCallRecord
 
 /** Parameters passed to [AgentSessionComponentFactory.UserMessage]. */
 @Immutable
@@ -204,6 +205,13 @@ public data class VoiceCallBarParams(
     public val modifier: Modifier = Modifier,
 )
 
+/** Parameters passed to [AgentSessionComponentFactory.VoiceCallStatus]: the call it shows. */
+@Immutable
+public data class VoiceCallStatusParams(
+    public val record: VoiceCallRecord,
+    public val modifier: Modifier = Modifier,
+)
+
 /** Parameters passed to [AgentSessionComponentFactory.ToolAuthorization]. */
 @Immutable
 public data class ToolAuthorizationParams(
@@ -216,8 +224,8 @@ public data class ToolAuthorizationParams(
 /**
  * Factory for the pieces of [AgentSessionScreen] and [MessageList]: the top bar, the voice call
  * bar, the empty, connecting, and connection-failed states, the offline banner, the list footer,
- * the message list, the composer, user and assistant messages, attachments, reply actions, and tool
- * authorization prompts.
+ * the message list, the composer, user and assistant messages, attachments, reply actions, the
+ * voice call status line, and tool authorization prompts.
  *
  * Every method has a default; override only the ones you want to replace, and provide the factory
  * with `AgentSessionScreen(componentFactory = ...)` or [LocalAgentSessionComponentFactory].
@@ -259,6 +267,18 @@ public interface AgentSessionComponentFactory {
         io.getstream.agents.android.ui.VoiceCallBar(
             call = params.call,
             onClick = params.onClick,
+            modifier = params.modifier,
+        )
+    }
+
+    /**
+     * The "Voice chat · 04:32" line after the last message of a call this device had. Not
+     * tappable.
+     */
+    @Composable
+    public fun VoiceCallStatus(params: VoiceCallStatusParams) {
+        io.getstream.agents.android.ui.VoiceCallStatus(
+            record = params.record,
             modifier = params.modifier,
         )
     }
