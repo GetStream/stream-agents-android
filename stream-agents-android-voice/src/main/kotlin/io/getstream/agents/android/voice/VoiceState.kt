@@ -238,7 +238,7 @@ internal constructor(
      */
     public fun chatOpened(): Unit = chatOpenedAction()
 
-    /** Releases audio meters, collectors, and leaves any active call. */
+    /** Releases audio meters, collectors, and leaves any active call as [hangUp] does. */
     public fun close(): Unit = closeAction()
 
     public companion object {
@@ -299,8 +299,8 @@ internal constructor(
         }
 
         /**
-         * [conversation] is the session a start that never made a voice session is recorded on, or
-         * null when there is none to record on.
+         * [conversation] is the session a start that never made a voice session is recorded on, as
+         * it is when the start begins, or null when there is none to record on.
          */
         internal fun createInternal(
             scope: CoroutineScope,
@@ -511,6 +511,8 @@ private class LiveVoiceController(
         // A call that failed is left before it is joined again, and a hang-up still under way is
         // waited for, so the agent is put on the call after it was taken off, not before.
         val recording = VoiceCallRecorder()
+        // The conversation this start is for, recorded on when no voice session is made.
+        val startedOn = conversation?.invoke()
         val failed =
             synchronized(lock) {
                 starting?.job?.cancel()
@@ -548,7 +550,7 @@ private class LiveVoiceController(
                         recording
                             .failed(e, Clock.System.now(), SystemClock.elapsedRealtime())
                             .record
-                            ?.let { conversation?.invoke()?.recordCall(it) }
+                            ?.let { (startedOn ?: conversation?.invoke())?.recordCall(it) }
                         return@launch
                     }
                 made.complete(voice)
@@ -611,17 +613,23 @@ private class LiveVoiceController(
                                 )
                             }
                             if (failure != null) {
-                                val ending =
-                                    recording.failed(
-                                        failure,
-                                        Clock.System.now(),
-                                        SystemClock.elapsedRealtime(),
-                                    )
-                                ending.detach?.let { voice.session.detachCall(it) }
-                                ending.record?.let { voice.session.recordCall(it) }
-                                if (ending.detach != null || ending.record != null) {
-                                    connectedAtFlow.value = null
-                                }
+                                // Under the lock an attach takes, so a first join racing the
+                                // failure can't show the call after it was taken off.
+                                val record =
+                                    synchronized(lock) {
+                                        val ending =
+                                            recording.failed(
+                                                failure,
+                                                Clock.System.now(),
+                                                SystemClock.elapsedRealtime(),
+                                            )
+                                        ending.detach?.let { voice.session.detachCall(it) }
+                                        if (ending.detach != null || ending.record != null) {
+                                            connectedAtFlow.value = null
+                                        }
+                                        ending.record
+                                    }
+                                record?.let { voice.session.recordCall(it) }
                                 errorFlow.value =
                                     when {
                                         isVoiceOfflineError(failure) -> VoiceTrouble.Offline
@@ -670,7 +678,7 @@ private class LiveVoiceController(
         // Settled however the start ends, cancelled before it ran included, so a leave never
         // waits for it forever.
         job.invokeOnCompletion { made.complete(null) }
-        starting = Starting(job, made)
+        starting = Starting(job, made, startedOn)
     }
 
     /**
@@ -691,8 +699,10 @@ private class LiveVoiceController(
     }
 
     fun chatOpened() {
-        seenFlow.update { it + waitingFlow.value }
+        // False first: the collector recomputes once [seenFlow] changes, so something new that
+        // landed meanwhile lights the dot again.
         hasWaitingInChatFlow.value = false
+        seenFlow.update { it + waitingFlow.value }
     }
 
     private fun forgetWaitingInChat() {
@@ -855,7 +865,7 @@ private class LiveVoiceController(
                     val voice = joined ?: pending?.voice?.await()
                     if (declined != null) {
                         try {
-                            joined?.session?.decide(declined, allowed = false)
+                            voice?.session?.decide(declined, allowed = false)
                         } catch (_: AgentsException) {
                             // Not sent: leaving goes on, and the router settles the call.
                         }
@@ -867,7 +877,8 @@ private class LiveVoiceController(
                         onLeave?.invoke()
                     }
                     recording?.left(Clock.System.now(), SystemClock.elapsedRealtime())?.let {
-                        (voice?.session ?: conversation?.invoke())?.recordCall(it)
+                        (voice?.session ?: pending?.conversation ?: conversation?.invoke())
+                            ?.recordCall(it)
                     }
                 }
             }
@@ -897,8 +908,15 @@ private class LiveVoiceController(
 
     private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
-    /** A start: its job, and the voice session it made, or null once it ended making none. */
-    private class Starting(val job: Job, val voice: Deferred<VoiceSession?>)
+    /**
+     * A start: its job, the voice session it made, or null once it ended making none, and the
+     * conversation it was started for, if any.
+     */
+    private class Starting(
+        val job: Job,
+        val voice: Deferred<VoiceSession?>,
+        val conversation: AgentSession?,
+    )
 
     private companion object {
         const val MIN_PHASE_MILLIS = 400L
