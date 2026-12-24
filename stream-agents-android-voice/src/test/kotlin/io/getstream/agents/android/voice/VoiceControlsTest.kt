@@ -121,7 +121,9 @@ class VoiceControlsTest {
         val state = VoiceState.preview(phase = CallConnectionState.Idle)
         var started = 0
 
-        compose.setContent { VoiceControls(state = state, onStart = { started++ }, onOpenChat = {}) }
+        compose.setContent {
+            VoiceControls(state = state, onStart = { started++ }, onOpenChat = {})
+        }
         compose.onNode(hasText("Talk")).performClick()
 
         assertEquals(1, started)
