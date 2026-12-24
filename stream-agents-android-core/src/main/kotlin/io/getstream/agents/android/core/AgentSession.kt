@@ -279,8 +279,8 @@ internal constructor(
     private val recorded = MutableStateFlow<List<VoiceCallRecord>>(emptyList())
 
     /**
-     * This device's call on the conversation while it is joined, or null. Another device's call is
-     * [isOnCall].
+     * This device's call on the conversation while it is joined, or null. [isOnCall] says whether
+     * the agent is on a call from any device, this one included.
      */
     public val activeCall: StateFlow<ActiveVoiceCall?> = attached.asStateFlow()
 

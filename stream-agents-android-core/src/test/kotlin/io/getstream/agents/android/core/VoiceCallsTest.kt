@@ -121,7 +121,10 @@ class VoiceCallsTest {
 
         assertEquals(one, same)
         assertEquals(one.hashCode(), same.hashCode())
-        assertEquals(one.toString(), same.toString())
+        assertEquals(
+            "VoiceCallRecord(id=c1, endedAt=2026-12-24T10:00:00Z, duration=42s, outcome=Ended)",
+            one.toString(),
+        )
         assertNotEquals(one, VoiceCallRecord("c1", at, 43.seconds, VoiceCallRecord.Outcome.Ended))
         assertNotEquals(one, VoiceCallRecord("c1", at, null, VoiceCallRecord.Outcome.Cancelled))
         assertNotEquals(one, VoiceCallRecord("c2", at, 42.seconds, VoiceCallRecord.Outcome.Ended))
