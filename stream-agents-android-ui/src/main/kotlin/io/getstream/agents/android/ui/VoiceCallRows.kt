@@ -30,8 +30,8 @@ import kotlinx.coroutines.launch
 
 /**
  * A call this device had, shown in the message list after the message [anchorId] names, or before
- * every message when it is [VOICE_CALL_ANCHOR_START]. A null [anchorId] (a row waiting for a
- * place) shows the row at the end of the list, as does an [anchorId] the list no longer has.
+ * every message when it is [VOICE_CALL_ANCHOR_START]. A null [anchorId] (a row waiting for a place)
+ * shows the row at the end of the list, as does an [anchorId] the list no longer has.
  */
 internal data class VoiceCallRow(val record: VoiceCallRecord, val anchorId: String?)
 
