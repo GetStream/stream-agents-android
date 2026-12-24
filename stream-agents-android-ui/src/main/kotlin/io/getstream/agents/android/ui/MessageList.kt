@@ -369,9 +369,7 @@ private fun MessageListContent(
                     when (msg.role) {
                         MessageRole.User -> {
                             // A new turn sits further from the previous one than parts of a turn.
-                            Box(
-                                modifier = Modifier.padding(top = if (index > 0) 24.dp else 0.dp)
-                            ) {
+                            Box(modifier = Modifier.padding(top = if (index > 0) 24.dp else 0.dp)) {
                                 factory.UserMessage(UserMessageParams(message = msg))
                             }
                         }

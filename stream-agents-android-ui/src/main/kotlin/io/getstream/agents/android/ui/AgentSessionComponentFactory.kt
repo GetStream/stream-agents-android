@@ -272,8 +272,7 @@ public interface AgentSessionComponentFactory {
     }
 
     /**
-     * The "Voice chat · 04:32" line after the last message of a call this device had. Not
-     * tappable.
+     * The "Voice chat · 04:32" line after the last message of a call this device had. Not tappable.
      */
     @Composable
     public fun VoiceCallStatus(params: VoiceCallStatusParams) {
