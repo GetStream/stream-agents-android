@@ -35,7 +35,7 @@ import java.util.WeakHashMap
  * Elevation 3 is two shadow layers: [shadowElevation3] (y 4, blur 12) under
  * [shadowElevation3Ambient] (y 2, blur 6). [reasoningRule] is the same colour as [textDisabled].
  * [borderSubtle] is translucent; [borderSubtleSolid] is the opaque border of the same weight. Text
- * on [buttonDestructive] uses [textOnAccent].
+ * and icons on [buttonDestructive] use [textOnDestructive].
  *
  * Made by the SDK only, for Stream's companion modules; read the active set with
  * [currentStreamAITokens].
@@ -70,6 +70,7 @@ public data class StreamAITokens(
     public val shadowElevation3Ambient: Color,
     public val surfaceSubtle: Color,
     public val buttonDestructive: Color,
+    public val textOnDestructive: Color,
     public val scrim: Color,
     public val borderSubtleSolid: Color,
 )
@@ -105,6 +106,7 @@ internal object StreamAITokenDefaults {
             shadowElevation3Ambient = Color.Black.copy(alpha = 0.16f),
             surfaceSubtle = Color(0xFFF6F8FA),
             buttonDestructive = Color(0xFFD90D10),
+            textOnDestructive = Color(0xFFFFFFFF),
             scrim = Color(0x801A1B25),
             borderSubtleSolid = Color(0xFFEBEEF1),
         )
@@ -138,6 +140,7 @@ internal object StreamAITokenDefaults {
             shadowElevation3Ambient = Color.Black.copy(alpha = 0.22f),
             surfaceSubtle = Color(0xFF1C1C1C),
             buttonDestructive = Color(0xFFFC526A),
+            textOnDestructive = Color(0xFFFFFFFF),
             scrim = Color(0xBF000000),
             borderSubtleSolid = Color(0xFF323232),
         )
@@ -175,7 +178,8 @@ internal object StreamAITokenDefaults {
             shadowElevation3Ambient = Color.Black.copy(alpha = if (dark) 0.22f else 0.16f),
             surfaceSubtle = scheme.surfaceContainerLow,
             buttonDestructive = scheme.error,
-            scrim = scheme.scrim.copy(alpha = 0.5f),
+            textOnDestructive = scheme.onError,
+            scrim = scheme.scrim.copy(alpha = if (dark) 0.75f else 0.5f),
             borderSubtleSolid = scheme.outlineVariant,
         )
     }

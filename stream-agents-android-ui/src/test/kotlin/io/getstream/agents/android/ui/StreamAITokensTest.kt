@@ -88,10 +88,12 @@ class StreamAITokensTest {
 
         assertEquals(Color(0xFFF6F8FA), light.surfaceSubtle)
         assertEquals(Color(0xFFD90D10), light.buttonDestructive)
+        assertEquals(Color.White, light.textOnDestructive)
         assertEquals(Color(0x801A1B25), light.scrim)
         assertEquals(Color(0xFFEBEEF1), light.borderSubtleSolid)
         assertEquals(Color(0xFF1C1C1C), dark.surfaceSubtle)
         assertEquals(Color(0xFFFC526A), dark.buttonDestructive)
+        assertEquals(Color.White, dark.textOnDestructive)
         assertEquals(Color(0xBF000000), dark.scrim)
         assertEquals(Color(0xFF323232), dark.borderSubtleSolid)
     }
@@ -102,6 +104,7 @@ class StreamAITokensTest {
             lightColorScheme(
                 surfaceContainerLow = Color(0xFF101112),
                 error = Color(0xFF202122),
+                onError = Color(0xFF252627),
                 scrim = Color(0xFF303132),
                 outlineVariant = Color(0xFF404142),
             )
@@ -110,7 +113,16 @@ class StreamAITokensTest {
 
         assertEquals(Color(0xFF101112), tokens.surfaceSubtle)
         assertEquals(Color(0xFF202122), tokens.buttonDestructive)
+        assertEquals(Color(0xFF252627), tokens.textOnDestructive)
         assertEquals(Color(0xFF303132).copy(alpha = 0.5f), tokens.scrim)
         assertEquals(Color(0xFF404142), tokens.borderSubtleSolid)
+    }
+
+    @Test
+    fun aCustomDarkSchemeGetsADarkerScrim() {
+        val tokens =
+            tokensFor(darkColorScheme(background = Color(0xFF101010), scrim = Color(0xFF303132)))
+
+        assertEquals(Color(0xFF303132).copy(alpha = 0.75f), tokens.scrim)
     }
 }
