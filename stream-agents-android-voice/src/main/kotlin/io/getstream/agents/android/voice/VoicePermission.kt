@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -140,6 +141,7 @@ private fun VoicePermissionCard(
                 .background(tokens.backgroundElevation1)
                 // Taps on the card land on it, not on the scrim under it.
                 .pointerInput(Unit) {}
+                .semantics { paneTitle = title }
                 .padding(start = 24.dp, top = 32.dp, end = 24.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
