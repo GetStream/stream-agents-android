@@ -15,6 +15,7 @@
  */
 
 @file:Suppress("MagicNumber")
+@file:OptIn(InternalAgentsApi::class)
 
 package io.getstream.agents.android.voice
 
@@ -45,6 +46,8 @@ import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.ui.currentStreamAITokens
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -74,13 +77,17 @@ private fun CallConnectionState.toVisualState(): VoiceVisualState =
         CallConnectionState.Speaking -> VoiceVisualState.Speaking
     }
 
-/** Default color palettes and tuning constants for [VoiceGlow] and [VoiceWave]. */
+/** Default colors for [VoiceGlow] and [VoiceWave]. */
 public object VoiceVisualizationDefaults {
-    private val DefaultColors: List<Color> =
-        listOf(Color(0xFF005FFF), Color(0xFF339CFF), Color(0xFF6366F1))
-
-    /** Rich Stream-blue, cyan, and indigo default palette for voice visualizations. */
-    @Composable public fun colors(): List<Color> = DefaultColors
+    /**
+     * The theme's accent alone: Stream blue with Stream's colour schemes, the scheme's `primary`
+     * with any other. The visualizations differ by state in look and motion, never in colour.
+     */
+    @Composable
+    public fun colors(): List<Color> {
+        val accent = currentStreamAITokens().accent
+        return remember(accent) { listOf(accent) }
+    }
 }
 
 /**

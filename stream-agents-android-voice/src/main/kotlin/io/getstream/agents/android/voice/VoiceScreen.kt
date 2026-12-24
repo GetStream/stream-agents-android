@@ -29,6 +29,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.ui.currentStreamAITokens
 
 /**
  * Drop-in, edge-to-edge voice session screen backed by Stream's audio-reactive [VoiceGlow] /
@@ -86,7 +88,7 @@ public fun VoiceScreen(
     contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
     containerColor: Color = MaterialTheme.colorScheme.background,
     indicatorColors: List<Color> = VoiceVisualizationDefaults.colors(),
-    listeningColors: List<Color> = UserSpeakingColors,
+    listeningColors: List<Color> = VoiceVisualizationDefaults.colors(),
 ) {
     val readAudioLevel: () -> Float? = remember(state) { { state.audioLevel.value } }
     val context = LocalContext.current
@@ -135,31 +137,36 @@ public fun VoiceScreen(
                 modifier = Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(Modifier.weight(1f))
-
-                VoiceIndicatorSlot(
-                    state = state,
-                    readAudioLevel = readAudioLevel,
-                    factory = factory,
-                    visual = visual,
-                    colors = indicatorColors,
-                    listeningColors = listeningColors,
-                )
-
-                if (permissionDenied) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = stringResource(R.string.stream_ai_voice_mic_permission_required),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                // The glow area: the indicator, with what the call needs from the person under it,
+                // centred in the room the captions leave.
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    VoiceIndicatorSlot(
+                        state = state,
+                        readAudioLevel = readAudioLevel,
+                        factory = factory,
+                        visual = visual,
+                        colors = indicatorColors,
+                        listeningColors = listeningColors,
                     )
+
+                    if (permissionDenied) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(R.string.stream_ai_voice_mic_permission_required),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = currentStreamAITokens().error,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+
+                    VoiceFeedbackSlot(state = state, factory = factory)
                 }
 
-                VoiceFeedbackSlot(state = state, factory = factory)
-
-                Spacer(Modifier.weight(1f))
                 VoiceCaptionsSlot(state = state, factory = factory)
             }
         }
@@ -213,7 +220,7 @@ internal fun VoiceFeedbackSlot(state: VoiceState, factory: VoiceComponentFactory
         Text(
             text = trouble.message(),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
+            color = currentStreamAITokens().error,
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
@@ -227,7 +234,7 @@ internal fun VoiceFeedbackSlot(state: VoiceState, factory: VoiceComponentFactory
     }
 
     pendingApproval?.let { approval ->
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(24.dp))
         factory.ToolApproval(
             VoiceToolApprovalParams(
                 approval = approval,
@@ -241,7 +248,9 @@ internal fun VoiceFeedbackSlot(state: VoiceState, factory: VoiceComponentFactory
 @Composable
 private fun VoiceCaptionsSlot(state: VoiceState, factory: VoiceComponentFactory) {
     val caption by state.caption.collectAsStateWithLifecycle()
-    factory.Captions(VoiceCaptionsParams(caption = caption))
+    val phase by state.phase.collectAsStateWithLifecycle()
+    val isMuted by state.isMuted.collectAsStateWithLifecycle()
+    factory.Captions(VoiceCaptionsParams(caption = caption, phase = phase, isMuted = isMuted))
 }
 
 /**
@@ -268,7 +277,7 @@ public fun VoiceIndicator(
     modifier: Modifier = Modifier,
     visual: VoiceVisual = VoiceVisual.Glow,
     colors: List<Color> = VoiceVisualizationDefaults.colors(),
-    listeningColors: List<Color> = UserSpeakingColors,
+    listeningColors: List<Color> = VoiceVisualizationDefaults.colors(),
     showStatusLabel: Boolean = true,
 ) {
     val activeColors = if (phase == CallConnectionState.Listening) listeningColors else colors
@@ -333,5 +342,3 @@ public fun VoiceControls(
         onHangUp = onHangUp,
     )
 }
-
-private val UserSpeakingColors = listOf(Color.hsv(0f, 0.85f, 1f))

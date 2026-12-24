@@ -16,6 +16,7 @@
 
 package io.getstream.agents.android.voice
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
 /** Parameters passed to [VoiceComponentFactory.TopBar]. */
 @Stable public data class VoiceTopBarParams(public val state: VoiceState)
@@ -38,12 +40,40 @@ public data class VoiceIndicatorParams(
     public val modifier: Modifier = Modifier,
 )
 
-/** Parameters passed to [VoiceComponentFactory.Captions]. */
+/**
+ * Parameters passed to [VoiceComponentFactory.Captions]. [phase] and [isMuted] give the line shown
+ * while nothing is said: "You're muted", "Connecting…" or "Thinking…".
+ */
 @Immutable
 public data class VoiceCaptionsParams(
     public val caption: VoiceCaption?,
     public val modifier: Modifier = Modifier,
-)
+    public val phase: CallConnectionState = CallConnectionState.Idle,
+    public val isMuted: Boolean = false,
+) {
+    @Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        caption: VoiceCaption?,
+        modifier: Modifier = Modifier,
+    ) : this(
+        caption = caption,
+        modifier = modifier,
+        phase = CallConnectionState.Idle,
+        isMuted = false,
+    )
+
+    @Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        caption: VoiceCaption? = this.caption,
+        modifier: Modifier = this.modifier,
+    ): VoiceCaptionsParams =
+        VoiceCaptionsParams(
+            caption = caption,
+            modifier = modifier,
+            phase = phase,
+            isMuted = isMuted,
+        )
+}
 
 /** Parameters passed to [VoiceComponentFactory.Controls]. */
 @Stable
@@ -77,26 +107,38 @@ public data class VoiceToolApprovalParams(
  */
 @Stable
 public interface VoiceComponentFactory {
-    /** The screen's top bar. Empty by default. */
-    @Composable public fun TopBar(params: VoiceTopBarParams) {}
+    /** The screen's top bar: [VoiceTopBar] by default. */
+    @Composable
+    public fun TopBar(params: VoiceTopBarParams) {
+        VoiceTopBar(state = params.state)
+    }
 
-    /** The audio-reactive indicator in the middle of the screen. */
+    /**
+     * The audio-reactive indicator in the middle of the screen: [VoiceIndicator] at up to 201 dp,
+     * without its status label, since the captions say what the call is doing.
+     */
     @Composable
     public fun Indicator(params: VoiceIndicatorParams) {
         VoiceIndicator(
             phase = params.phase,
             audioLevel = params.audioLevel,
-            modifier = params.modifier,
+            modifier = params.modifier.widthIn(max = 201.dp),
             visual = params.visual,
             colors = params.colors,
             listeningColors = params.listeningColors,
+            showStatusLabel = false,
         )
     }
 
-    /** The live captions at the bottom of the content. */
+    /** The live captions at the bottom of the content, or the call's state while none show. */
     @Composable
     public fun Captions(params: VoiceCaptionsParams) {
-        VoiceCaptions(caption = params.caption, modifier = params.modifier)
+        VoiceCaptions(
+            caption = params.caption,
+            modifier = params.modifier,
+            phase = params.phase,
+            isMuted = params.isMuted,
+        )
     }
 
     /** The call controls in the bottom bar. */

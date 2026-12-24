@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice
 
 import androidx.compose.animation.core.animateFloatAsState
@@ -32,8 +34,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -44,7 +46,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.Turn
+import io.getstream.agents.android.ui.currentStreamAITokens
 import kotlin.math.min
 
 /** Live caption line synchronized to the voice call. */
@@ -130,13 +135,37 @@ internal class VoiceCaptionTracker {
 }
 
 /**
- * Two-line subtitle band rendered at the bottom of [VoiceScreen]. User speech is italicized and
- * reserves a fixed height so the voice orb never jumps as captions appear and fade.
+ * The captions band at the bottom of [VoiceScreen]: the words being said, the person's and the
+ * agent's alike, two lines at a time. While nothing is said it shows the call's state from [phase]
+ * and [isMuted]: "You're muted", else "Connecting…", else "Thinking…" (also while the agent
+ * works); otherwise nothing. It keeps the height of two lines, so the indicator above it never
+ * jumps as captions appear and fade.
  */
 @Composable
-public fun VoiceCaptions(caption: VoiceCaption?, modifier: Modifier = Modifier) {
+public fun VoiceCaptions(
+    caption: VoiceCaption?,
+    modifier: Modifier = Modifier,
+    phase: CallConnectionState = CallConnectionState.Idle,
+    isMuted: Boolean = false,
+) {
+    val tokens = currentStreamAITokens()
+    val stateLine =
+        when {
+            !phase.isActive -> null
+            isMuted -> stringResource(R.string.stream_ai_voice_muted_caption)
+            phase == CallConnectionState.Connecting ->
+                stringResource(R.string.stream_ai_voice_connecting_caption)
+            phase == CallConnectionState.Thinking || phase is CallConnectionState.Working ->
+                stringResource(R.string.stream_ai_voice_thinking_caption)
+            else -> null
+        }
+    val spoken = caption?.takeIf { it.isVisible && it.text.isNotBlank() }
+    // Spoken words win; a state line shows while none are; else the last words fade out.
+    val text = spoken?.text ?: stateLine ?: caption?.text
+    val showsState = spoken == null && stateLine != null
+    val targetAlpha = if (spoken != null || showsState) 1f else 0f
+
     val animationsEnabled = rememberAnimationsEnabled()
-    val targetAlpha = if (caption?.isVisible == true) 1f else 0f
     val alpha =
         if (animationsEnabled) {
             val animated by
@@ -151,22 +180,24 @@ public fun VoiceCaptions(caption: VoiceCaption?, modifier: Modifier = Modifier) 
         }
     val style =
         MaterialTheme.typography.bodyLarge.copy(
-            fontWeight = FontWeight.Medium,
-            fontStyle = if (caption?.isUser == true) FontStyle.Italic else FontStyle.Normal,
-            color = Color.White,
+            fontSize = 16.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Normal,
+            fontStyle = FontStyle.Normal,
+            color = if (showsState && isMuted) tokens.textSecondary else tokens.textPrimary,
             textAlign = TextAlign.Center,
         )
     val measurer = rememberTextMeasurer()
 
     BoxWithConstraints(
-        modifier = modifier.fillMaxWidth().height(72.dp).padding(horizontal = 16.dp),
+        modifier = modifier.fillMaxWidth().height(CAPTIONS_HEIGHT),
         contentAlignment = Alignment.BottomCenter,
     ) {
         val width =
             constraints.maxWidth - with(LocalDensity.current) { BAND_PADDING.roundToPx() * 2 }
         val page =
-            remember(caption?.text, style, width) {
-                caption?.text?.let {
+            remember(text, style, width) {
+                text?.let {
                     lastTwoLines(
                         measurer.measure(
                             it,
@@ -183,16 +214,25 @@ public fun VoiceCaptions(caption: VoiceCaption?, modifier: Modifier = Modifier) 
                 style = style,
                 maxLines = 2,
                 modifier =
-                    Modifier.alpha(alpha)
-                        .background(
-                            Color.Black.copy(alpha = 0.7f),
-                            LocalVoiceShapes.current.captionBand,
-                        )
-                        .padding(horizontal = BAND_PADDING, vertical = 8.dp)
+                    Modifier.fillMaxWidth()
+                        .alpha(alpha)
+                        .background(tokens.surfaceSubtle, LocalVoiceShapes.current.captionBand)
+                        .padding(horizontal = BAND_PADDING, vertical = 12.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
     }
+}
+
+@Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun VoiceCaptions(caption: VoiceCaption?, modifier: Modifier = Modifier) {
+    VoiceCaptions(
+        caption = caption,
+        modifier = modifier,
+        phase = CallConnectionState.Idle,
+        isMuted = false,
+    )
 }
 
 private fun lastTwoLines(layout: TextLayoutResult, text: String): String {
@@ -200,4 +240,7 @@ private fun lastTwoLines(layout: TextLayoutResult, text: String): String {
     return text.substring(layout.getLineStart(first)).trim()
 }
 
-private val BAND_PADDING = 14.dp
+private val BAND_PADDING = 16.dp
+
+// Two lines of 20 sp text in the band's 12 dp padding.
+private val CAPTIONS_HEIGHT = 64.dp
