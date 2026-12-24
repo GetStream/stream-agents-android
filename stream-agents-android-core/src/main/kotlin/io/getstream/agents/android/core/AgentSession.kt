@@ -293,7 +293,9 @@ internal constructor(
         attached.value = call
     }
 
-    /** Clears [activeCall] only while it is still [call], so a stale leave can't drop a newer call. */
+    /**
+     * Clears [activeCall] only while it is still [call], so a stale leave can't drop a newer call.
+     */
     @InternalAgentsApi
     public fun detachCall(call: ActiveVoiceCall) {
         attached.compareAndSet(call, null)

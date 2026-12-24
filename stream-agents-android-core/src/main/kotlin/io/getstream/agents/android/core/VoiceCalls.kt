@@ -24,8 +24,8 @@ import kotlinx.coroutines.flow.StateFlow
  * This device's call on a conversation while it is joined, as [AgentSession.activeCall] shows it.
  * The voice module makes one; build your own only for previews and tests.
  *
- * Two calls are the same only when they are the same object, so a call left late can't be taken
- * for a newer one.
+ * Two calls are the same only when they are the same object, so a call left late can't be taken for
+ * a newer one.
  */
 public class ActiveVoiceCall(
     /** When the call connected, as `SystemClock.elapsedRealtime()`. A rejoin keeps it. */
@@ -42,7 +42,9 @@ public class ActiveVoiceCall(
     public fun hangUp(): Unit = onHangUp()
 }
 
-/** A call this device had on the conversation, kept for as long as the [AgentSession] object lives. */
+/**
+ * A call this device had on the conversation, kept for as long as the [AgentSession] object lives.
+ */
 public class VoiceCallRecord(
     /** What tells this call apart from the others of the conversation. */
     public val id: String,
