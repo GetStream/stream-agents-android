@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Copyright (c) 2014-2026 Stream.io Inc. All rights reserved.
+
+    Licensed under the Stream License;
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+      https://github.com/GetStream/stream-agents-android/blob/main/LICENSE
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="20"
+    android:viewportHeight="20">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M18.4594 14.392C18.2941 14.6033 18.0653 14.7557 17.8067 14.8269C17.5481 14.8981 17.2735 14.8842 17.0234 14.7874L13.1953 13.4288L13.1727 13.4202C12.9812 13.3436 12.8117 13.2208 12.6792 13.0628C12.5467 12.9049 12.4554 12.7165 12.4133 12.5147L11.9281 10.1905C10.6694 9.76159 9.30366 9.76462 8.04687 10.1991L7.58594 12.5053C7.54528 12.7094 7.45432 12.9001 7.32131 13.0601C7.18829 13.2202 7.01743 13.3445 6.82422 13.4217L6.80156 13.4303L2.97344 14.7874C2.83134 14.8434 2.68008 14.8725 2.52734 14.8733C2.33722 14.8736 2.14953 14.8306 1.97854 14.7475C1.80756 14.6644 1.65779 14.5433 1.54062 14.3936C0.194531 12.6577 0.345313 10.3538 1.90703 8.79126C6.29375 4.40298 13.7039 4.40298 18.093 8.79126C19.6547 10.3522 19.8055 12.6561 18.4594 14.392Z" />
+</vector>
