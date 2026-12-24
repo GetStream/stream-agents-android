@@ -49,6 +49,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,8 +72,6 @@ import kotlinx.coroutines.flow.asStateFlow
 public fun VoiceCallBar(call: ActiveVoiceCall, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val tokens = streamAITokens()
     val muted by call.isMuted.collectAsStateWithLifecycle()
-    val duration by rememberCallDuration(call.connectedAt)
-    val time = formatCallDuration(duration)
     val returnLabel = stringResource(R.string.stream_ai_call_bar_return)
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -96,19 +95,12 @@ public fun VoiceCallBar(call: ActiveVoiceCall, onClick: () -> Unit, modifier: Mo
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.stream_ai_call_bar_title),
-                    style = StreamAIType.headingXs,
+                    style = StreamAIType.caption.copy(fontWeight = FontWeight.SemiBold),
                     color = tokens.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text =
-                        if (muted) stringResource(R.string.stream_ai_call_bar_muted_timer, time)
-                        else time,
-                    style = StreamAIType.metadata,
-                    color = tokens.textSecondary,
-                    maxLines = 1,
-                )
+                CallBarStatus(connectedAt = call.connectedAt, muted = muted)
             }
             Row(modifier = Modifier.padding(vertical = 4.dp)) {
                 if (muted) {
@@ -138,6 +130,22 @@ public fun VoiceCallBar(call: ActiveVoiceCall, onClick: () -> Unit, modifier: Mo
             }
         }
     }
+}
+
+/**
+ * The time since [connectedAt], or "Muted · " and the time while [muted]. It ticks each second on
+ * its own, so the rest of the bar doesn't redraw with it.
+ */
+@Composable
+private fun CallBarStatus(connectedAt: Long, muted: Boolean) {
+    val duration by rememberCallDuration(connectedAt)
+    val time = formatCallDuration(duration)
+    Text(
+        text = if (muted) stringResource(R.string.stream_ai_call_bar_muted_timer, time) else time,
+        style = StreamAIType.metadata,
+        color = streamAITokens().textSecondary,
+        maxLines = 1,
+    )
 }
 
 /**
