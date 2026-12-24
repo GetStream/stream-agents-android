@@ -336,8 +336,8 @@ private fun VoiceCaptionsSlot(state: VoiceState, factory: VoiceComponentFactory)
 }
 
 /**
- * Inline Material 3 approval prompt for a tool call raised during a voice session, with what the
- * call will send ([VoiceToolApproval.arguments]) under "What it sends".
+ * Inline approval card for a tool call raised during a voice call, with what the call will send
+ * ([VoiceToolApproval.arguments]) under "What it sends".
  */
 @Composable
 public fun VoiceToolApprovalCard(
