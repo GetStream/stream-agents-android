@@ -18,7 +18,7 @@ Assume Kotlin 2.2, JVM 11 bytecode, AGP 8 with `kotlin-android`, Gradle with the
 ```
 core   io.getstream:stream-agents-android-core   io.getstream.agents.android.core   Headless Android library: HTTP, socket, state, Stream Chat (no Compose, no WebRTC)
 ui     io.getstream:stream-agents-android-ui     io.getstream.agents.android.ui     Jetpack Compose chat UI & AgentSessionState (depends on :core; no WebRTC)
-voice  io.getstream:stream-agents-android-voice  io.getstream.agents.android.voice  Audio-only SFU voice (`VoiceSession`) + Camera2 vision + Compose voice UI (`VoiceState`, `VoiceScreen`, `VoiceGlow`, `VoiceWave`, `VoiceCameraPreview`) (depends on :core, :ui for its design tokens, the audio-only WebRTC; declares RECORD_AUDIO)
+voice  io.getstream:stream-agents-android-voice  io.getstream.agents.android.voice  Audio-only SFU voice (`VoiceSession`) + Camera2 vision + Compose voice UI (`VoiceState`, `VoiceScreen`, `VoiceGlow`, `VoiceWave`, `VoiceCameraPreview`) (depends on :core, :ui for its design tokens and call time, the audio-only WebRTC; declares RECORD_AUDIO)
 ```
 
 Three Android library modules, mirroring Swift's split between `StreamAgents` and `StreamAgentsVoice`
