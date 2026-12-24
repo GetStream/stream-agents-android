@@ -29,10 +29,21 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * A call this device had, shown in the message list after the message [anchorId] names. A null
- * [anchorId] shows the row at the end of the list, as does an [anchorId] the list no longer has.
+ * A call this device had, shown in the message list after the message [anchorId] names, or before
+ * every message when it is [VOICE_CALL_ANCHOR_START]. A null [anchorId] (a row waiting for a
+ * place) shows the row at the end of the list, as does an [anchorId] the list no longer has.
  */
 internal data class VoiceCallRow(val record: VoiceCallRecord, val anchorId: String?)
+
+/** The [VoiceCallRow.anchorId] of a call made while the conversation had no messages. */
+internal const val VOICE_CALL_ANCHOR_START: String = "__voice_call_start__"
+
+/** The rows [MessageList] shows before the messages, after each message, and at the end. */
+internal data class ArrangedVoiceCallRows(
+    val leading: List<VoiceCallRow>,
+    val byMessage: Map<String, List<VoiceCallRow>>,
+    val end: List<VoiceCallRow>,
+)
 
 /**
  * Keeps [rows] in step with the calls of the session [session] holds, placed among [messages], for
@@ -60,19 +71,25 @@ internal fun followVoiceCalls(
 
 /**
  * [rows] with a row for each of [records] it doesn't have yet, placed after the newest of
- * [messages], and rows not yet placed placed the same way.
+ * [messages], and gives rows still waiting for a place the same place.
  *
- * A row keeps its place once it has one, so later messages go below it. While any message is
- * pending (the person's message on its way, or one that could not be sent), or there are no
- * messages, a row has no place yet and shows at the end; it is placed once that is over, so a
- * message sent during the call sits above it.
+ * A row keeps its place once it has one, so later messages go below it. With no messages, a row is
+ * placed before the messages that follow ([VOICE_CALL_ANCHOR_START]). While any message is pending
+ * (the person's message on its way, or one that could not be sent), a row waits for a place and
+ * shows at the end; it is placed once nothing is pending, so a message sent during the call sits
+ * above it.
  */
 internal fun placeNewRecords(
     rows: List<VoiceCallRow>,
     records: List<VoiceCallRecord>,
     messages: List<AIMessage>,
 ): List<VoiceCallRow> {
-    val anchorId = if (messages.any { it.isPending }) null else messages.lastOrNull()?.id
+    val anchorId =
+        when {
+            messages.any { it.isPending } -> null
+            messages.isEmpty() -> VOICE_CALL_ANCHOR_START
+            else -> messages.last().id
+        }
     val known = rows.mapTo(HashSet()) { it.record.id }
     val added =
         records.filter { known.add(it.id) }.map { VoiceCallRow(record = it, anchorId = anchorId) }
@@ -88,15 +105,25 @@ internal fun placeNewRecords(
 }
 
 /**
- * [rows] by the message they follow among [messages], and the rows shown at the end: those with no
- * place yet and those whose message isn't listed, in order.
+ * [rows] split into those before every message, those after a message among [messages], and those
+ * at the end: rows waiting for a place and rows whose message isn't listed, in order.
  */
 internal fun arrangeVoiceCallRows(
     messages: List<AIMessage>,
     rows: List<VoiceCallRow>,
-): Pair<Map<String, List<VoiceCallRow>>, List<VoiceCallRow>> {
-    if (rows.isEmpty()) return emptyMap<String, List<VoiceCallRow>>() to emptyList()
+): ArrangedVoiceCallRows {
+    if (rows.isEmpty()) return NoVoiceCallRows
     val ids = messages.mapTo(HashSet()) { it.id }
-    val (anchored, end) = rows.partition { it.anchorId != null && it.anchorId in ids }
-    return anchored.groupBy { it.anchorId.orEmpty() } to end
+    val leading = rows.filter { it.anchorId == VOICE_CALL_ANCHOR_START }
+    val (anchored, end) =
+        rows
+            .filter { it.anchorId != VOICE_CALL_ANCHOR_START }
+            .partition { it.anchorId != null && it.anchorId in ids }
+    return ArrangedVoiceCallRows(
+        leading = leading,
+        byMessage = anchored.groupBy { it.anchorId.orEmpty() },
+        end = end,
+    )
 }
+
+private val NoVoiceCallRows = ArrangedVoiceCallRows(emptyList(), emptyMap(), emptyList())

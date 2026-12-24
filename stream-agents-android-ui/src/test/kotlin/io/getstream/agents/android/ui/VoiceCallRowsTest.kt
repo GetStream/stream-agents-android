@@ -48,11 +48,28 @@ class VoiceCallRowsTest {
     }
 
     @Test
-    fun `with no messages it goes at the end`() {
+    fun `with no messages it goes before the messages`() {
         val rows = placeNewRecords(emptyList(), listOf(call("c-1")), emptyList())
 
-        assertEquals(listOf(VoiceCallRow(call("c-1"), anchorId = null)), rows)
-        assertEquals(rows, arrangeVoiceCallRows(emptyList(), rows).second)
+        assertEquals(listOf(VoiceCallRow(call("c-1"), anchorId = VOICE_CALL_ANCHOR_START)), rows)
+        assertEquals(rows, arrangeVoiceCallRows(emptyList(), rows).leading)
+    }
+
+    @Test
+    fun `a record made with no messages stays above the messages that follow`() {
+        val made = placeNewRecords(emptyList(), listOf(call("c-1")), emptyList())
+
+        // The person types: the message is on its way, then lands, then the reply comes.
+        val sending = placeNewRecords(made, listOf(call("c-1")), listOf(pending()))
+        val messages = listOf(user("u-1"), reply("a-1"))
+        val landed = placeNewRecords(sending, listOf(call("c-1")), messages)
+
+        assertEquals(made, sending)
+        assertEquals(made, landed)
+        val arranged = arrangeVoiceCallRows(messages, landed)
+        assertEquals(landed, arranged.leading)
+        assertEquals(emptyMap(), arranged.byMessage)
+        assertEquals(emptyList(), arranged.end)
     }
 
     @Test
@@ -63,9 +80,10 @@ class VoiceCallRowsTest {
 
         assertEquals(listOf(VoiceCallRow(call("c-1"), anchorId = null)), rows)
         // Shown at the end meanwhile.
-        val (anchored, end) = arrangeVoiceCallRows(messages, rows)
-        assertEquals(emptyMap(), anchored)
-        assertEquals(rows, end)
+        val arranged = arrangeVoiceCallRows(messages, rows)
+        assertEquals(emptyList(), arranged.leading)
+        assertEquals(emptyMap(), arranged.byMessage)
+        assertEquals(rows, arranged.end)
     }
 
     @Test
@@ -95,19 +113,19 @@ class VoiceCallRowsTest {
             ),
             later,
         )
-        val (anchored, end) = arrangeVoiceCallRows(messages, later)
-        assertEquals(setOf("a-1", "a-2"), anchored.keys)
-        assertEquals(emptyList(), end)
+        val arranged = arrangeVoiceCallRows(messages, later)
+        assertEquals(setOf("a-1", "a-2"), arranged.byMessage.keys)
+        assertEquals(emptyList(), arranged.end)
     }
 
     @Test
     fun `a row whose message is gone is arranged at the end`() {
         val rows = listOf(VoiceCallRow(call("c-1"), anchorId = "gone"))
 
-        val (anchored, end) = arrangeVoiceCallRows(listOf(user("u-1")), rows)
+        val arranged = arrangeVoiceCallRows(listOf(user("u-1")), rows)
 
-        assertEquals(emptyMap(), anchored)
-        assertEquals(rows, end)
+        assertEquals(emptyMap(), arranged.byMessage)
+        assertEquals(rows, arranged.end)
     }
 
     @Test

@@ -128,6 +128,20 @@ class VoiceCallStatusTest {
     }
 
     @Test
+    fun `a row made before any message shows above the messages`() {
+        val messages = MutableStateFlow(listOf(user("u-1"), user("u-2")))
+        val rows =
+            MutableStateFlow(
+                listOf(VoiceCallRow(record("c-1"), anchorId = VOICE_CALL_ANCHOR_START))
+            )
+        showList(messages, rows)
+
+        val row = compose.onNodeWithText(Ended).getUnclippedBoundsInRoot()
+        val first = compose.onNodeWithTag("u-1").getUnclippedBoundsInRoot()
+        assertTrue(first.top >= row.bottom, "first message $first, row $row")
+    }
+
+    @Test
     fun `with no messages the row shows in place of the empty conversation`() {
         val messages = MutableStateFlow(emptyList<AIMessage>())
         val rows = MutableStateFlow(listOf(VoiceCallRow(record("c-1"), anchorId = null)))

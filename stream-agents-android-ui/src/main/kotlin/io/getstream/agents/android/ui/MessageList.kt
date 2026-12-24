@@ -240,9 +240,9 @@ private fun MessageListContent(
     val latestUserId =
         remember(messages) { messages.lastOrNull { it.role == MessageRole.User }?.id }
 
-    // A row shows after its message, inside that message's item; one whose message isn't listed
-    // shows at the end.
-    val (rowsByAnchor, endRows) =
+    // A row shows after its message, inside that message's item; one made before any message shows
+    // first, and one whose message isn't listed shows at the end.
+    val callRows =
         remember(messages, voiceCallRows) { arrangeVoiceCallRows(messages, voiceCallRows) }
 
     val lastMessage = messages.lastOrNull()
@@ -361,6 +361,20 @@ private fun MessageListContent(
             contentPadding = contentPadding,
         ) {
             itemsIndexed(
+                items = callRows.leading,
+                key = { _, row -> "__voice_call_${row.record.id}" },
+                contentType = { _, _ -> "voice_call" },
+            ) { index, row ->
+                val last = index == callRows.leading.lastIndex
+                VoiceCallStatusItem(
+                    factory,
+                    row,
+                    top = if (index > 0) 16.dp else 0.dp,
+                    bottom = if (last && messages.isNotEmpty()) 16.dp else 0.dp,
+                )
+            }
+
+            itemsIndexed(
                 items = messages,
                 key = { _, msg -> msg.id },
                 contentType = { _, msg -> msg.role },
@@ -403,18 +417,19 @@ private fun MessageListContent(
                             }
                         }
                     }
-                    rowsByAnchor[msg.id]?.forEach { row ->
-                        key(row.record.id) { VoiceCallStatusItem(factory, row, gapAbove = true) }
+                    callRows.byMessage[msg.id]?.forEach { row ->
+                        key(row.record.id) { VoiceCallStatusItem(factory, row, top = 16.dp) }
                     }
                 }
             }
 
             items(
-                items = endRows,
+                items = callRows.end,
                 key = { row -> "__voice_call_${row.record.id}" },
                 contentType = { "voice_call" },
             ) { row ->
-                VoiceCallStatusItem(factory, row, gapAbove = messages.isNotEmpty())
+                val anythingAbove = messages.isNotEmpty() || callRows.leading.isNotEmpty()
+                VoiceCallStatusItem(factory, row, top = if (anythingAbove) 16.dp else 0.dp)
             }
 
             if (activeThinking != null) {
@@ -486,14 +501,15 @@ private fun MessageListContent(
     }
 }
 
-/** A call's status line in the list, [gapAbove] spacing it from the item before it. */
+/** A call's status line in the list, [top] and [bottom] spacing it from the items around it. */
 @Composable
 private fun VoiceCallStatusItem(
     factory: AgentSessionComponentFactory,
     row: VoiceCallRow,
-    gapAbove: Boolean,
+    top: Dp,
+    bottom: Dp = 0.dp,
 ) {
-    Box(modifier = Modifier.padding(top = if (gapAbove) 16.dp else 0.dp)) {
+    Box(modifier = Modifier.padding(top = top, bottom = bottom)) {
         factory.VoiceCallStatus(VoiceCallStatusParams(record = row.record))
     }
 }
