@@ -34,9 +34,9 @@ import java.util.WeakHashMap
  *
  * Elevation 3 is two shadow layers: [shadowElevation3] (y 4, blur 12) under
  * [shadowElevation3Ambient] (y 2, blur 6). [shadowColor] tints the system elevation shadows.
- * [reasoningRule] is the same colour as [textDisabled].
- * [borderSubtle] is translucent; [borderSubtleSolid] is the opaque border of the same weight. Text
- * and icons on [buttonDestructive] use [textOnDestructive].
+ * [reasoningRule] is the same colour as [textDisabled]. [borderSubtle] is translucent;
+ * [borderSubtleSolid] is the opaque border of the same weight. Text and icons on
+ * [buttonDestructive] use [textOnDestructive].
  *
  * Made by the SDK only, for Stream's companion modules; read the active set with
  * [currentStreamAITokens].
