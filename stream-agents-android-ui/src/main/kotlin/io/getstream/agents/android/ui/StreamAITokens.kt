@@ -33,7 +33,8 @@ import java.util.WeakHashMap
  * Semantic colours the AI components draw with, resolved from the active colour scheme.
  *
  * Elevation 3 is two shadow layers: [shadowElevation3] (y 4, blur 12) under
- * [shadowElevation3Ambient] (y 2, blur 6). [reasoningRule] is the same colour as [textDisabled].
+ * [shadowElevation3Ambient] (y 2, blur 6). [shadowColor] tints the system elevation shadows.
+ * [reasoningRule] is the same colour as [textDisabled].
  * [borderSubtle] is translucent; [borderSubtleSolid] is the opaque border of the same weight. Text
  * and icons on [buttonDestructive] use [textOnDestructive].
  *
@@ -68,6 +69,7 @@ public data class StreamAITokens(
     public val shadowElevation2: Color,
     public val shadowElevation3: Color,
     public val shadowElevation3Ambient: Color,
+    public val shadowColor: Color,
     public val surfaceSubtle: Color,
     public val buttonDestructive: Color,
     public val textOnDestructive: Color,
@@ -101,9 +103,10 @@ internal object StreamAITokenDefaults {
             reasoningRule = Color(0xFFA3ACBA),
             spinnerArc = Color(0xFF005FFF),
             error = Color(0xFFD90D10),
-            shadowElevation2 = Color.Black.copy(alpha = 0.14f),
-            shadowElevation3 = Color.Black.copy(alpha = 0.24f),
-            shadowElevation3Ambient = Color.Black.copy(alpha = 0.16f),
+            shadowElevation2 = Color.Black.copy(alpha = 0.06f),
+            shadowElevation3 = Color.Black.copy(alpha = 0.11f),
+            shadowElevation3Ambient = Color.Black.copy(alpha = 0.07f),
+            shadowColor = Color.Black.copy(alpha = 0.45f),
             surfaceSubtle = Color(0xFFF6F8FA),
             buttonDestructive = Color(0xFFD90D10),
             textOnDestructive = Color(0xFFFFFFFF),
@@ -138,6 +141,7 @@ internal object StreamAITokenDefaults {
             shadowElevation2 = Color.Black.copy(alpha = 0.22f),
             shadowElevation3 = Color.Black.copy(alpha = 0.32f),
             shadowElevation3Ambient = Color.Black.copy(alpha = 0.22f),
+            shadowColor = Color.Black,
             surfaceSubtle = Color(0xFF1C1C1C),
             buttonDestructive = Color(0xFFFC526A),
             textOnDestructive = Color(0xFFFFFFFF),
@@ -173,9 +177,10 @@ internal object StreamAITokenDefaults {
             reasoningRule = textDisabled,
             spinnerArc = if (dark) scheme.onSurface else scheme.primary,
             error = scheme.error,
-            shadowElevation2 = Color.Black.copy(alpha = if (dark) 0.22f else 0.14f),
-            shadowElevation3 = Color.Black.copy(alpha = if (dark) 0.32f else 0.24f),
-            shadowElevation3Ambient = Color.Black.copy(alpha = if (dark) 0.22f else 0.16f),
+            shadowElevation2 = Color.Black.copy(alpha = if (dark) 0.22f else 0.06f),
+            shadowElevation3 = Color.Black.copy(alpha = if (dark) 0.32f else 0.11f),
+            shadowElevation3Ambient = Color.Black.copy(alpha = if (dark) 0.22f else 0.07f),
+            shadowColor = if (dark) Color.Black else Color.Black.copy(alpha = 0.45f),
             surfaceSubtle = scheme.surfaceContainerLow,
             buttonDestructive = scheme.error,
             textOnDestructive = scheme.onError,
