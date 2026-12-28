@@ -67,6 +67,17 @@ public class StreamAgents(
         calls: Boolean = false,
     ) : this(Backend(url, customerId, apiKey, okHttpClient, appId, organizationId, calls), context)
 
+    @Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        url: String = Backend.DEFAULT_URL,
+        customerId: String = "",
+        apiKey: String = "",
+        okHttpClient: OkHttpClient? = null,
+        context: Context? = null,
+        appId: String = "",
+        organizationId: String = "",
+    ) : this(Backend(url, customerId, apiKey, okHttpClient, appId, organizationId), context)
+
     init {
         if (context != null) backend.appContext = context.applicationContext ?: context
     }

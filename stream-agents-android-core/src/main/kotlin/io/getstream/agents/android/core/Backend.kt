@@ -149,6 +149,16 @@ public class Backend(
         this.customerId = resolved
     }
 
+    @Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        url: String = DEFAULT_URL,
+        customerId: String = "",
+        apiKey: String = "",
+        okHttpClient: OkHttpClient? = null,
+        appId: String = "",
+        organizationId: String = "",
+    ) : this(url, customerId, apiKey, okHttpClient, appId, organizationId, calls = false)
+
     public companion object {
         /**
          * Stream's hosted router in the nearest healthy region, which is where a client goes when
