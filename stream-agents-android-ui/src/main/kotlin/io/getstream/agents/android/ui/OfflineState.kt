@@ -54,6 +54,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
@@ -347,12 +348,23 @@ public fun SessionErrorState(
             failed.message.ifBlank { stringResource(R.string.stream_ai_error_connect_message) }
         }
 
+    val shape = LocalStreamAIShapes.current.errorCard
+    val shadowColor = streamAITokens().shadowColor
     Surface(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp),
-        shape = LocalStreamAIShapes.current.errorCard,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .shadow(
+                    elevation = 2.dp,
+                    shape = shape,
+                    clip = false,
+                    ambientColor = shadowColor,
+                    spotColor = shadowColor,
+                ),
+        shape = shape,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 2.dp,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
