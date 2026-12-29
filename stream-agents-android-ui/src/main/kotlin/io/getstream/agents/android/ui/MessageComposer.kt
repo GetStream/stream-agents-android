@@ -132,6 +132,10 @@ import kotlinx.coroutines.delay
  *
  * [trailingActions] show only while there is no send or stop button: once there is something to
  * send, or while a reply is generating, that button takes their place.
+ *
+ * While this device is on a call on the conversation (`session.activeCall`), the call has the
+ * microphone: dictation shows disabled, and one under way stops as its stop button would, so what
+ * was heard still lands.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -148,6 +152,7 @@ public fun MessageComposer(
     val isPreview = LocalInspectionMode.current
     val status by state.status.collectAsStateWithLifecycle()
     val isBusy = status.isBusy
+    val onCall = rememberActiveCall(state).value != null
 
     var draft by rememberSaveable { mutableStateOf("") }
     var attachedUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
@@ -220,7 +225,8 @@ public fun MessageComposer(
     val currentDraft by rememberUpdatedState(draft)
 
     fun startDictation() {
-        if (!dictationAvailable) return
+        // A permission granted after a call started finds the microphone taken.
+        if (!dictationAvailable || onCall) return
         val recognizer =
             speechRecognizer
                 ?: runCatching {
@@ -331,6 +337,9 @@ public fun MessageComposer(
             requestAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
+
+    // A call takes the microphone, so it ends a dictation the way its stop button does.
+    LaunchedEffect(onCall) { if (onCall && dictation == DictationMode.Listening) stopDictation() }
 
     // One bar per tick, whatever pace the recognizer reports levels at.
     LaunchedEffect(isListening) {
@@ -708,7 +717,9 @@ public fun MessageComposer(
                                     contentDescription =
                                         stringResource(R.string.stream_ai_composer_voice_dictation),
                                     containerColor = Color.Transparent,
-                                    contentColor = tokens.textPrimary,
+                                    contentColor =
+                                        if (onCall) tokens.textDisabled else tokens.textPrimary,
+                                    enabled = !onCall,
                                 )
                             }
 

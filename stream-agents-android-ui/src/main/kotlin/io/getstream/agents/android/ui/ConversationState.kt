@@ -104,6 +104,11 @@ internal class ChatEngine(
     val isSending: StateFlow<Boolean> = MutableStateFlow(false),
     /** Whether the latest stored message carries its reply's tool steps ([carriesToolSteps]). */
     val latestCarriesToolSteps: StateFlow<Boolean> = MutableStateFlow(false),
+    /**
+     * [messages], or null until the conversation's first messages are in: an empty list is a
+     * conversation with none, not one still loading.
+     */
+    val loadedMessages: StateFlow<List<AIMessage>?> = messages,
 )
 
 internal data class PendingAttempt(
@@ -144,6 +149,8 @@ internal suspend fun connectChatEngine(
         }
 
     val baseMessagesFlow = MutableStateFlow<List<AIMessage>>(emptyList())
+    // The same, but null until the first messages are in.
+    val loadedBaseFlow = MutableStateFlow<List<AIMessage>?>(null)
     val pendingAttemptFlow = MutableStateFlow<PendingAttempt?>(null)
     val hasOlderMessagesFlow = MutableStateFlow(false)
     val loadingOlderFlow = MutableStateFlow(false)
@@ -184,6 +191,7 @@ internal suspend fun connectChatEngine(
 
     fun onBaseMessagesUpdated(updated: List<AIMessage>) {
         baseMessagesFlow.value = updated
+        loadedBaseFlow.value = updated
         pruneSettledDecisions(updated)
 
         val stoppedId = stoppedMessageIdFlow.value
@@ -383,16 +391,17 @@ internal suspend fun connectChatEngine(
         }
     }
 
-    val messagesFlow: StateFlow<List<AIMessage>> =
-        combine(baseMessagesFlow, pendingAttemptFlow, pendingDecisionsFlow) {
-                base,
-                pending,
-                decisions ->
+    val loadedMessagesFlow: StateFlow<List<AIMessage>?> =
+        combine(loadedBaseFlow, pendingAttemptFlow, pendingDecisionsFlow) { base, pending, decisions
+                ->
+                if (base == null) return@combine null
                 val overlaid =
                     if (decisions.isEmpty()) base else overlayToolDecisions(base, decisions)
                 if (pending == null) overlaid else overlaid + pending.asPendingMessage()
             }
-            .stateIn(scope, SharingStarted.Eagerly, emptyList())
+            .stateIn(scope, SharingStarted.Eagerly, null)
+    val messagesFlow: StateFlow<List<AIMessage>> =
+        loadedMessagesFlow.map { it.orEmpty() }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     val statusFlow: StateFlow<ThinkingStatus> =
         combine(
@@ -664,6 +673,7 @@ internal suspend fun connectChatEngine(
         isLoadingOlderMessages = loadingOlderFlow.asStateFlow(),
         isSending = inFlightFlow.asStateFlow(),
         latestCarriesToolSteps = latestCarriesToolStepsFlow.asStateFlow(),
+        loadedMessages = loadedMessagesFlow,
     )
 }
 
