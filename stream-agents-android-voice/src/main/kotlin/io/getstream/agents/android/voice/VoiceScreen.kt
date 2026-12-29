@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
@@ -184,7 +185,10 @@ public fun VoiceScreen(
                     }
 
                     Column(
-                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .heightIn(max = VoiceScrollingSlotsMaxHeight),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         if (permissionDenied) {
@@ -493,3 +497,7 @@ public fun VoiceControls(
         onOpenChat = null,
     )
 }
+
+// A lazy list in a slot under the indicator needs a finite height to measure; this is taller than
+// any screen, so what is there still scrolls.
+private val VoiceScrollingSlotsMaxHeight = 2000.dp
