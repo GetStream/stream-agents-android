@@ -20,9 +20,11 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -38,7 +40,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The approval card's buttons at 200% font size. */
+/** The approval card's buttons and the microphone dialog at 200% font size. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 // Real text metrics: the legacy graphics measure text far from what a device does.
@@ -85,6 +87,19 @@ class VoiceLargeFontTest {
                 line.top >= pill.top && line.bottom <= pill.bottom,
                 "$label at $line is outside its pill $pill",
             )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun `in landscape the microphone dialog scrolls to both buttons`() {
+        compose.setContent { VoicePermissionDialog(onContinue = {}, onDismiss = {}) }
+
+        listOf("Continue", "Not now").forEach { label ->
+            val button = compose.onNode(hasText(label) and hasClickAction())
+            button.performScrollTo().assertIsDisplayed()
+            val size = button.fetchSemanticsNode().size
+            assertTrue(size.width > 0 && size.height > 0, "$label has no size: $size")
         }
     }
 

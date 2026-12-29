@@ -33,7 +33,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -142,6 +144,8 @@ private fun VoicePermissionCard(
                 // Taps on the card land on it, not on the scrim under it.
                 .pointerInput(Unit) {}
                 .semantics { paneTitle = title }
+                // Taller than the screen at a large font size in landscape: scroll to the buttons.
+                .verticalScroll(rememberScrollState())
                 .padding(start = 24.dp, top = 32.dp, end = 24.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
