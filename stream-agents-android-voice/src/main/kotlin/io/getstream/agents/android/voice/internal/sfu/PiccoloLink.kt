@@ -17,6 +17,7 @@
 package io.getstream.agents.android.voice.internal.sfu
 
 import android.content.Context
+import android.util.Log
 import io.getstream.agents.android.voice.AGENT_AUDIBLE
 import io.getstream.agents.android.voice.PERSON_AUDIBLE
 import io.getstream.agents.android.voice.internal.sfu.coordinator.CoordinatorJoin
@@ -58,6 +59,7 @@ private const val LEVEL_INTERVAL_MS = 100L
 private const val HTTP_PORT = 80
 private const val HTTPS_PORT = 443
 private const val MAX_PORT = 65_535
+private const val TAG = "StreamAgents"
 
 /** A single coordinator join and its Piccolo connection, including same-edge reconnects. */
 internal class PiccoloLink(
@@ -75,7 +77,14 @@ internal class PiccoloLink(
 
     // The session installs its identity check before publishing this link as pending.
     var onRemoteMute: () -> Unit = { setMuted(true) }
-    private val events = PiccoloEvents(main, network, ::reconcile) { onRemoteMute() }
+    private val events =
+        PiccoloEvents(
+            main = main,
+            network = network,
+            reconcile = ::reconcile,
+            onRemoteMute = { onRemoteMute() },
+            transport = { connection?.transport },
+        )
     private val target = MutableStateFlow<Boolean?>(null)
     private val initialToken = AtomicBoolean(true)
 
@@ -145,7 +154,10 @@ internal class PiccoloLink(
         }
         val attachment = events.attachment
         withTimeoutOrNull(SfuCall.JOIN_ANSWER_MS) { attachment.await() }
-            ?: throw IOException("The SFU did not answer the join in 10 seconds")
+            ?: run {
+                Log.w(TAG, "Piccolo join timed out (transport=${connection?.transport ?: "none"})")
+                throw IOException("The SFU did not answer the join in 10 seconds")
+            }
         work.launch {
             while (events.isConnected) {
                 events.updateSpeakers(agentLevel() != null, personLevel() != null)
@@ -227,6 +239,7 @@ internal class PiccoloEvents(
     private val network: NetworkSignal,
     private val reconcile: () -> Unit,
     private val onRemoteMute: () -> Unit,
+    private val transport: () -> String? = { null },
 ) {
     val attachment = CompletableDeferred<Unit>()
     private val end = Channel<Throwable?>(Channel.CONFLATED)
@@ -330,7 +343,12 @@ internal class PiccoloEvents(
                 message = "The call ended ($code)",
                 isRetryable = false,
             )
-        if (retire(cause)) {
+        val wasActive = isActive
+        val wasConnected = retire(cause)
+        if (!normal && wasActive) {
+            Log.w(TAG, "Piccolo call refused: code=$code, transport=${transport() ?: "none"}")
+        }
+        if (wasConnected) {
             end.trySend(cause.takeIf { !normal })
         }
     }
@@ -347,7 +365,12 @@ internal class PiccoloEvents(
             } else {
                 cause
             }
-        if (retire(failure, SfuConnection.Failed(cause))) {
+        val wasActive = isActive
+        val wasConnected = retire(failure, SfuConnection.Failed(cause))
+        if (wasActive) {
+            Log.w(TAG, "Piccolo connection lost: code=$code, transport=${transport() ?: "none"}")
+        }
+        if (wasConnected) {
             rejoin.trySend(
                 RejoinSignal(
                     cause = cause,
@@ -401,6 +424,8 @@ internal interface PiccoloConnection {
     val isMuted: Boolean
     val agentRms: Float?
     val personRms: Float?
+    val transport: String?
+        get() = null
 
     suspend fun join(events: PiccoloEvents)
 
@@ -452,6 +477,9 @@ private class RealPiccoloConnection(
 
     override val personRms: Float?
         get() = levels?.micRms
+
+    override val transport: String?
+        get() = call.transport?.name?.lowercase()
 
     override suspend fun join(events: PiccoloEvents) {
         unsubscribe =

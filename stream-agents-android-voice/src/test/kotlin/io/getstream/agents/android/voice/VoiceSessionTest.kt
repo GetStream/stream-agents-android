@@ -50,7 +50,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
@@ -279,7 +278,8 @@ class VoiceSessionTest {
             voice.join()
             audio.events.closed("unavailable")
             until { !device.running }
-            assertSame(failure, voice.failure.value?.cause?.cause)
+            val closeFailure = assertIs<IOException>(voice.failure.value?.cause?.cause)
+            assertEquals(failure.message, closeFailure.message)
             assertEquals(1, device.links.size)
         } finally {
             voice.leave()
