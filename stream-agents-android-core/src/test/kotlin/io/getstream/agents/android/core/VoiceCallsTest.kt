@@ -77,8 +77,11 @@ class VoiceCallsTest {
     fun `detaching a call that was replaced keeps the newer one`() = runBlocking {
         val chat = session()
         // Alike in every field, so only being the same object tells them apart.
-        val first = call(connectedAt = 1_000L)
-        val second = call(connectedAt = 1_000L)
+        val muted = MutableStateFlow(false)
+        val onSetMuted: (Boolean) -> Unit = {}
+        val onHangUp: () -> Unit = {}
+        val first = ActiveVoiceCall(1_000L, muted, onSetMuted, onHangUp)
+        val second = ActiveVoiceCall(1_000L, muted, onSetMuted, onHangUp)
 
         chat.attachCall(first)
         chat.attachCall(second)

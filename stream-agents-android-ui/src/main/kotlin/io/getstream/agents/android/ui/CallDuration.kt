@@ -19,6 +19,7 @@ package io.getstream.agents.android.ui
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import io.getstream.agents.android.core.InternalAgentsApi
 import kotlin.time.Duration
@@ -49,11 +50,14 @@ public fun formatCallDuration(duration: Duration): String {
 @InternalAgentsApi
 @Composable
 public fun rememberCallDuration(connectedAt: Long): State<Duration> =
-    produceState(initialValue = elapsedSince(connectedAt), connectedAt) {
-        while (true) {
-            val elapsed = elapsedSince(connectedAt)
-            value = elapsed
-            delay(1_000L - elapsed.inWholeMilliseconds % 1_000L)
+    // Keyed, so a new connectedAt starts from its own time rather than the previous call's.
+    key(connectedAt) {
+        produceState(initialValue = elapsedSince(connectedAt)) {
+            while (true) {
+                val elapsed = elapsedSince(connectedAt)
+                value = elapsed
+                delay(1_000L - elapsed.inWholeMilliseconds % 1_000L)
+            }
         }
     }
 
