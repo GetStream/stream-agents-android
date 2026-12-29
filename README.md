@@ -280,7 +280,7 @@ class MainActivity : ComponentActivity() {
 
 ### 5. Add real-time voice
 
-`rememberVoiceState(session = state.session)` is a call on the chat's own session, so chat and voice share one transcript. This adds a microphone button to the chat's top bar that switches to the call:
+Build `StreamAgents` in step 1 with `calls = true`. `rememberVoiceState(session = state.session)` is a call on the chat's own session, so chat and voice share one transcript. This adds a microphone button to the chat's top bar that switches to the call:
 
 ```kotlin
 import io.getstream.agents.android.ui.AgentSessionComponentFactory

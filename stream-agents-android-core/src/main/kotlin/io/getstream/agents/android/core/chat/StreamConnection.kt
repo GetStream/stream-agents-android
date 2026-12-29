@@ -70,12 +70,14 @@ import kotlinx.coroutines.flow.stateIn
  * connection pool, proxy and pinning.
  *
  * The token is [credentials]' first, then [Backend.refreshedStreamToken] for the one Stream
- * refused. Throws [AgentsException.ChatFailed] when the socket could not connect.
+ * refused. With [video] the socket is connected for Stream Video too, so a call this device joins
+ * can name it. Throws [AgentsException.ChatFailed] when the socket could not connect.
  */
 internal suspend fun openChat(
     context: Context,
     backend: Backend,
     credentials: StreamCredentials,
+    video: Boolean,
 ): ChatConnection {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val held = AtomicReference(credentials.token)
@@ -104,8 +106,7 @@ internal suspend fun openChat(
             context = context.applicationContext,
             user = identity.user,
             tokenProvider = identity.tokens,
-            // Video too, so a call this device joins can name this socket.
-            products = listOf("chat", "video"),
+            products = if (video) listOf("chat", "video") else listOf("chat"),
             socketConfig =
                 StreamSocketConfig.jwt(
                     url = StreamWsUrl.fromString(CHAT_SOCKET),

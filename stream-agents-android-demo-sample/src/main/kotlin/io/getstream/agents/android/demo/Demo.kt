@@ -75,9 +75,8 @@ object Demo {
     val user: User = User(id = "demo-caller", name = "Demo caller")
 
     val agents: StreamAgents by lazy {
-        StreamAgents(url = routerUrl, customerId = CUSTOMER_ID, apiKey = streamApiKey).apply {
-            setUser(user) { streamToken() }
-        }
+        StreamAgents(url = routerUrl, customerId = CUSTOMER_ID, apiKey = streamApiKey, calls = true)
+            .apply { setUser(user) { streamToken() } }
     }
 
     private val http = OkHttpClient()
