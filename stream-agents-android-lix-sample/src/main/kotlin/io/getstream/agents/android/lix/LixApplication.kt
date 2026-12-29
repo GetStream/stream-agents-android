@@ -30,6 +30,7 @@ class LixApplication : Application() {
             StreamAgents(
                 apiKey = BuildConfig.STREAM_API_KEY.ifBlank { "demo-key" },
                 context = applicationContext,
+                calls = true,
             )
         if (BuildConfig.STREAM_USER_TOKEN.isNotBlank()) {
             agents.setUser(

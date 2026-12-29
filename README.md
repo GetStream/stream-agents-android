@@ -134,7 +134,7 @@ Add only the modules your app needs. An app that only chats never pulls in WebRT
 | --- | --- | --- |
 | Core | `stream-agents-android-core` | The client (`StreamAgents`), sessions (`AgentSession`), responses, tools (`AgentTool`), guests and scheduled tasks. No Compose, no WebRTC. |
 | UI | `stream-agents-android-ui` | Drop-in Compose chat: `AgentSessionScreen`, `MessageList`, `MessageComposer`, reasoning, tool call and approval cards, and `StreamAITheme`. Depends on core. |
-| Voice | `stream-agents-android-voice` | Real-time voice over Stream's SFU, and camera vision: `VoiceSession`, `VoiceState`, `VoiceScreen`, `VoiceControls`, `VoiceGlow`, `VoiceWave`. Declares `RECORD_AUDIO`. |
+| Voice | `stream-agents-android-voice` | Real-time voice over Stream's SFU, and camera vision: `VoiceSession`, `VoiceState`, `VoiceScreen`, `VoiceControls`, `VoiceGlow`, `VoiceWave`. Depends on core and UI. Declares `RECORD_AUDIO`. |
 | OpenUI, A2UI | `stream-agents-android-openui`, `-a2ui` | Render the interactive UI an agent writes, in OpenUI or A2UI. |
 
 ## Installation
@@ -280,7 +280,7 @@ class MainActivity : ComponentActivity() {
 
 ### 5. Add real-time voice
 
-`rememberVoiceState(session = state.session)` is a call on the chat's own session, so chat and voice share one transcript. This adds a microphone button to the chat's top bar that switches to the call:
+Build `StreamAgents` in step 1 with `calls = true`. `rememberVoiceState(session = state.session)` is a call on the chat's own session, so chat and voice share one transcript. This adds a microphone button to the chat's top bar that switches to the call:
 
 ```kotlin
 import io.getstream.agents.android.ui.AgentSessionComponentFactory

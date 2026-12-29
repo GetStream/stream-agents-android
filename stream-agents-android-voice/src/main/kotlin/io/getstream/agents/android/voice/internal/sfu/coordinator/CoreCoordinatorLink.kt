@@ -25,9 +25,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 
 /**
- * The app's Stream Chat socket, when [backend] has one connected, which is connected for video too.
- * Read once, as the call is joined: a join never waits for a socket, and one opened later is not
- * followed. The call's end is heard from the SFU.
+ * The app's Stream Chat socket, when [backend] has one connected for video, as [Backend.calls] has
+ * it. Read once, as the call is joined: a join never waits for a socket, and one opened later is
+ * not followed. The call's end is heard from the SFU.
  */
 @OptIn(InternalAgentsApi::class)
 internal class CoreCoordinatorLink(backend: Backend) : CoordinatorLink {

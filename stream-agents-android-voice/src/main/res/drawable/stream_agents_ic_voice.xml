@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Copyright (c) 2014-2026 Stream.io Inc. All rights reserved.
+
+    Licensed under the Stream License;
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+      https://github.com/GetStream/stream-agents-android/blob/main/LICENSE
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <group
+        android:translateX="6.25"
+        android:translateY="2.25">
+        <path
+            android:pathData="M9.75,22.75V27.75M9.75,22.75C12.1369,22.75 14.4261,21.8018 16.114,20.114C17.8018,18.4261 18.75,16.1369 18.75,13.75M9.75,22.75C7.36305,22.75 5.07387,21.8018 3.38604,20.114C1.69821,18.4261 0.75,16.1369 0.75,13.75M9.75,0.75C12.5114,0.75 14.75,2.98858 14.75,5.75V13.75C14.75,16.5114 12.5114,18.75 9.75,18.75C6.98858,18.75 4.75,16.5114 4.75,13.75V5.75C4.75,2.98858 6.98858,0.75 9.75,0.75Z"
+            android:strokeWidth="1.5"
+            android:strokeColor="#FF000000"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>
