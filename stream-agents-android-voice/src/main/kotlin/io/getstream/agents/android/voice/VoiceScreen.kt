@@ -382,8 +382,35 @@ public fun VoiceIndicator(
     listeningColors: List<Color> = VoiceVisualizationDefaults.colors(),
     showStatusLabel: Boolean = true,
 ) {
+    VoiceIndicator(
+        phase = phase,
+        audioLevel = audioLevel,
+        modifier = modifier,
+        visual = visual,
+        colors = colors,
+        listeningColors = listeningColors,
+        showStatusLabel = showStatusLabel,
+        announces = { true },
+    )
+}
+
+/**
+ * [VoiceIndicator], reporting the hidden status only for the phases [announces] accepts, so a phase
+ * something else on the screen already announces is not read twice.
+ */
+@Composable
+internal fun VoiceIndicator(
+    phase: CallConnectionState,
+    audioLevel: () -> Float?,
+    modifier: Modifier,
+    visual: VoiceVisual,
+    colors: List<Color>,
+    listeningColors: List<Color>,
+    showStatusLabel: Boolean,
+    announces: (CallConnectionState) -> Boolean,
+) {
     val activeColors = if (phase == CallConnectionState.Listening) listeningColors else colors
-    val hiddenStatus = if (showStatusLabel) "" else phase.statusLabel()
+    val hiddenStatus = if (showStatusLabel || !announces(phase)) "" else phase.statusLabel()
     val visualModifier =
         Modifier.widthIn(max = 300.dp)
             .fillMaxWidth()

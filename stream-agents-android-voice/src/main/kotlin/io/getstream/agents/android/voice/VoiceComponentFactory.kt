@@ -155,7 +155,8 @@ public interface VoiceComponentFactory {
     /**
      * The audio-reactive indicator in the middle of the screen: [VoiceIndicator] at up to 201 dp,
      * without its visible status label, since the captions say what the call is doing. TalkBack
-     * still hears the status as a polite live region.
+     * still hears the status as a polite live region, but for Connecting and Thinking (and while
+     * the agent works), which the default [Captions] announce.
      */
     @Composable
     public fun Indicator(params: VoiceIndicatorParams) {
@@ -167,6 +168,7 @@ public interface VoiceComponentFactory {
             colors = params.colors,
             listeningColors = params.listeningColors,
             showStatusLabel = false,
+            announces = { !it.isCaptioned },
         )
     }
 

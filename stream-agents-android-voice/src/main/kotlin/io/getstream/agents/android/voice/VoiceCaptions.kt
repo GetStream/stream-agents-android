@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -133,6 +134,16 @@ internal class VoiceCaptionTracker {
         }
     }
 }
+
+/**
+ * The phases [VoiceCaptions] show a line for while nothing is said, "Connecting…" and "Thinking…",
+ * and so announce in their live region.
+ */
+internal val CallConnectionState.isCaptioned: Boolean
+    get() =
+        this == CallConnectionState.Connecting ||
+            this == CallConnectionState.Thinking ||
+            this is CallConnectionState.Working
 
 /**
  * The captions band at the bottom of [VoiceScreen]: the words being said, the person's and the
@@ -233,7 +244,14 @@ public fun VoiceCaptions(
                         .alpha(alpha)
                         .background(tokens.surfaceSubtle, LocalVoiceShapes.current.captionBand)
                         .padding(horizontal = BAND_PADDING, vertical = BAND_PADDING_Y)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
+                        .then(
+                            // What fades out was already heard; TalkBack doesn't read it again.
+                            if (targetAlpha == 1f) {
+                                Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                            } else {
+                                Modifier.clearAndSetSemantics {}
+                            }
+                        ),
             )
         }
     }

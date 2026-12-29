@@ -117,7 +117,6 @@ class VoiceComponentFactoryDefaultsTest {
         listOf(
                 CallConnectionState.Ready to "Ready",
                 CallConnectionState.Listening to "Listening",
-                CallConnectionState.Thinking to "Thinking",
                 CallConnectionState.Speaking to "Speaking",
             )
             .forEach { (next, status) ->
@@ -128,10 +127,38 @@ class VoiceComponentFactoryDefaultsTest {
                 compose.onNode(hasText(status)).assertDoesNotExist()
             }
 
-        compose.runOnIdle { phase = CallConnectionState.Idle }
-        compose
-            .onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
-            .assertDoesNotExist()
+        // The captions announce these, and Idle has nothing to say.
+        listOf(
+                CallConnectionState.Connecting,
+                CallConnectionState.Thinking,
+                CallConnectionState.Working(listOf("search")),
+                CallConnectionState.Idle,
+            )
+            .forEach { next ->
+                compose.runOnIdle { phase = next }
+                compose
+                    .onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
+                    .assertDoesNotExist()
+            }
+    }
+
+    @Test
+    fun `VoiceIndicator called directly without its label reports every status`() {
+        var phase by mutableStateOf<CallConnectionState>(CallConnectionState.Thinking)
+        compose.setContent {
+            VoiceIndicator(phase = phase, audioLevel = { 0.5f }, showStatusLabel = false)
+        }
+
+        listOf(
+                CallConnectionState.Connecting to "Connecting",
+                CallConnectionState.Thinking to "Thinking",
+                CallConnectionState.Listening to "Listening",
+            )
+            .forEach { (next, status) ->
+                compose.runOnIdle { phase = next }
+                val node = compose.onNode(hasContentDescription(status)).fetchSemanticsNode()
+                assertEquals(LiveRegionMode.Polite, node.config[SemanticsProperties.LiveRegion])
+            }
     }
 
     @Test
