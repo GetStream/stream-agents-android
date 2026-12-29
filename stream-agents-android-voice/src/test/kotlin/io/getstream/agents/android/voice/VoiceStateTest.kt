@@ -40,6 +40,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
@@ -729,6 +730,35 @@ class VoiceStateTest {
             router.script.send(waiting("c2", "pick_time", "t2"))
             until { state.hasWaitingInChat.value }
             state.close()
+        }
+
+    @Test
+    fun `a hang-up is recorded when it was asked for, not when leaving finished`() =
+        onRouter { _, agents, scope ->
+            val chat = agents.sessions.resume("s1")
+            val creating = CompletableDeferred<Unit>()
+            val state =
+                VoiceState.createInternal(
+                    scope,
+                    conversation = { chat },
+                    // As a slow stopVoice(): leaving takes a while after the person hung up.
+                    onLeave = { delay(3.seconds) },
+                ) {
+                    creating.complete(Unit)
+                    awaitCancellation()
+                }
+
+            state.start()
+            withTimeout(5.seconds) { creating.await() }
+            val hungUpAt = Clock.System.now()
+            state.hangUp()
+
+            until(seconds = 10) { chat.voiceCalls.value.isNotEmpty() }
+            val endedAt = chat.voiceCalls.value.single().endedAt
+            assertTrue(
+                endedAt - hungUpAt < 1.seconds,
+                "recorded ${endedAt - hungUpAt} after the hang-up",
+            )
         }
 
     /** Runs [test] against a router answering every request with a session on a call. */

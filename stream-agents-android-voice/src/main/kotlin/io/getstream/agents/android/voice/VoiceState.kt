@@ -826,6 +826,9 @@ private class LiveVoiceController(
     }
 
     private fun leaveInternal(endForAll: Boolean) {
+        // Read first: the time spent hanging up is not the call's.
+        val endedAt = Clock.System.now()
+        val endedAtRealtime = SystemClock.elapsedRealtime()
         val pending: Starting?
         val joined: VoiceSession?
         val recording: VoiceCallRecorder?
@@ -876,7 +879,7 @@ private class LiveVoiceController(
                         voice?.leave()
                         onLeave?.invoke()
                     }
-                    recording?.left(Clock.System.now(), SystemClock.elapsedRealtime())?.let {
+                    recording?.left(endedAt, endedAtRealtime)?.let {
                         (voice?.session ?: pending?.conversation ?: conversation?.invoke())
                             ?.recordCall(it)
                     }
