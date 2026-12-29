@@ -173,6 +173,36 @@ class VoiceCallStatusTest {
         compose.onNodeWithTag(EmptyTag).assertDoesNotExist()
     }
 
+    @Test
+    fun `in an empty conversation with suggestions the row shows in place of the cards`() {
+        val rows = MutableStateFlow(listOf(VoiceCallRow(record("c-1"), anchorId = null)))
+        showScreen(rows)
+
+        compose.onNodeWithText(Ended).assertExists()
+        compose.onNodeWithText(Prompt).assertDoesNotExist()
+    }
+
+    @Test
+    fun `in an empty conversation with suggestions and no row the cards show`() {
+        showScreen(MutableStateFlow(emptyList()))
+
+        compose.onNodeWithText(Prompt).assertExists()
+    }
+
+    private fun showScreen(rows: MutableStateFlow<List<VoiceCallRow>>) {
+        val state = listState(MutableStateFlow(emptyList()), rows, ThinkingStatus.Idle)
+        compose.setContent {
+            StreamAITheme {
+                AgentSessionScreen(
+                    state = state,
+                    suggestions = listOf(Suggestion(title = Prompt)),
+                    componentFactory = Parts,
+                )
+            }
+        }
+        compose.waitForIdle()
+    }
+
     private fun showStatus(record: VoiceCallRecord) {
         compose.setContent { StreamAITheme { VoiceCallStatus(record) } }
         compose.waitForIdle()
@@ -253,5 +283,6 @@ class VoiceCallStatusTest {
         const val Ended = "Voice chat · 04:32"
         const val EmptyTag = "empty"
         const val Checking = "Checking the calendar"
+        const val Prompt = "Plan a weekend in Ohrid"
     }
 }

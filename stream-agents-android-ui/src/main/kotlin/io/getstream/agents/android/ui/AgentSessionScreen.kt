@@ -45,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.getstream.agents.android.core.InternalAgentsApi
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -125,8 +127,13 @@ public fun AgentSessionScreen(
     // The picked card is kept by its title and prompt, so a changed list can't show another one.
     var pickedTitle by rememberSaveable { mutableStateOf<String?>(null) }
     var pickedPrompt by rememberSaveable { mutableStateOf<String?>(null) }
+    val showsCallRows by rememberShowsVoiceCallRows(state)
+    // A call row in an empty conversation shows in the message list, in place of the cards.
     val showsSuggestions =
-        connection is SessionConnectionState.Ready && !hasMessages && suggestions.isNotEmpty()
+        connection is SessionConnectionState.Ready &&
+            !hasMessages &&
+            !showsCallRows &&
+            suggestions.isNotEmpty()
     // Without the cards there's no pick to keep. Leaving Ready before any message also takes the
     // composer and its draft away, so a pick kept across it would mark a card nothing holds.
     LaunchedEffect(showsSuggestions) {
@@ -486,6 +493,22 @@ public fun AgentSessionScreen(
         contentWindowInsets = contentWindowInsets,
         containerColor = containerColor,
         ui = ui,
+    )
+}
+
+/** Whether [state]'s message list shows any call row. */
+@Composable
+private fun rememberShowsVoiceCallRows(state: AgentSessionState): State<Boolean> {
+    val shows =
+        remember(state) {
+            combine(state.messages, state.voiceCallRows) { messages, rows ->
+                    !arrangeVoiceCallRows(messages, rows).isEmpty
+                }
+                .distinctUntilChanged()
+        }
+    return shows.collectAsStateWithLifecycle(
+        initialValue =
+            !arrangeVoiceCallRows(state.messages.value, state.voiceCallRows.value).isEmpty
     )
 }
 
