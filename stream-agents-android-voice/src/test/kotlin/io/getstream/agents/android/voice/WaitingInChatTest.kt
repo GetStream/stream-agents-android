@@ -27,6 +27,10 @@ import kotlin.time.Instant
 class WaitingInChatTest {
     private val at = Instant.fromEpochMilliseconds(1_000L)
 
+    /** [waitingInChat] on a device whose only tool that asks first is `issue_refund`. */
+    private fun inChat(turns: List<Turn>, before: Set<String>, approvals: Set<String>) =
+        waitingInChat(turns, before, approvals) { it == "issue_refund" }
+
     private fun person(id: String) = Turn(id, Turn.Speaker.Person(null), "Book it", at)
 
     private fun withUI(id: String) =
@@ -38,18 +42,29 @@ class WaitingInChatTest {
             ui = TurnUI(format = "openui", isStreaming = false, content = "root = Card()"),
         )
 
-    private fun withCall(id: String, call: String, status: AgentEvent.ToolCallState.Status) =
+    private fun withCall(
+        id: String,
+        call: String,
+        status: AgentEvent.ToolCallState.Status,
+        tool: String = "reserve_table",
+    ) = withCalls(id, call to status, tool = tool)
+
+    private fun withCalls(
+        id: String,
+        vararg calls: Pair<String, AgentEvent.ToolCallState.Status>,
+        tool: String = "reserve_table",
+    ) =
         Turn(
             id,
             Turn.Speaker.Agent,
             "",
             at,
             steps =
-                listOf(
+                calls.map { (call, status) ->
                     TurnStep.ToolCall(
                         AgentEvent.ToolCallState(
                             id = call,
-                            tool = "reserve_table",
+                            tool = tool,
                             turnId = id,
                             status = status,
                             progress = "",
@@ -61,28 +76,28 @@ class WaitingInChatTest {
                         ),
                         at,
                     )
-                ),
+                },
         )
 
     @Test
     fun `an agent turn with UI since the call started is waiting`() {
         val turns = listOf(person("p1"), withUI("t1"))
 
-        assertEquals(setOf("t1"), waitingInChat(turns, before = emptySet(), approvals = emptySet()))
+        assertEquals(setOf("ui:t1"), inChat(turns, before = emptySet(), approvals = emptySet()))
     }
 
     @Test
     fun `a turn from before the call is not`() {
         val turns = listOf(withUI("t0"))
 
-        assertEquals(emptySet(), waitingInChat(turns, before = setOf("t0"), approvals = emptySet()))
+        assertEquals(emptySet(), inChat(turns, before = setOf("t0"), approvals = emptySet()))
     }
 
     @Test
     fun `a person turn after it clears it`() {
         val turns = listOf(withUI("t1"), person("p1"))
 
-        assertEquals(emptySet(), waitingInChat(turns, before = emptySet(), approvals = emptySet()))
+        assertEquals(emptySet(), inChat(turns, before = emptySet(), approvals = emptySet()))
     }
 
     @Test
@@ -90,14 +105,11 @@ class WaitingInChatTest {
         val waiting = AgentEvent.ToolCallState.Status.Waiting
         val turns = listOf(withCall("t1", "c1", waiting), withCall("t2", "c2", waiting))
 
-        assertEquals(
-            setOf("t2"),
-            waitingInChat(turns, before = emptySet(), approvals = setOf("c1")),
-        )
+        assertEquals(setOf("call:c2"), inChat(turns, before = emptySet(), approvals = setOf("c1")))
         val running = listOf(withCall("t3", "c3", AgentEvent.ToolCallState.Status.InProgress))
         assertEquals(
             emptySet(),
-            waitingInChat(running, before = emptySet(), approvals = emptySet()),
+            inChat(running, before = emptySet(), approvals = emptySet()),
             "a running call waits on nobody",
         )
     }
@@ -105,20 +117,48 @@ class WaitingInChatTest {
     @Test
     fun `what was there when the chat was opened stops counting`() {
         val turns = listOf(person("p1"), withUI("t1"))
-        val seen = waitingInChat(turns, before = emptySet(), approvals = emptySet())
+        val seen = inChat(turns, before = emptySet(), approvals = emptySet())
 
         val later = turns.map { if (it.id == "t1") it.copy(text = "Pick a time for four") else it }
 
-        assertEquals(emptySet(), waitingInChat(later, emptySet(), emptySet()) - seen)
+        assertEquals(emptySet(), inChat(later, emptySet(), emptySet()) - seen)
     }
 
     @Test
     fun `something new after the chat was opened counts again`() {
         val turns = listOf(person("p1"), withUI("t1"))
-        val seen = waitingInChat(turns, before = emptySet(), approvals = emptySet())
+        val seen = inChat(turns, before = emptySet(), approvals = emptySet())
 
         val later = turns + withUI("t2")
 
-        assertEquals(setOf("t2"), waitingInChat(later, emptySet(), emptySet()) - seen)
+        assertEquals(setOf("ui:t2"), inChat(later, emptySet(), emptySet()) - seen)
+    }
+
+    @Test
+    fun `a second call waiting on the same turn after the chat was opened counts again`() {
+        val waiting = AgentEvent.ToolCallState.Status.Waiting
+        val seen = inChat(listOf(withCall("t1", "c1", waiting)), emptySet(), emptySet())
+
+        val later = listOf(withCalls("t1", "c1" to waiting, "c2" to waiting))
+
+        assertEquals(setOf("call:c2"), inChat(later, emptySet(), emptySet()) - seen)
+    }
+
+    @Test
+    fun `a call of a tool that asks first is asked out loud on the call and does not count`() {
+        val waiting = AgentEvent.ToolCallState.Status.Waiting
+        // The router starts it waiting and sends the call only after the person says yes, so it is
+        // never among the approvals.
+        val turns =
+            listOf(
+                withCall("t1", "c1", waiting, tool = "issue_refund"),
+                withCall("t2", "c2", waiting, tool = "github.create_issue"),
+            )
+
+        assertEquals(
+            setOf("call:c2"),
+            inChat(turns, before = emptySet(), approvals = emptySet()),
+            "a connector call held for approval waits in the chat",
+        )
     }
 }

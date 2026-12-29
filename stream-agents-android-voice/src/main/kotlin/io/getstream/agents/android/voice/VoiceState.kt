@@ -583,6 +583,7 @@ private class LiveVoiceController(
                                 conversation.turns,
                                 earlier,
                                 approvals.mapTo(HashSet()) { it.id },
+                                voice.session::asksFirst,
                             )
                         }
                         .collect { waitingFlow.value = it }

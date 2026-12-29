@@ -20,27 +20,35 @@ import io.getstream.agents.android.core.AgentEvent
 import io.getstream.agents.android.core.Turn
 
 /**
- * The ids of the agent's turns that put something in the chat for the person since they last spoke,
- * typed or tapped: turns after the person's latest one, not among [before] (those from before the
- * call), that carry interactive UI or a tool call waiting on the person in the chat. A call in
- * [approvals] is asked on the call screen, so it does not count.
+ * What the agent put in the chat for the person since they last spoke, typed or tapped, in turns
+ * after the person's latest one and not among [before] (those from before the call): interactive
+ * UI, keyed `ui:<turn id>`, and tool calls waiting on the person in the chat, keyed `call:<call
+ * id>`, so a second call waiting on the same turn is something new. A call in [approvals] is asked
+ * on the call screen, so it does not count, nor does one of a tool of this device's that asks first
+ * ([asksFirst]): on a call the agent asks about it out loud, and the router sends it only once the
+ * person said yes. A connector call held for approval waits in the chat, so it counts.
  */
 internal fun waitingInChat(
     turns: List<Turn>,
     before: Set<String>,
     approvals: Set<String>,
+    asksFirst: (tool: String) -> Boolean,
 ): Set<String> {
     val since = turns.indexOfLast { !it.isAgent } + 1
     val waiting = LinkedHashSet<String>()
     for (index in since until turns.size) {
         val turn = turns[index]
         if (!turn.isAgent || turn.id in before) continue
-        val asks =
-            turn.ui != null ||
-                turn.toolCalls.any {
-                    it.status == AgentEvent.ToolCallState.Status.Waiting && it.id !in approvals
-                }
-        if (asks) waiting += turn.id
+        if (turn.ui != null) waiting += "ui:${turn.id}"
+        for (call in turn.toolCalls) {
+            if (
+                call.status == AgentEvent.ToolCallState.Status.Waiting &&
+                    call.id !in approvals &&
+                    !asksFirst(call.tool)
+            ) {
+                waiting += "call:${call.id}"
+            }
+        }
     }
     return waiting
 }
