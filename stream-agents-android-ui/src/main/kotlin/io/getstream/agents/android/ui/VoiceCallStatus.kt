@@ -43,6 +43,10 @@ import kotlin.time.Duration
  * The line [MessageList] shows after the last message of a call this device had: a waveform and
  * "Voice chat · 04:32" for a call that ended, "Voice chat cancelled" or "Voice chat failed"
  * otherwise. Not tappable.
+ *
+ * The router doesn't store calls, so the line shows only on this device, and only while the
+ * [io.getstream.agents.android.core.AgentSession] that had the call lives: it is gone once the
+ * conversation is opened again.
  */
 @Composable
 public fun VoiceCallStatus(record: VoiceCallRecord, modifier: Modifier = Modifier) {
