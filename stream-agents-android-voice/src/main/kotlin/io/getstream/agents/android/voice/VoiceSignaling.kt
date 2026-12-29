@@ -22,7 +22,7 @@ public enum class VoiceSignaling {
     WebRtc,
 
     /**
-     * Use Piccolo for signaling and audio. Add `io.getstream.piccolo:piccolo:2.1.2` from
+     * Use Piccolo for signaling and audio. Add `io.getstream.piccolo:piccolo:2.1.3` from
      * `https://raw.githubusercontent.com/GetStream/PiccoloRTC/maven` with
      * `includeModule("io.getstream.piccolo", "piccolo")`. The default WebRTC transport needs no
      * extra dependency or repository.
