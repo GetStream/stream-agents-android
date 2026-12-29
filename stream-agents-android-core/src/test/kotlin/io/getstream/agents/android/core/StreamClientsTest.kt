@@ -254,6 +254,13 @@ class StreamClientsTest {
     }
 
     @Test
+    fun `connecting without a context is refused`() = runTest {
+        val agents = StreamAgents(apiKey = "key").apply { setUser(User("john"), "token") }
+
+        assertFailsWith<AgentsException.Configuration> { agents.connect() }
+    }
+
+    @Test
     fun `beside a customer id the key is Stream's`() = runTest {
         val local =
             Backend(url = "http://localhost:8080", customerId = "acme", apiKey = "stream-key")

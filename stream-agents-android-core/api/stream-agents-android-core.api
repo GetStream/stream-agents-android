@@ -1534,6 +1534,7 @@ public final class io/getstream/agents/android/core/StreamAgents : java/lang/Aut
 	public static synthetic fun chat$default (Lio/getstream/agents/android/core/StreamAgents;Lio/getstream/agents/android/core/SessionOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun clearUser ()V
 	public fun close ()V
+	public final fun connect (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun disconnect (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun forgetGuest (Lio/getstream/agents/android/core/GuestStore;)V
 	public final fun getBackend ()Lio/getstream/agents/android/core/Backend;
