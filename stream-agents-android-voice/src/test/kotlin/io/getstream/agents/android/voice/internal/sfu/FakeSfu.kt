@@ -184,6 +184,7 @@ internal class FakeSfu : AutoCloseable {
                 callId: String,
                 create: Boolean,
                 connectionId: String?,
+                migratingFrom: String?,
             ): JoinCredentials {
                 coordinatorJoins.incrementAndGet()
                 return JoinCredentials(

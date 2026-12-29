@@ -23,6 +23,9 @@ import kotlin.math.min
 import kotlin.math.sqrt
 import org.webrtc.AudioTrackSink
 
+internal const val AGENT_AUDIBLE = 0.04f
+internal const val PERSON_AUDIBLE = 0.02f
+
 /**
  * Measures 10ms RMS audio levels, from the agent's audio track ([sink]) or from what the microphone
  * records ([measure]), so [VoiceGlow] and [VoiceWave] react smoothly to each syllable rather than

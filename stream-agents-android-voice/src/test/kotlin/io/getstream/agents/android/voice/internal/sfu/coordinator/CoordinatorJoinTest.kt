@@ -32,6 +32,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -114,6 +115,25 @@ class CoordinatorJoinTest {
             listOf(IceServerDto(listOf("turn:turn.stream-io-api.com:3478"), "u1", "p1")),
             credentials.iceServers,
         )
+    }
+
+    @Test
+    fun `only a migration names the previous edge`() {
+        within {
+            coordinator()
+                .join(
+                    callType = "agent",
+                    callId = "abc",
+                    create = true,
+                    connectionId = null,
+                    migratingFrom = "edge-a",
+                )
+        }
+
+        val requests = fake.joins()
+        val request = requests.single()
+        val body = Json.parseToJsonElement(request.body).jsonObject
+        assertEquals(JsonPrimitive("edge-a"), body["migrating_from"])
     }
 
     @Test

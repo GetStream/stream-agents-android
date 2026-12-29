@@ -679,6 +679,33 @@ class VoiceStateTest {
         }
 
     @Test
+    fun `hanging up leaves the original conversation after the chat changes`() {
+        onRouter { router, agents, scope ->
+            val api = agents.sessions
+            val chat = api.resume("s1")
+            val sessions = MutableStateFlow<AgentSession?>(chat)
+            val state =
+                VoiceState.forSession(
+                    scope = scope,
+                    session = sessions,
+                    context = ContextWrapper(null),
+                    signaling = VoiceSignaling.Piccolo,
+                )
+            state.start()
+            val phase = state.phase
+            until { phase.value == CallConnectionState.Failed }
+            sessions.value = null
+            state.hangUp()
+            val requests = router.requests
+            until {
+                requests.any { request ->
+                    request.method == "DELETE" && request.path == "/v1/agents/sessions/s1/voice"
+                }
+            }
+        }
+    }
+
+    @Test
     fun `a chat whose voice start fails records a failed call on the chat`() =
         onRouter { router, agents, scope ->
             val chat = agents.sessions.resume("s1")

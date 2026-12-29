@@ -73,22 +73,42 @@ public fun rememberVoiceState(
 /**
  * Remembers a [VoiceState] bound to an existing [session] flow (for example, `sessionState.session`
  * from `stream-agents-android-ui`) so a chat screen and a voice screen share one conversation. Kept
- * the same way as the other [rememberVoiceState].
+ * the same way as the other [rememberVoiceState]. The holder uses [signaling] for its lifetime.
  */
 @Composable
 public fun rememberVoiceState(
     session: StateFlow<AgentSession?>,
     key: String = "stream-ai-session-voice",
     context: Context? = null,
+    signaling: VoiceSignaling = VoiceSignaling.Default,
 ): VoiceState {
     val appContext = context?.applicationContext ?: LocalContext.current.applicationContext
     val owner = rememberHolderOwner(key)
     val holder =
         viewModel<RetainedSessionVoiceHolder>(viewModelStoreOwner = owner, key = key) {
-            RetainedSessionVoiceHolder(session = session, appContext = appContext)
+            RetainedSessionVoiceHolder(
+                session = session,
+                appContext = appContext,
+                signaling = signaling,
+            )
         }
     return holder.state
 }
+
+/** Remembers a chat's voice state with the default signaling. */
+@Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun rememberVoiceState(
+    session: StateFlow<AgentSession?>,
+    key: String = "stream-ai-session-voice",
+    context: Context? = null,
+): VoiceState =
+    rememberVoiceState(
+        session = session,
+        key = key,
+        context = context,
+        signaling = VoiceSignaling.Default,
+    )
 
 /**
  * The owner a remembered holder is kept in. A navigation entry, a fragment or an owner the app
@@ -155,10 +175,18 @@ internal class RetainedVoiceHolder(createVoiceSession: suspend () -> VoiceSessio
     }
 }
 
-internal class RetainedSessionVoiceHolder(session: StateFlow<AgentSession?>, appContext: Context) :
-    ViewModel() {
+internal class RetainedSessionVoiceHolder(
+    session: StateFlow<AgentSession?>,
+    appContext: Context,
+    signaling: VoiceSignaling,
+) : ViewModel() {
     val state: VoiceState =
-        VoiceState.forSession(scope = viewModelScope, session = session, context = appContext)
+        VoiceState.forSession(
+            scope = viewModelScope,
+            session = session,
+            context = appContext,
+            signaling = signaling,
+        )
 
     override fun onCleared() {
         state.close()

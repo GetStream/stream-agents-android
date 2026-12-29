@@ -22,6 +22,9 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven("https://raw.githubusercontent.com/GetStream/PiccoloRTC/maven") {
+            content { includeGroup("io.getstream.piccolo") }
+        }
         maven("https://stream-io-repo.com") {
             content {
                 includeGroup("io.getstream")

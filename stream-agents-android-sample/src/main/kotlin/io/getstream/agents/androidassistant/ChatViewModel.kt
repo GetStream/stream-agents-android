@@ -20,6 +20,7 @@ package io.getstream.agents.androidassistant
 
 import android.Manifest
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
@@ -38,6 +39,7 @@ import io.getstream.agents.android.ui.MessageRole
 import io.getstream.agents.android.ui.SessionConnectionState
 import io.getstream.agents.android.ui.ThinkingStatus
 import io.getstream.agents.android.voice.VoiceSession
+import io.getstream.agents.android.voice.VoiceSignaling
 import io.getstream.agents.androidassistant.components.TripComponents
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
@@ -179,6 +181,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     /** How the agent writes its replies, which picks the renderer for their generated UI. */
     val replyFormat: StateFlow<ReplyFormat> = format.asStateFlow()
 
+    private val preferences = application.getSharedPreferences("juno", Context.MODE_PRIVATE)
+    private val signaling =
+        MutableStateFlow(
+            when (preferences.getString("signaling", null)) {
+                VoiceSignaling.Piccolo.name -> VoiceSignaling.Piccolo
+                else -> VoiceSignaling.Default
+            }
+        )
+
+    /** Signaling for the next voice call on this phone. */
+    val voiceSignaling: StateFlow<VoiceSignaling> = signaling.asStateFlow()
+
     private val brands = MutableStateFlow(Brand.stored(application))
 
     /** The brand the agent's UI wears, in the chat and on a call. */
@@ -242,6 +256,20 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val refused = failed.value
         show(null, incognito.value)
         failed.value = refused
+    }
+
+    /** Selects signaling for the next call on this phone. */
+    fun usePiccolo(enabled: Boolean) {
+        val chosen =
+            if (enabled) {
+                VoiceSignaling.Piccolo
+            } else {
+                VoiceSignaling.WebRtc
+            }
+        signaling.value = chosen
+        val editor = preferences.edit()
+        editor.putString("signaling", chosen.name)
+        editor.apply()
     }
 
     /** Has the agent's UI wear [chosen], in every conversation, straight away. */
@@ -327,20 +355,32 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 Permissions.allOf(getApplication(), *callExtras())
                 try {
                     session.startVoice()
-                    val voice = VoiceSession.resume(getApplication(), Assistant.agents, session.id)
+                } catch (e: AgentsException) {
+                    voiceFailed.value = e.message
+                    return@launch
+                }
+                try {
+                    val voice =
+                        VoiceSession.resume(
+                            context = getApplication(),
+                            agents = Assistant.agents,
+                            sessionId = session.id,
+                            signaling = signaling.value,
+                        )
                     calling.value = voice
+                    val conversation = voice.session
+                    var hasBeenOnCall = conversation.isOnCall
                     voice.join()
                     // Voice stopped, here or on another device, carries the conversation on in
                     // writing: leave the call Juno left. Voice is not stopped again, which would
                     // end a call started since. Only Juno leaving counts, not the call's session
                     // arriving.
-                    var wasOnCall = false
                     val over =
-                        voice.session.socketState
+                        conversation.socketState
                             .filter { socketState ->
-                                val left = wasOnCall && !socketState.isOnCall
-                                wasOnCall = socketState.isOnCall
-                                socketState.state == SessionSocketState.State.Ended || left
+                                val hasLeft = hasBeenOnCall && !socketState.isOnCall
+                                hasBeenOnCall = socketState.isOnCall
+                                socketState.state == SessionSocketState.State.Ended || hasLeft
                             }
                             .map { null }
                     // The call failing, as it is joined or any time after, is not Juno leaving: it
@@ -349,9 +389,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     // A session that ended says so as a failure too, and is not one.
                     val ended =
                         voice.session.socketState.value.state == SessionSocketState.State.Ended
-                    if (failed == null || ended) closeVoice() else dropVoice(voice, session, failed)
+                    if (failed == null || ended) {
+                        closeVoice()
+                    } else {
+                        dropVoice(voice, session, failed)
+                    }
                 } catch (e: AgentsException) {
-                    voiceFailed.value = e.message
+                    dropVoice(calling.value, session, e)
                 }
             }
     }
@@ -395,12 +439,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
      * Lets go of a call that failed and takes the agent off it, and stays in voice mode to say why,
      * with no call on screen.
      */
-    private fun dropVoice(voice: VoiceSession, session: AgentSession, failed: AgentsException) {
+    private fun dropVoice(voice: VoiceSession?, session: AgentSession, failed: AgentsException) {
         voiceJob = null
         calling.value = null
         voiceFailed.value = failed.message
         CoroutineScope(Dispatchers.IO).launch {
-            withContext(NonCancellable) { voice.leave() }
+            withContext(NonCancellable) { voice?.leave() }
             takeOffCall(session)
         }
     }

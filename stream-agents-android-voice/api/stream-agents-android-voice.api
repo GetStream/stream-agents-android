@@ -102,7 +102,8 @@ public final class io/getstream/agents/android/voice/ComposableSingletons$VoiceS
 
 public final class io/getstream/agents/android/voice/RememberVoiceStateKt {
 	public static final fun rememberVoiceState (Ljava/lang/String;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)Lio/getstream/agents/android/voice/VoiceState;
-	public static final fun rememberVoiceState (Lkotlinx/coroutines/flow/StateFlow;Ljava/lang/String;Landroid/content/Context;Landroidx/compose/runtime/Composer;II)Lio/getstream/agents/android/voice/VoiceState;
+	public static final synthetic fun rememberVoiceState (Lkotlinx/coroutines/flow/StateFlow;Ljava/lang/String;Landroid/content/Context;Landroidx/compose/runtime/Composer;II)Lio/getstream/agents/android/voice/VoiceState;
+	public static final fun rememberVoiceState (Lkotlinx/coroutines/flow/StateFlow;Ljava/lang/String;Landroid/content/Context;Lio/getstream/agents/android/voice/VoiceSignaling;Landroidx/compose/runtime/Composer;II)Lio/getstream/agents/android/voice/VoiceState;
 }
 
 public final class io/getstream/agents/android/voice/VoiceAgentState : java/lang/Enum {
@@ -233,12 +234,14 @@ public final class io/getstream/agents/android/voice/VoiceScreenKt {
 public final class io/getstream/agents/android/voice/VoiceSession {
 	public static final field $stable I
 	public static final field Companion Lio/getstream/agents/android/voice/VoiceSession$Companion;
+	public synthetic fun <init> (Landroid/content/Context;Lio/getstream/agents/android/core/AgentSession;Lio/getstream/agents/android/voice/VoiceSession$Holding;Lio/getstream/agents/android/voice/VoiceSignaling;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Landroid/content/Context;Lio/getstream/agents/android/core/AgentSession;Lio/getstream/agents/android/voice/VoiceSession$Holding;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun agentLevel ()Ljava/lang/Float;
 	public final fun end (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getAgentState ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getFailure ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getSession ()Lio/getstream/agents/android/core/AgentSession;
+	public final fun getSignaling ()Lio/getstream/agents/android/voice/VoiceSignaling;
 	public final fun isAgentSpeaking ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun isCameraEnabled ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun isMuted ()Lkotlinx/coroutines/flow/StateFlow;
@@ -252,10 +255,16 @@ public final class io/getstream/agents/android/voice/VoiceSession {
 }
 
 public final class io/getstream/agents/android/voice/VoiceSession$Companion {
-	public final fun of (Landroid/content/Context;Lio/getstream/agents/android/core/AgentSession;)Lio/getstream/agents/android/voice/VoiceSession;
-	public final fun resume (Landroid/content/Context;Lio/getstream/agents/android/core/StreamAgents;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final synthetic fun of (Landroid/content/Context;Lio/getstream/agents/android/core/AgentSession;)Lio/getstream/agents/android/voice/VoiceSession;
+	public final fun of (Landroid/content/Context;Lio/getstream/agents/android/core/AgentSession;Lio/getstream/agents/android/voice/VoiceSignaling;)Lio/getstream/agents/android/voice/VoiceSession;
+	public static synthetic fun of$default (Lio/getstream/agents/android/voice/VoiceSession$Companion;Landroid/content/Context;Lio/getstream/agents/android/core/AgentSession;Lio/getstream/agents/android/voice/VoiceSignaling;ILjava/lang/Object;)Lio/getstream/agents/android/voice/VoiceSession;
+	public final fun resume (Landroid/content/Context;Lio/getstream/agents/android/core/StreamAgents;Ljava/lang/String;Ljava/util/List;Lio/getstream/agents/android/voice/VoiceSignaling;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final synthetic fun resume (Landroid/content/Context;Lio/getstream/agents/android/core/StreamAgents;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun resume$default (Lio/getstream/agents/android/voice/VoiceSession$Companion;Landroid/content/Context;Lio/getstream/agents/android/core/StreamAgents;Ljava/lang/String;Ljava/util/List;Lio/getstream/agents/android/voice/VoiceSignaling;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun resume$default (Lio/getstream/agents/android/voice/VoiceSession$Companion;Landroid/content/Context;Lio/getstream/agents/android/core/StreamAgents;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun start (Landroid/content/Context;Lio/getstream/agents/android/core/StreamAgents;Lio/getstream/agents/android/core/SessionOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun start (Landroid/content/Context;Lio/getstream/agents/android/core/StreamAgents;Lio/getstream/agents/android/core/SessionOptions;Lio/getstream/agents/android/voice/VoiceSignaling;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final synthetic fun start (Landroid/content/Context;Lio/getstream/agents/android/core/StreamAgents;Lio/getstream/agents/android/core/SessionOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun start$default (Lio/getstream/agents/android/voice/VoiceSession$Companion;Landroid/content/Context;Lio/getstream/agents/android/core/StreamAgents;Lio/getstream/agents/android/core/SessionOptions;Lio/getstream/agents/android/voice/VoiceSignaling;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun start$default (Lio/getstream/agents/android/voice/VoiceSession$Companion;Landroid/content/Context;Lio/getstream/agents/android/core/StreamAgents;Lio/getstream/agents/android/core/SessionOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
@@ -275,6 +284,19 @@ public final class io/getstream/agents/android/voice/VoiceShapes {
 	public final fun getToolCallCard ()Landroidx/compose/ui/graphics/Shape;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/getstream/agents/android/voice/VoiceSignaling : java/lang/Enum {
+	public static final field Companion Lio/getstream/agents/android/voice/VoiceSignaling$Companion;
+	public static final field Piccolo Lio/getstream/agents/android/voice/VoiceSignaling;
+	public static final field WebRtc Lio/getstream/agents/android/voice/VoiceSignaling;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/getstream/agents/android/voice/VoiceSignaling;
+	public static fun values ()[Lio/getstream/agents/android/voice/VoiceSignaling;
+}
+
+public final class io/getstream/agents/android/voice/VoiceSignaling$Companion {
+	public final fun getDefault ()Lio/getstream/agents/android/voice/VoiceSignaling;
 }
 
 public final class io/getstream/agents/android/voice/VoiceState {
@@ -303,8 +325,10 @@ public final class io/getstream/agents/android/voice/VoiceState {
 
 public final class io/getstream/agents/android/voice/VoiceState$Companion {
 	public final fun create (Lkotlinx/coroutines/CoroutineScope;Lkotlin/jvm/functions/Function1;)Lio/getstream/agents/android/voice/VoiceState;
-	public final fun forSession (Lkotlinx/coroutines/CoroutineScope;Lkotlinx/coroutines/flow/StateFlow;Landroid/content/Context;)Lio/getstream/agents/android/voice/VoiceState;
+	public final synthetic fun forSession (Lkotlinx/coroutines/CoroutineScope;Lkotlinx/coroutines/flow/StateFlow;Landroid/content/Context;)Lio/getstream/agents/android/voice/VoiceState;
+	public final fun forSession (Lkotlinx/coroutines/CoroutineScope;Lkotlinx/coroutines/flow/StateFlow;Landroid/content/Context;Lio/getstream/agents/android/voice/VoiceSignaling;)Lio/getstream/agents/android/voice/VoiceState;
 	public static synthetic fun forSession$default (Lio/getstream/agents/android/voice/VoiceState$Companion;Lkotlinx/coroutines/CoroutineScope;Lkotlinx/coroutines/flow/StateFlow;Landroid/content/Context;ILjava/lang/Object;)Lio/getstream/agents/android/voice/VoiceState;
+	public static synthetic fun forSession$default (Lio/getstream/agents/android/voice/VoiceState$Companion;Lkotlinx/coroutines/CoroutineScope;Lkotlinx/coroutines/flow/StateFlow;Landroid/content/Context;Lio/getstream/agents/android/voice/VoiceSignaling;ILjava/lang/Object;)Lio/getstream/agents/android/voice/VoiceState;
 	public final fun preview (Lio/getstream/agents/android/voice/CallConnectionState;ZZLio/getstream/agents/android/voice/VoiceCaption;Lio/getstream/agents/android/voice/VoiceToolApproval;Ljava/util/List;Lio/getstream/agents/android/voice/VoiceTrouble;Ljava/lang/Float;Ljava/lang/Long;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;)Lio/getstream/agents/android/voice/VoiceState;
 	public final synthetic fun preview (Lio/getstream/agents/android/voice/CallConnectionState;ZZLio/getstream/agents/android/voice/VoiceCaption;Lio/getstream/agents/android/voice/VoiceToolApproval;Ljava/util/List;Lio/getstream/agents/android/voice/VoiceTrouble;Ljava/lang/Float;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;)Lio/getstream/agents/android/voice/VoiceState;
 	public static synthetic fun preview$default (Lio/getstream/agents/android/voice/VoiceState$Companion;Lio/getstream/agents/android/voice/CallConnectionState;ZZLio/getstream/agents/android/voice/VoiceCaption;Lio/getstream/agents/android/voice/VoiceToolApproval;Ljava/util/List;Lio/getstream/agents/android/voice/VoiceTrouble;Ljava/lang/Float;Ljava/lang/Long;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lio/getstream/agents/android/voice/VoiceState;

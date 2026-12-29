@@ -17,6 +17,8 @@
 package io.getstream.agents.android.voice.internal.sfu.coordinator
 
 import java.io.IOException
+import java.net.HttpURLConnection.HTTP_BAD_REQUEST
+import java.net.HttpURLConnection.HTTP_INTERNAL_ERROR
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -41,7 +43,7 @@ import okhttp3.Response
 internal interface CoordinatorJoin {
     /**
      * Joins [callType]:[callId], creating it first when [create], as the coordinator socket's
-     * [connectionId] when there is one.
+     * [connectionId] when there is one. Avoid [migratingFrom] when changing edges.
      *
      * @throws SfuJoinException when the coordinator refused or could not be reached.
      */
@@ -50,6 +52,7 @@ internal interface CoordinatorJoin {
         callId: String,
         create: Boolean,
         connectionId: String?,
+        migratingFrom: String? = null,
     ): JoinCredentials
 }
 
@@ -63,6 +66,7 @@ internal class SfuJoinException(
     val code: Int?,
     message: String,
     cause: Throwable? = null,
+    val isRetryable: Boolean = httpStatus !in HTTP_BAD_REQUEST until HTTP_INTERNAL_ERROR,
 ) : IOException(message, cause)
 
 /**
@@ -96,14 +100,17 @@ internal class RestCoordinatorJoin(
         callId: String,
         create: Boolean,
         connectionId: String?,
+        migratingFrom: String?,
     ): JoinCredentials {
         val url = url(callType, callId, connectionId)
-        val body =
-            buildJsonObject {
-                    put("create", create)
-                    put("location", location.get())
-                }
-                .toString()
+        val payload = buildJsonObject {
+            put("create", create)
+            put("location", location.get())
+            if (migratingFrom != null) {
+                put("migrating_from", migratingFrom)
+            }
+        }
+        val body = payload.toString()
         var sent = token(null)
         var refreshed = false
         var failures = 0

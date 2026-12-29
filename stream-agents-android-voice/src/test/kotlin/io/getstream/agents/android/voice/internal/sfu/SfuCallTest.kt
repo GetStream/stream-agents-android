@@ -585,7 +585,8 @@ class SfuCallTest {
                 }
             }
 
-            val cause = withTimeout(10.seconds) { call.needsRejoin.first() }
+            val requests = call.needsRejoin
+            val cause = withTimeout(10.seconds) { requests.first() }.cause
             assertIs<RtcException>(cause)
             assertIs<SfuConnection.Failed>(call.state.value.connection)
         }
@@ -625,7 +626,8 @@ class SfuCallTest {
             assertNull(withTimeoutOrNull(500) { call.needsRejoin.first() })
             network.online = true
 
-            val cause = withTimeout(5.seconds) { call.needsRejoin.first() }
+            val requests = call.needsRejoin
+            val cause = withTimeout(5.seconds) { requests.first() }.cause
             assertIs<SfuLostTooLong>(cause)
             assertIs<SfuConnection.Failed>(call.state.value.connection)
             assertEquals(1, sfu.joins.size, "no fast reconnect the SFU would refuse")
@@ -641,7 +643,8 @@ class SfuCallTest {
             sfu.kill()
 
             assertNull(withTimeoutOrNull(1_000) { patient.needsRejoin.first() })
-            val cause = withTimeout(5.seconds) { patient.needsRejoin.first() }
+            val requests = patient.needsRejoin
+            val cause = withTimeout(5.seconds) { requests.first() }.cause
             assertIs<SfuLostTooLong>(cause)
             assertIs<SfuConnection.Failed>(patient.state.value.connection)
             assertEquals(1, sfu.joins.size)
@@ -695,7 +698,8 @@ class SfuCallTest {
 
             sfu.kill()
 
-            val cause = withTimeout(30.seconds) { call.needsRejoin.first() }
+            val requests = call.needsRejoin
+            val cause = withTimeout(30.seconds) { requests.first() }.cause
             assertIs<SfuSocketClosed>(cause)
             assertIs<SfuConnection.Failed>(call.state.value.connection)
             assertEquals(4, sfu.joins.size)
@@ -725,7 +729,8 @@ class SfuCallTest {
                 )
             )
 
-            val cause = withTimeout(5.seconds) { call.needsRejoin.first() }
+            val requests = call.needsRejoin
+            val cause = withTimeout(5.seconds) { requests.first() }.cause
             assertIs<SfuSocketClosed>(cause)
             assertEquals(1, sfu.joins.size)
         }
@@ -870,6 +875,7 @@ class SfuCallTest {
                         callId: String,
                         create: Boolean,
                         connectionId: String?,
+                        migratingFrom: String?,
                     ): JoinCredentials = throw SfuJoinException(403, 17, "the join was refused")
                 }
             val failing = SfuCall(scope, dependencies(refusing))
@@ -1126,9 +1132,17 @@ class SfuCallTest {
                 callId: String,
                 create: Boolean,
                 connectionId: String?,
+                migratingFrom: String?,
             ): JoinCredentials {
                 before(asked.incrementAndGet())
-                return sfu.coordinator.join(callType, callId, create, connectionId)
+                val coordinator = sfu.coordinator
+                return coordinator.join(
+                    callType = callType,
+                    callId = callId,
+                    create = create,
+                    connectionId = connectionId,
+                    migratingFrom = migratingFrom,
+                )
             }
         }
     }

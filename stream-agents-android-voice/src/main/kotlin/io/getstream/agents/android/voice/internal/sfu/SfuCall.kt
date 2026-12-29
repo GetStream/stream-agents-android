@@ -87,7 +87,7 @@ import org.webrtc.AudioTrack
  * included. Everything it does in the background runs one piece at a time on one thread.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies) {
+internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies) : VoiceCall {
     private val job = SupervisorJob(scope.coroutineContext[Job])
     private val work =
         CoroutineScope(scope.coroutineContext + job + Dispatchers.Default.limitedParallelism(1))
@@ -95,28 +95,29 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
     private val _state = MutableStateFlow(SfuCallState())
 
     /** Where the call is, and who is on it. */
-    val state: StateFlow<SfuCallState> = _state.asStateFlow()
+    override val state: StateFlow<SfuCallState> = _state.asStateFlow()
 
     private val _remoteAudio = MutableStateFlow<Map<String, AudioTrack>>(emptyMap())
 
     /** The audio each other participant sends, by their session id, while it plays. */
     val remoteAudio: StateFlow<Map<String, AudioTrack>> = _remoteAudio.asStateFlow()
 
-    private val rejoin = Channel<Throwable>(Channel.UNLIMITED)
+    private val rejoin = Channel<RejoinSignal>(Channel.UNLIMITED)
 
     /**
      * Why this SFU session cannot go on, once reconnecting gave up. One collector. The call is
      * [SfuConnection.Failed] by then; leave it, and join again with a new [SfuCall].
      */
-    val needsRejoin: Flow<Throwable> = rejoin.receiveAsFlow()
+    override val needsRejoin: Flow<RejoinSignal> = rejoin.receiveAsFlow()
 
     private val endedHere = Channel<Unit>(Channel.UNLIMITED)
+    private val coordinator = deps.link
 
     /**
      * One item when the call is over for this device: the SFU, or the coordinator, says it ended,
      * or the SFU disconnected this device and wants no reconnect. One collector.
      */
-    val ended: Flow<Unit> = merge(endedHere.receiveAsFlow(), deps.link.callEnded)
+    override val ended: Flow<Unit> = merge(endedHere.receiveAsFlow(), coordinator.callEnded)
 
     private val started = AtomicBoolean(false)
     private val leaving = AtomicBoolean(false)
@@ -182,7 +183,13 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
      * then, and the call is [SfuConnection.Failed]. A [leave] while it joins wins: the join returns
      * without throwing.
      */
-    suspend fun join(callType: String, callId: String, create: Boolean, muted: Boolean) {
+    override suspend fun join(
+        callType: String,
+        callId: String,
+        create: Boolean,
+        muted: Boolean,
+        migratingFrom: String?,
+    ) {
         check(started.compareAndSet(false, true)) { "An SFU call joins once" }
         // A mute that reached this call before the join did is the later word.
         synchronized(muteLock) { if (!muteSaid) this.muted = muted }
@@ -271,7 +278,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
      * told. Before the microphone exists it is only remembered, and [join]'s own `muted` decides
      * how the call starts.
      */
-    fun setMuted(muted: Boolean) {
+    override fun setMuted(muted: Boolean) {
         synchronized(muteLock) {
             muteSaid = true
             this.muted = muted
@@ -291,7 +298,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
      * throwing, with nothing joined and everything freed. A join past its waiting is not stopped by
      * this: [leave] it once it has returned.
      */
-    fun abandon() {
+    override fun abandon() {
         abandoned = true
     }
 
@@ -301,7 +308,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
      * background has stopped. Idempotent. Never touches audio routing. Not to be called from the
      * call's own background work.
      */
-    suspend fun leave(reason: String = "user") {
+    override suspend fun leave(reason: String) {
         if (!leaving.compareAndSet(false, true)) return
         job.cancelChildren()
         val socket = socket
@@ -697,7 +704,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         rtcWarn("The SFU session cannot go on: ${cause.javaClass.simpleName}.")
         _state.update { it.copy(connection = SfuConnection.Failed(cause)) }
         socket?.close()
-        rejoin.trySend(cause)
+        rejoin.trySend(RejoinSignal(cause))
     }
 
     /** Ends the call for this device for [cause], with no rejoin asked for. On [work]. */

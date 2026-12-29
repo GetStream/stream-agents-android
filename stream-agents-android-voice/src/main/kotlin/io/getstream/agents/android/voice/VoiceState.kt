@@ -166,8 +166,8 @@ public sealed interface VoiceTrouble {
 }
 
 /**
- * `@Stable` state holder owning a [VoiceSession], 10ms PCM WebRTC audio metering, debounced voice
- * phase transitions, synchronized captions, the tools the agent calls, and voice tool approvals.
+ * `@Stable` state holder owning a [VoiceSession], audio metering, debounced voice phase
+ * transitions, synchronized captions, the tools the agent calls, and voice tool approvals.
  *
  * Designed to live inside **your own** `ViewModel` via [VoiceState.create] or
  * [VoiceState.forSession] (using `viewModelScope`), or retained automatically across configuration
@@ -241,6 +241,7 @@ internal constructor(
     /** Releases audio meters, collectors, and leaves any active call as [hangUp] does. */
     public fun close(): Unit = closeAction()
 
+    /** Factories for live and preview voice state. */
     public companion object {
         /**
          * Creates a [VoiceState] bound to [scope] that calls [createVoiceSession] when [start] is
@@ -258,21 +259,22 @@ internal constructor(
          * and voice share one conversation.
          *
          * When [start] is called, it waits for [session] to become non-null, calls
-         * [AgentSession.startVoice] if not already on a call, and joins via [VoiceSession.of].
-         * Leaving the call calls [AgentSession.stopVoice] while keeping the text session open.
+         * [AgentSession.startVoice] if not already on a call, and joins via [VoiceSession.of] using
+         * [signaling]. Leaving the call calls [AgentSession.stopVoice] while keeping the text
+         * session open.
          */
         public fun forSession(
             scope: CoroutineScope,
             session: StateFlow<AgentSession?>,
             context: Context? = null,
+            signaling: VoiceSignaling = VoiceSignaling.Default,
         ): VoiceState {
             val explicitContext = context?.applicationContext ?: context
             return createInternal(
                 scope = scope,
                 conversation = { session.value },
-                onLeave = {
-                    val activeSession = session.value ?: return@createInternal
-                    if (activeSession.socketState.value.isOnCall) {
+                onLeave = { activeSession ->
+                    if (activeSession?.isOnCall == true) {
                         runCatching { activeSession.stopVoice() }
                     }
                 },
@@ -294,9 +296,23 @@ internal constructor(
                 ) {
                     activeSession.startVoice()
                 }
-                VoiceSession.of(resolvedContext, activeSession)
+                VoiceSession.of(resolvedContext, activeSession, signaling)
             }
         }
+
+        /** Upgrades a chat with the default signaling. */
+        @Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+        public fun forSession(
+            scope: CoroutineScope,
+            session: StateFlow<AgentSession?>,
+            context: Context? = null,
+        ): VoiceState =
+            forSession(
+                scope = scope,
+                session = session,
+                context = context,
+                signaling = VoiceSignaling.Default,
+            )
 
         /**
          * [conversation] is the session a start that never made a voice session is recorded on, as
@@ -305,7 +321,7 @@ internal constructor(
         internal fun createInternal(
             scope: CoroutineScope,
             conversation: (() -> AgentSession?)? = null,
-            onLeave: (suspend () -> Unit)? = null,
+            onLeave: (suspend (AgentSession?) -> Unit)? = null,
             createVoiceSession: suspend () -> VoiceSession,
         ): VoiceState {
             val controller =
@@ -461,7 +477,7 @@ internal fun voiceTroubleForContext(context: String): VoiceTrouble =
 private class LiveVoiceController(
     private val scope: CoroutineScope,
     private val conversation: (() -> AgentSession?)?,
-    private val onLeave: (suspend () -> Unit)?,
+    private val onLeave: (suspend (AgentSession?) -> Unit)?,
     private val createVoiceSession: suspend () -> VoiceSession,
 ) {
     private val phaseFlow = MutableStateFlow<CallConnectionState>(CallConnectionState.Idle)
@@ -890,7 +906,7 @@ private class LiveVoiceController(
                         voice?.end()
                     } else {
                         voice?.leave()
-                        onLeave?.invoke()
+                        onLeave?.invoke(voice?.session ?: pending?.conversation)
                     }
                     recording?.left(endedAt, endedAtRealtime)?.let {
                         (voice?.session ?: pending?.conversation ?: conversation?.invoke())

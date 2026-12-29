@@ -112,6 +112,7 @@ dependencies {
     // The audio-only WebRTC the SFU client is built on. Never `api`: no WebRTC type is part of
     // this SDK's API.
     implementation(libs.stream.webrtc.audioonly)
+    implementation(libs.piccolo)
     implementation(libs.wire.runtime)
     implementation(libs.audioswitch)
     // ProcessLifecycleOwner, which core already brings: this adds no artifact to an app.

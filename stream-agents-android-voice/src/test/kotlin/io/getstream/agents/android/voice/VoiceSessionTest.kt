@@ -79,6 +79,35 @@ class VoiceSessionTest {
     }
 
     @Test
+    fun `voice factories keep the selected signaling without loading the audio client`() {
+        runBlocking {
+            val context = ContextWrapper(null)
+            val resumed =
+                VoiceSession.resume(
+                    context = context,
+                    agents = agents,
+                    sessionId = "s1",
+                    signaling = VoiceSignaling.Piccolo,
+                )
+            assertEquals(VoiceSignaling.Piccolo, resumed.signaling)
+            val chat = resumed.session
+            val default = VoiceSession.of(context, chat)
+            assertEquals(VoiceSignaling.WebRtc, default.signaling)
+            default.leave()
+            val handed = VoiceSession.of(context, chat, VoiceSignaling.Piccolo)
+            assertEquals(VoiceSignaling.Piccolo, handed.signaling)
+            assertNull(handed.agentLevel())
+            assertNull(handed.personLevel())
+            handed.leave()
+            resumed.leave()
+
+            val started = VoiceSession.start(context, agents, signaling = VoiceSignaling.Piccolo)
+            assertEquals(VoiceSignaling.Piccolo, started.signaling)
+            started.leave()
+        }
+    }
+
+    @Test
     fun `a join while one is under way returns at once`() = runBlocking {
         val voice = attach()
         val first = joins.launch { voice.join() }
