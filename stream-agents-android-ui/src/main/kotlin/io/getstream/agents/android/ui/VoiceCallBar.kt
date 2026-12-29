@@ -103,23 +103,23 @@ public fun VoiceCallBar(call: ActiveVoiceCall, onClick: () -> Unit, modifier: Mo
                 CallBarStatus(connectedAt = call.connectedAt, muted = muted)
             }
             Row(modifier = Modifier.padding(vertical = 4.dp)) {
-                if (muted) {
-                    CallBarButton(
-                        onClick = { call.setMuted(false) },
-                        icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_voice_off_fill),
-                        contentDescription = stringResource(R.string.stream_ai_call_bar_unmute),
-                        containerColor = tokens.inverseBackground,
-                        contentColor = tokens.inverseText,
-                    )
-                } else {
-                    CallBarButton(
-                        onClick = { call.setMuted(true) },
-                        icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_voice_fill),
-                        contentDescription = stringResource(R.string.stream_ai_call_bar_mute),
-                        containerColor = tokens.buttonSecondaryBackground,
-                        contentColor = tokens.textPrimary,
-                    )
-                }
+                // One button whose looks change, so it keeps focus as it toggles.
+                CallBarButton(
+                    onClick = { call.setMuted(!muted) },
+                    icon =
+                        ImageVector.vectorResource(
+                            if (muted) R.drawable.stream_ai_ic_voice_off_fill
+                            else R.drawable.stream_ai_ic_voice_fill
+                        ),
+                    contentDescription =
+                        stringResource(
+                            if (muted) R.string.stream_ai_call_bar_unmute
+                            else R.string.stream_ai_call_bar_mute
+                        ),
+                    containerColor =
+                        if (muted) tokens.inverseBackground else tokens.buttonSecondaryBackground,
+                    contentColor = if (muted) tokens.inverseText else tokens.textPrimary,
+                )
                 CallBarButton(
                     onClick = call::hangUp,
                     icon = ImageVector.vectorResource(R.drawable.stream_ai_ic_phone_down_fill),
