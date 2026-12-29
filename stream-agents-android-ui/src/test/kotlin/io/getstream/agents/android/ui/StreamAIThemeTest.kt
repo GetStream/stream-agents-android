@@ -15,6 +15,7 @@
  */
 
 @file:Suppress("MagicNumber")
+@file:OptIn(InternalAgentsApi::class)
 
 package io.getstream.agents.android.ui
 
@@ -23,6 +24,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import io.getstream.agents.android.core.InternalAgentsApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -69,9 +71,10 @@ class StreamAIThemeTest {
         assertEquals(primary, tokens.accent)
         assertEquals(primary, tokens.spinnerArc)
         assertEquals(tokens.textDisabled, tokens.reasoningRule)
-        assertEquals(Color.Black.copy(alpha = 0.14f), tokens.shadowElevation2)
-        assertEquals(Color.Black.copy(alpha = 0.24f), tokens.shadowElevation3)
-        assertEquals(Color.Black.copy(alpha = 0.16f), tokens.shadowElevation3Ambient)
+        assertEquals(Color.Black.copy(alpha = 0.06f), tokens.shadowElevation2)
+        assertEquals(Color.Black.copy(alpha = 0.11f), tokens.shadowElevation3)
+        assertEquals(Color.Black.copy(alpha = 0.07f), tokens.shadowElevation3Ambient)
+        assertEquals(Color.Black.copy(alpha = 0.45f), tokens.shadowColor)
     }
 
     @Test
@@ -92,6 +95,7 @@ class StreamAIThemeTest {
         assertEquals(Color.Black.copy(alpha = 0.22f), tokens.shadowElevation2)
         assertEquals(Color.Black.copy(alpha = 0.32f), tokens.shadowElevation3)
         assertEquals(Color.Black.copy(alpha = 0.22f), tokens.shadowElevation3Ambient)
+        assertEquals(Color.Black, tokens.shadowColor)
     }
 
     @Test

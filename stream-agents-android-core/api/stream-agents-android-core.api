@@ -1,3 +1,11 @@
+public final class io/getstream/agents/android/core/ActiveVoiceCall {
+	public fun <init> (JLkotlinx/coroutines/flow/StateFlow;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)V
+	public final fun getConnectedAt ()J
+	public final fun hangUp ()V
+	public final fun isMuted ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun setMuted (Z)V
+}
+
 public final class io/getstream/agents/android/core/Agent {
 	public final fun chat (Lio/getstream/agents/android/core/SessionOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun chat ([Lio/getstream/agents/android/core/AgentTool;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -321,6 +329,8 @@ public final class io/getstream/agents/android/core/AgentResponse$Status$Compani
 
 public final class io/getstream/agents/android/core/AgentSession {
 	public final fun addTools (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun asksFirst (Ljava/lang/String;)Z
+	public final fun attachCall (Lio/getstream/agents/android/core/ActiveVoiceCall;)V
 	public final fun awaitStop (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun decide (Lio/getstream/agents/android/core/ShownToolCall;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -330,9 +340,11 @@ public final class io/getstream/agents/android/core/AgentSession {
 	public final fun declineLogin (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun delete (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun detach (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun detachCall (Lio/getstream/agents/android/core/ActiveVoiceCall;)V
 	public final fun events ()Lkotlinx/coroutines/flow/Flow;
 	public final fun fork (Lio/getstream/agents/android/core/ForkOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun fork$default (Lio/getstream/agents/android/core/AgentSession;Lio/getstream/agents/android/core/ForkOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getActiveCall ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getApprovals ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getBackend ()Lio/getstream/agents/android/core/Backend;
 	public final fun getCameraFrames ()Lio/getstream/agents/android/core/CameraFrames;
@@ -341,12 +353,14 @@ public final class io/getstream/agents/android/core/AgentSession {
 	public final fun getResponses ()Lio/getstream/agents/android/core/Responses;
 	public final fun getSession ()Lio/getstream/agents/android/core/Session;
 	public final fun getSocketState ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getVoiceCalls ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun interrupt (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun interrupt$default (Lio/getstream/agents/android/core/AgentSession;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun isConnected ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun isOnCall ()Z
 	public final fun on-skeonWc (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Lkotlinx/coroutines/Job;
 	public final fun pin (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun recordCall (Lio/getstream/agents/android/core/VoiceCallRecord;)V
 	public final fun removeTool (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun setCameraFrames (Lio/getstream/agents/android/core/CameraFrames;)V
 	public final fun start (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1772,5 +1786,25 @@ public final class io/getstream/agents/android/core/User {
 	public final fun getName ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/getstream/agents/android/core/VoiceCallRecord {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/time/Instant;Lkotlin/time/Duration;Lio/getstream/agents/android/core/VoiceCallRecord$Outcome;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDuration-FghU774 ()Lkotlin/time/Duration;
+	public final fun getEndedAt ()Lkotlin/time/Instant;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getOutcome ()Lio/getstream/agents/android/core/VoiceCallRecord$Outcome;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/getstream/agents/android/core/VoiceCallRecord$Outcome : java/lang/Enum {
+	public static final field Cancelled Lio/getstream/agents/android/core/VoiceCallRecord$Outcome;
+	public static final field Ended Lio/getstream/agents/android/core/VoiceCallRecord$Outcome;
+	public static final field Failed Lio/getstream/agents/android/core/VoiceCallRecord$Outcome;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/getstream/agents/android/core/VoiceCallRecord$Outcome;
+	public static fun values ()[Lio/getstream/agents/android/core/VoiceCallRecord$Outcome;
 }
 

@@ -70,6 +70,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -140,6 +142,9 @@ private fun TabsComponent(context: ComponentRenderProps) {
     if (items.isEmpty()) return
 
     val active = activeTab(items.map { it.value }, selection)
+    val shadowColor =
+        if (theme.colors.surface.luminance() < 0.5f) Color.Black
+        else Color.Black.copy(alpha = 0.45f)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(theme.spacing.m)) {
         Row(
             Modifier.horizontalScroll(rememberScrollState())
@@ -157,7 +162,12 @@ private fun TabsComponent(context: ComponentRenderProps) {
                     modifier =
                         Modifier.then(
                                 if (selected)
-                                    Modifier.shadow(1.dp, RoundedCornerShape(theme.radius.pill))
+                                    Modifier.shadow(
+                                        elevation = 1.dp,
+                                        shape = RoundedCornerShape(theme.radius.pill),
+                                        ambientColor = shadowColor,
+                                        spotColor = shadowColor,
+                                    )
                                 else Modifier
                             )
                             .clip(RoundedCornerShape(theme.radius.pill))
