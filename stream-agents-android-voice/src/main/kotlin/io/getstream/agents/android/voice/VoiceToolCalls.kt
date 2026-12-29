@@ -15,6 +15,7 @@
  */
 
 @file:Suppress("MagicNumber")
+@file:OptIn(InternalAgentsApi::class)
 
 package io.getstream.agents.android.voice
 
@@ -64,6 +65,7 @@ import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.Turn
 import io.getstream.agents.android.core.TurnStep
+import io.getstream.agents.android.ui.currentStreamAITokens
 import java.util.Locale
 import kotlinx.coroutines.delay
 
@@ -134,8 +136,8 @@ public data class VoiceToolCall(
 public fun VoiceToolCalls(
     toolCalls: List<VoiceToolCall>,
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
+    containerColor: Color = currentStreamAITokens().surfaceSubtle,
+    borderColor: Color = currentStreamAITokens().borderSubtleSolid,
 ) {
     if (toolCalls.isEmpty()) return
 
@@ -223,6 +225,7 @@ private fun humanizeToolName(name: String): String =
 @Composable
 private fun VoiceToolCallRow(call: VoiceToolCall, containerColor: Color, borderColor: Color) {
     val border = remember(borderColor) { BorderStroke(1.dp, borderColor) }
+    val tokens = currentStreamAITokens()
     val typography = MaterialTheme.typography
     val titleStyle =
         remember(typography) {
@@ -258,7 +261,7 @@ private fun VoiceToolCallRow(call: VoiceToolCall, containerColor: Color, borderC
                 Text(
                     text = title,
                     style = titleStyle,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = tokens.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -267,7 +270,7 @@ private fun VoiceToolCallRow(call: VoiceToolCall, containerColor: Color, borderC
                     Text(
                         text = detail,
                         style = detailStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = tokens.textSecondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -291,6 +294,7 @@ private fun VoiceToolCallDuration(call: VoiceToolCall) {
             delay(100L)
         }
     }
+    val tokens = currentStreamAITokens()
     val typography = MaterialTheme.typography
     val isRunning = call.isRunning
     val style =
@@ -304,9 +308,7 @@ private fun VoiceToolCallDuration(call: VoiceToolCall) {
     Text(
         text = formatDuration(call.elapsedMs(nowMillis), isRunning = isRunning),
         style = style,
-        color =
-            if (isRunning) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
+        color = if (isRunning) tokens.accent else tokens.textSecondary,
     )
 }
 
@@ -351,8 +353,8 @@ private fun VoiceToolCallStatusIndicator(status: AgentEvent.ToolCallState.Status
         AgentEvent.ToolCallState.Status.Failed,
         AgentEvent.ToolCallState.Status.Cancelled ->
             VoiceToolCallBadge(
-                background = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
-                tint = MaterialTheme.colorScheme.error,
+                background = currentStreamAITokens().error.copy(alpha = 0.14f),
+                tint = currentStreamAITokens().error,
                 succeeded = false,
                 description =
                     stringResource(
@@ -368,7 +370,7 @@ private fun VoiceToolCallStatusIndicator(status: AgentEvent.ToolCallState.Status
             CircularProgressIndicator(
                 modifier = Modifier.size(14.dp).semantics { contentDescription = running },
                 strokeWidth = 1.8.dp,
-                color = MaterialTheme.colorScheme.primary,
+                color = currentStreamAITokens().accent,
             )
         }
     }
