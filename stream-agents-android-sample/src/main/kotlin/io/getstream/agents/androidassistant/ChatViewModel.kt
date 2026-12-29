@@ -399,9 +399,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 e
             }
         currentCoroutineContext().ensureActive()
-        if (failure == null) {
-            pendingStopSessionIds.remove(session.id)
-        }
         closeVoice(failed = failure, stop = failure != null && !wasOnCall)
     }
 
@@ -478,6 +475,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
         if (stop) {
             pendingStopSessionIds.add(session.id)
+        } else {
+            pendingStopSessionIds.remove(session.id)
         }
         // Outlive the screen. A retry can cancel the backoff, but must wait for device cleanup
         // and any request already sent to the router.
