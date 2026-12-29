@@ -16,6 +16,7 @@
 
 package io.getstream.agents.android.ui
 
+import io.getstream.agents.android.core.ActiveVoiceCall
 import io.getstream.agents.android.core.AgentSession
 import io.getstream.agents.android.core.VoiceCallRecord
 import kotlin.time.Clock
@@ -40,8 +41,8 @@ import kotlinx.coroutines.launch
  *
  * For [VOICE_CALL_LATE_MESSAGES] after the call ended, the row moves down to the newest message,
  * for the call's last words the router writes after it ended, until [settled]: the person wrote
- * again. [sawPending] is whether a message was on its way when the row was last placed, which tells
- * a message written after the call from one written during it.
+ * again, or another call started. [sawPending] is whether a message was on its way when the row was
+ * last placed, which tells a message written after the call from one written during it.
  */
 internal data class VoiceCallRow(
     val record: VoiceCallRecord,
@@ -93,18 +94,25 @@ internal fun followVoiceCalls(
     scope.launch {
         var previous: List<AIMessage>? = null
         session.collectLatest { current ->
-            combine(current?.voiceCalls ?: flowOf(emptyList()), messages) { records, msgs ->
-                    records to msgs
+            var shownCall: ActiveVoiceCall? = null
+            combine(
+                    current?.voiceCalls ?: flowOf(emptyList()),
+                    current?.activeCall ?: flowOf(null),
+                    messages,
+                ) { records, call, msgs ->
+                    Triple(records, call, msgs)
                 }
-                .collect { (records, msgs) ->
+                .collect { (records, call, msgs) ->
                     if (msgs == null) return@collect
+                    val callStarted = call != null && call !== shownCall
+                    shownCall = call
                     val before = previous
                     previous = msgs
                     rows.update { placed ->
                         val kept =
                             if (before == null) placed
                             else keepPlaces(placed, before, msgs, hasOlderMessages.value)
-                        placeNewRecords(kept, records, msgs, now())
+                        placeNewRecords(kept, records, msgs, now(), callStarted)
                     }
                 }
         }
@@ -119,13 +127,15 @@ internal fun followVoiceCalls(
  * follow ([VOICE_CALL_ANCHOR_START]). While any message is pending (the person's message on its
  * way, or one that could not be sent), a row waits for a place and shows at the end; it is placed
  * once nothing is pending, so a message sent during the call sits above it. A message that starts
- * on its way while a row follows was written after the call: the row stays above it.
+ * on its way while a row follows was written after the call: the row stays above it. When
+ * [callStarted], another call began: every row stops following, so that call's lines go below.
  */
 internal fun placeNewRecords(
     rows: List<VoiceCallRow>,
     records: List<VoiceCallRecord>,
     messages: List<AIMessage>,
     now: Instant,
+    callStarted: Boolean = false,
 ): List<VoiceCallRow> {
     val pending = messages.any { it.isPending }
     val newest =
@@ -138,8 +148,18 @@ internal fun placeNewRecords(
     val added =
         records
             .filter { known.add(it.id) }
-            .map { VoiceCallRow(record = it, anchorId = newest, sawPending = pending) }
-    val placed = rows.map { it.placedAgain(newest, pending, now) }
+            .map {
+                VoiceCallRow(
+                    record = it,
+                    anchorId = newest,
+                    settled = callStarted,
+                    sawPending = pending,
+                )
+            }
+    val placed =
+        rows
+            .map { if (callStarted && !it.settled) it.copy(settled = true) else it }
+            .map { it.placedAgain(newest, pending, now) }
     if (added.isEmpty() && placed == rows) return rows
     return placed + added
 }

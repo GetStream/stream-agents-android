@@ -18,6 +18,7 @@
 
 package io.getstream.agents.android.ui
 
+import io.getstream.agents.android.core.ActiveVoiceCall
 import io.getstream.agents.android.core.AgentSession
 import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.StreamAgents
@@ -168,6 +169,22 @@ class VoiceCallRowsTest {
             )
 
         assertEquals(listOf<String?>("a-2"), landed.map { it.anchorId })
+    }
+
+    @Test
+    fun `the next call's lines go below the row once that call starts`() {
+        val call = call("c-1", VoiceCallRecord.Outcome.Failed)
+        val atEnd = listOf(user("u-1"), reply("a-1"))
+        val made = placeNewRecords(emptyList(), listOf(call), atEnd, now = ENDED + 1.seconds)
+
+        // The person calls again at once, and that call's lines land within the first's window.
+        val started =
+            placeNewRecords(made, listOf(call), atEnd, now = ENDED + 2.seconds, callStarted = true)
+        val spoken = atEnd + user("u-2") + reply("a-2")
+        val later = placeNewRecords(started, listOf(call), spoken, now = ENDED + 10.seconds)
+
+        assertEquals(listOf<String?>("a-1"), later.map { it.anchorId })
+        assertTrue(later.single().settled)
     }
 
     @Test
@@ -341,6 +358,53 @@ class VoiceCallRowsTest {
     }
 
     @Test
+    fun `a row stays above the next call's lines when that call starts within its window`() =
+        runBlocking {
+            val server = LocalAgentServer()
+            val agents = StreamAgents(url = server.url, customerId = "acme")
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                val session = agents.agent("orders").chat()
+                val messages = MutableStateFlow<List<AIMessage>?>(listOf(user("u-1"), reply("a-1")))
+                val rows = MutableStateFlow<List<VoiceCallRow>>(emptyList())
+                val clock = MutableStateFlow(ENDED + 1.seconds)
+                followVoiceCalls(
+                    MutableStateFlow<AgentSession?>(session),
+                    messages,
+                    MutableStateFlow(false),
+                    rows,
+                    scope,
+                    now = { clock.value },
+                )
+
+                // Joining fails, and the person calls again at once.
+                session.recordCall(call("c-1", VoiceCallRecord.Outcome.Failed))
+                withTimeout(TIMEOUT_MS) { rows.first { it.size == 1 } }
+                val second = activeCall()
+                session.attachCall(second)
+                delay(200)
+
+                // The second call's lines land while the first is still in its window.
+                clock.value = ENDED + 10.seconds
+                messages.value = listOf(user("u-1"), reply("a-1"), user("u-2"), reply("a-2"))
+
+                // The second call ends and gets its own row.
+                session.detachCall(second)
+                session.recordCall(call("c-2"))
+                val both = withTimeout(TIMEOUT_MS) { rows.first { it.size == 2 } }
+                assertEquals(
+                    listOf("c-1" to "a-1", "c-2" to "a-2"),
+                    both.map { it.record.id to it.anchorId },
+                )
+                session.close()
+            } finally {
+                scope.cancel()
+                agents.close()
+                server.close()
+            }
+        }
+
+    @Test
     fun `a call the session records shows as a row on the state`() = runBlocking {
         val server = LocalAgentServer()
         val agents = StreamAgents(url = server.url, customerId = "acme")
@@ -370,12 +434,23 @@ class VoiceCallRowsTest {
         messages: List<AIMessage>,
     ): List<VoiceCallRow> = placeNewRecords(rows, records, messages, now = LATER)
 
-    private fun call(id: String): VoiceCallRecord =
+    private fun call(
+        id: String,
+        outcome: VoiceCallRecord.Outcome = VoiceCallRecord.Outcome.Ended,
+    ): VoiceCallRecord =
         VoiceCallRecord(
             id = id,
             endedAt = ENDED,
-            duration = 272.seconds,
-            outcome = VoiceCallRecord.Outcome.Ended,
+            duration = if (outcome == VoiceCallRecord.Outcome.Ended) 272.seconds else null,
+            outcome = outcome,
+        )
+
+    private fun activeCall() =
+        ActiveVoiceCall(
+            connectedAt = 0L,
+            isMuted = MutableStateFlow(false),
+            onSetMuted = {},
+            onHangUp = {},
         )
 
     private fun user(id: String) = AIMessage(id = id, role = MessageRole.User, text = id)
