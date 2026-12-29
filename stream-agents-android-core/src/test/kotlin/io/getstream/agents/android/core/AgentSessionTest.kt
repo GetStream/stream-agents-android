@@ -696,6 +696,21 @@ class AgentSessionTest {
         }
 
     @Test
+    fun `a session says which of its tools ask first`() = runBlocking {
+        val refund =
+            AgentTool("issue_refund", "Refund.", approval = AgentTool.Approval("Refund it?")) {
+                "Refunded."
+            }
+        val lookup = AgentTool("lookup_order", "Look up an order.") { "Order A-1042." }
+        val chat = agents.chat(SessionOptions(tools = listOf(refund, lookup)))
+
+        assertTrue(chat.asksFirst("issue_refund"))
+        assertFalse(chat.asksFirst("lookup_order"))
+        assertFalse(chat.asksFirst("github.create_issue"), "not a tool of this session")
+        chat.close()
+    }
+
+    @Test
     fun `opening a session watches it and answers its tools`() = runBlocking {
         val lookup =
             AgentTool("lookup_order", "Look up an order.") { "Order A-1042: two wool throws." }

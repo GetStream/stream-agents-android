@@ -329,6 +329,7 @@ public final class io/getstream/agents/android/core/AgentResponse$Status$Compani
 
 public final class io/getstream/agents/android/core/AgentSession {
 	public final fun addTools (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun asksFirst (Ljava/lang/String;)Z
 	public final fun attachCall (Lio/getstream/agents/android/core/ActiveVoiceCall;)V
 	public final fun awaitStop (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
