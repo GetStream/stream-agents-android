@@ -19,10 +19,8 @@ package io.getstream.agents.android.voice.internal.sfu.coordinator
 import java.io.IOException
 import java.net.HttpURLConnection.HTTP_BAD_REQUEST
 import java.net.HttpURLConnection.HTTP_INTERNAL_ERROR
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -173,22 +171,16 @@ internal class RestCoordinatorJoin(
                 .header("X-Stream-Client", clientHeader)
                 .post(body.toRequestBody(JSON))
                 .build()
-        // The body is read off the caller's thread, which can be the main one.
-        return withContext(Dispatchers.IO) {
-            http.newCall(request).await().use { response ->
-                val text = response.body.string()
-                val envelope =
-                    runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
-                Answer(
-                    status = response.code,
-                    code = (envelope?.get("code") as? JsonPrimitive)?.intOrNull,
-                    message =
-                        (envelope?.get("message") as? JsonPrimitive)
-                            ?.takeIf { it.isString }
-                            ?.content,
-                    body = text,
-                )
-            }
+        return http.newCall(request).await { response ->
+            val text = response.body.string()
+            val envelope = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+            Answer(
+                status = response.code,
+                code = (envelope?.get("code") as? JsonPrimitive)?.intOrNull,
+                message =
+                    (envelope?.get("message") as? JsonPrimitive)?.takeIf { it.isString }?.content,
+                body = text,
+            )
         }
     }
 
@@ -221,17 +213,18 @@ internal class RestCoordinatorJoin(
 }
 
 /** Sends this call and waits for its response, cancelling the call if the caller goes away. */
-internal suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->
-    continuation.invokeOnCancellation { cancel() }
-    enqueue(
-        object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (continuation.isActive) continuation.resumeWith(Result.failure(e))
-            }
+internal suspend fun <T> Call.await(read: (Response) -> T): T =
+    suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel() }
+        enqueue(
+            object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWith(Result.failure(e))
+                }
 
-            override fun onResponse(call: Call, response: Response) {
-                continuation.resume(response) { _, value, _ -> value.close() }
+                override fun onResponse(call: Call, response: Response) {
+                    continuation.resumeWith(runCatching { response.use(read) })
+                }
             }
-        }
-    )
-}
+        )
+    }

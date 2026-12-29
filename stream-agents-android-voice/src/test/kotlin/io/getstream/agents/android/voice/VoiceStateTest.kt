@@ -28,7 +28,10 @@ import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.StreamAgents
 import io.getstream.agents.android.core.Turn
 import io.getstream.agents.android.core.TurnStep
+import io.getstream.agents.android.core.User
 import io.getstream.agents.android.core.VoiceCallRecord
+import io.getstream.agents.android.voice.internal.sfu.TestConnection
+import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -38,6 +41,7 @@ import kotlin.coroutines.suspendCoroutine
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
@@ -534,6 +538,29 @@ class VoiceStateTest {
     }
 
     @Test
+    fun `a permanent audio refusal reports start failure with its cause`() = runBlocking {
+        val router = TestRouter().apply { answer = { Reply(200, CALL_SESSION) } }
+        val agents = StreamAgents(url = router.url, customerId = "acme", apiKey = "key")
+        agents.setUser(User("john"), "token")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val device = TestVoiceDevice(TestConnection { it.error("audio_start_failed") })
+            val voice = device.voice(agents.sessions.resume("s1"))
+            val state = VoiceState.create(scope) { voice }
+            state.start()
+            until { state.phase.value == CallConnectionState.Failed }
+            assertEquals(VoiceTrouble.StartFailed, state.error.value)
+            val failure = assertIs<SfuJoinException>(voice.failure.value?.cause)
+            assertFalse(failure.isRetryable)
+            state.close()
+        } finally {
+            scope.cancel()
+            agents.close()
+            router.close()
+        }
+    }
+
+    @Test
     fun `a call that fails to join is recorded on its session as failed and never attached`() =
         onRouter { _, agents, scope ->
             val made = CopyOnWriteArrayList<VoiceSession>()
@@ -604,20 +631,23 @@ class VoiceStateTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val chat = agents.sessions.resume("s1")
-            val state =
-                VoiceState.forSession(
-                    scope,
-                    MutableStateFlow<AgentSession?>(chat),
-                    ContextWrapper(null),
-                )
-
+            val sessions = MutableStateFlow<AgentSession?>(null)
+            val state = VoiceState.forSession(scope, sessions, ContextWrapper(null))
             state.start()
+            sessions.value = chat
             // The agent is being put on the call: no voice session yet.
             withTimeout(5.seconds) { asked.await() }
+            router.script.send(
+                Script.Send("""{"type":"joined","at":"2026-10-02T17:00:00Z","on_call":true}""")
+            )
+            until { chat.isOnCall }
+            sessions.value = null
             state.hangUp()
             held.countDown()
 
             until { chat.voiceCalls.value.isNotEmpty() }
+            val deletes = router.requests.filter { it.method == "DELETE" }
+            assertEquals("/v1/agents/sessions/s1/voice", deletes.single().path)
             val record = chat.voiceCalls.value.single()
             assertEquals(VoiceCallRecord.Outcome.Cancelled, record.outcome)
             assertNull(record.duration)

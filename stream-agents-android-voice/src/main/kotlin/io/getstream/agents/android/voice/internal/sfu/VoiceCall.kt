@@ -17,7 +17,6 @@
 package io.getstream.agents.android.voice.internal.sfu
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.StateFlow
 
 /** One connection to a voice call, from the coordinator join through teardown. */
 internal interface VoiceCall : VoiceCallEvents {
@@ -43,8 +42,8 @@ internal interface VoiceCall : VoiceCallEvents {
 
 /** Signals consumed by the session once the call has joined. */
 internal interface VoiceCallEvents {
-    val state: StateFlow<SfuCallState>
-    val ended: Flow<Unit>
+    val speakers: Flow<List<Boolean>>
+    val ended: Flow<Throwable?>
     val needsRejoin: Flow<RejoinSignal>
 }
 
@@ -53,4 +52,5 @@ internal data class RejoinSignal(
     val cause: Throwable,
     val migratingFrom: String? = null,
     val networkWaitMs: Long = 0L,
+    val networkFailure: Boolean = false,
 )

@@ -9,6 +9,7 @@ android {
     namespace = "io.getstream.agents.android.voice"
     compileSdk = libs.versions.compileSdk.get().toInt()
     defaultConfig {
+        consumerProguardFiles("consumer-rules.pro")
         minSdk = libs.versions.minSdk.get().toInt()
     }
     buildFeatures {
@@ -112,7 +113,7 @@ dependencies {
     // The audio-only WebRTC the SFU client is built on. Never `api`: no WebRTC type is part of
     // this SDK's API.
     implementation(libs.stream.webrtc.audioonly)
-    implementation(libs.piccolo)
+    compileOnly(libs.piccolo)
     implementation(libs.wire.runtime)
     implementation(libs.audioswitch)
     // ProcessLifecycleOwner, which core already brings: this adds no artifact to an app.
@@ -133,6 +134,7 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
     debugImplementation(libs.compose.ui.tooling)
 
+    testImplementation(libs.piccolo)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.org.json)
     testImplementation(libs.coroutines.test)

@@ -27,12 +27,16 @@ import io.getstream.piccolo.PiccoloAudioConfig
 import io.getstream.piccolo.PiccoloAuth
 import io.getstream.piccolo.PiccoloCall
 import io.getstream.piccolo.PiccoloCallConfig
-import io.getstream.piccolo.RemoteMute
+import java.io.IOException
+import java.net.URI
+import java.net.URISyntaxException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -42,21 +46,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.IOException
-import java.net.URI
-import java.net.URISyntaxException
 
 private const val MAX_RETRIES = 5
-private const val ATTACH_TIMEOUT_MS = 10_000L
 private const val LEVEL_INTERVAL_MS = 100L
 private const val HTTP_PORT = 80
 private const val HTTPS_PORT = 443
@@ -67,41 +64,26 @@ internal class PiccoloLink(
     private val coordinator: CoordinatorJoin,
     private val connectionId: String?,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
-    onRemoteMute: (PiccoloLink) -> Unit = { link -> link.setMuted(true) },
-    private val connect: (String, String, Boolean, () -> String) -> PiccoloConnection,
+    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
+    network: NetworkSignal = NoNetworkSignal,
+    private val connect: (String, String, () -> String) -> PiccoloConnection,
 ) : VoiceCall {
     private val job = SupervisorJob()
     private val work = CoroutineScope(job + dispatcher)
     private val closing = Mutex()
-    private val current = MutableStateFlow(SfuCallState())
-    private val events = PiccoloEvents(current) { onRemoteMute(this) }
+    private val main = CoroutineScope(job + mainDispatcher)
+
+    // The session installs its identity check before publishing this link as pending.
+    var onRemoteMute: () -> Unit = { setMuted(true) }
+    private val events = PiccoloEvents(main, network, ::reconcile) { onRemoteMute() }
     private val target = MutableStateFlow<Boolean?>(null)
+    private val initialToken = AtomicBoolean(true)
 
     @Volatile private var connection: PiccoloConnection? = null
 
-    override val state = current.asStateFlow()
+    override val speakers = events.speakers
     override val ended = events.ended
     override val needsRejoin = events.needsRejoin
-
-    constructor(
-        context: Context,
-        coordinator: CoordinatorJoin,
-        connectionId: String?,
-        onRemoteMute: (PiccoloLink) -> Unit,
-    ) : this(
-        coordinator = coordinator,
-        connectionId = connectionId,
-        onRemoteMute = onRemoteMute,
-        connect = { address, cid, muted, token ->
-            RealPiccoloConnection(
-                context = context,
-                address = address,
-                cid = cid,
-                muted = muted,
-                token = token,
-            )
-        },
-    )
 
     override suspend fun join(
         callType: String,
@@ -110,7 +92,7 @@ internal class PiccoloLink(
         muted: Boolean,
         migratingFrom: String?,
     ) {
-        if (!current.compareAndSet(SfuCallState(), SfuCallState(SfuConnection.Joining))) {
+        if (!events.begin()) {
             check(events.phase == SfuConnection.Left) { "A Piccolo call joins once" }
             return
         }
@@ -139,76 +121,91 @@ internal class PiccoloLink(
             currentCoroutineContext().ensureActive()
         } finally {
             if (!isJoined) {
-                close()
+                leave()
             }
         }
     }
 
     private suspend fun attach(credentials: JoinCredentials, cid: String) {
-        val edge = credentials.edgeName
-        events.edge = edge.ifBlank { null }
-        val call =
-            try {
-                connect(credentials.piccoloAddress(), cid, target.value == true) {
-                    events.token(credentials.token)
-                }
-            } catch (failure: LinkageError) {
-                throw SfuJoinException(
-                    httpStatus = null,
-                    code = null,
-                    message = "Piccolo is unavailable",
-                    cause = failure,
-                    isRetryable = false,
-                )
-            }
-        connection = call
+        events.edge = credentials.edgeName.ifBlank { null }
         currentCoroutineContext().ensureActive()
-        // One writer. A change during a blocking mute replaces the pending target.
-        work.launch {
-            val requests = target.filterNotNull()
-            requests.collect { muted ->
-                if (call.isMuted != muted) {
-                    call.setMuted(muted)
-                }
-            }
+        try {
+            val call = connect(credentials.piccoloAddress(), cid) { token(credentials.token) }
+            connection = call
+            currentCoroutineContext().ensureActive()
+            withContext(mainDispatcher) { call.join(events) }
+        } catch (failure: LinkageError) {
+            throw SfuJoinException(
+                httpStatus = null,
+                code = null,
+                message = "Piccolo is unavailable",
+                cause = failure,
+                isRetryable = false,
+            )
         }
-        call.join(events)
         val attachment = events.attachment
-        withTimeoutOrNull(ATTACH_TIMEOUT_MS) { attachment.await() }
+        withTimeoutOrNull(SfuCall.JOIN_ANSWER_MS) { attachment.await() }
             ?: throw IOException("The SFU did not answer the join in 10 seconds")
         work.launch {
             while (events.isConnected) {
-                events.updateSpeakers(agentLevel(), personLevel())
+                events.updateSpeakers(agentLevel() != null, personLevel() != null)
                 delay(LEVEL_INTERVAL_MS)
             }
         }
     }
 
+    private fun token(initial: String): String =
+        when {
+            !events.isActive -> {
+                ""
+            }
+            initialToken.compareAndSet(true, false) -> {
+                initial
+            }
+            else -> {
+                // A pending Attached must be handled before the refresh. Only the first one counts.
+                main.launch { events.lost("token refresh") }
+                ""
+            }
+        }
+
     override fun setMuted(muted: Boolean) {
         target.value = muted
+        main.launch { reconcile() }
     }
 
-    override fun agentLevel(): Float? {
-        val rms = connection?.agentRms
-        return rms?.takeIf { level -> level > AGENT_AUDIBLE }
+    // Main also delivers remote mutes. Never carry an earlier unmute across the dispatch.
+    private fun reconcile() {
+        val call = connection
+        if (call != null && events.isActive) {
+            val desired = target.value ?: return
+            if (call.isMuted != desired) {
+                call.setMuted(desired)
+            }
+        }
     }
 
-    override fun personLevel(): Float? {
-        val rms = connection?.personRms
-        return rms?.takeIf { level -> level > PERSON_AUDIBLE && target.value == false }
-    }
+    override fun agentLevel(): Float? =
+        if (events.isConnected) {
+            connection?.agentRms?.takeIf { it > AGENT_AUDIBLE }
+        } else {
+            null
+        }
+
+    override fun personLevel(): Float? =
+        if (events.isConnected && target.value == false) {
+            connection?.personRms?.takeIf { it > PERSON_AUDIBLE }
+        } else {
+            null
+        }
 
     override fun abandon() {
-        current.value = SfuCallState(SfuConnection.Left)
+        events.retire()
         job.cancel()
     }
 
-    override suspend fun leave(reason: String) {
-        close()
-    }
-
     // Wait for synchronous startup and any pending audio operation before freeing the client.
-    private suspend fun close() {
+    override suspend fun leave(reason: String) {
         abandon()
         withContext(NonCancellable + dispatcher) {
             job.join()
@@ -221,58 +218,76 @@ internal class PiccoloLink(
     }
 }
 
-/** The token provider runs on its own thread. Only the first reason to leave a link counts. */
+internal class DrainingEdgeException(val edge: String, cause: IOException) :
+    IOException("The SFU is draining", cause)
+
+/** Native events arrive on Main. Token requests and retirement can come from other threads. */
 internal class PiccoloEvents(
-    private val current: MutableStateFlow<SfuCallState>,
+    private val main: CoroutineScope,
+    private val network: NetworkSignal,
+    private val reconcile: () -> Unit,
     private val onRemoteMute: () -> Unit,
 ) {
     val attachment = CompletableDeferred<Unit>()
-    private val end = Channel<Unit>(Channel.CONFLATED)
+    private val end = Channel<Throwable?>(Channel.CONFLATED)
     private val rejoin = Channel<RejoinSignal>(Channel.CONFLATED)
     val ended = end.receiveAsFlow()
     val needsRejoin = rejoin.receiveAsFlow()
+    private val talking = MutableStateFlow(NOBODY)
+    val speakers = talking.asStateFlow()
+    private var deadline: Job? = null
     var edge: String? = null
 
-    val phase: SfuConnection
-        get() {
-            val snapshot = current.value
-            return snapshot.connection
-        }
+    @Volatile
+    var phase: SfuConnection = SfuConnection.Idle
+        private set
 
     val isConnected: Boolean
         get() = phase == SfuConnection.Connected
 
+    val isActive: Boolean
+        get() = isConnected || phase == SfuConnection.Joining
+
     @Synchronized
-    fun token(initial: String): String {
-        if (isConnected) {
-            lost("token refresh", edge)
+    fun begin(): Boolean {
+        val idle = phase == SfuConnection.Idle
+        if (idle) {
+            phase = SfuConnection.Joining
         }
-        return if (phase == SfuConnection.Joining) {
-            initial
-        } else {
-            ""
-        }
+        return idle
     }
 
     @Synchronized
     fun attached(mediaCapable: Boolean) {
+        deadline?.cancel()
+        deadline = null
         if (!mediaCapable) {
             lost("media unavailable")
-        } else if (
-            current.compareAndSet(
-                SfuCallState(SfuConnection.Joining),
-                SfuCallState(SfuConnection.Connected),
-            )
-        ) {
+        } else if (isActive) {
+            phase = SfuConnection.Connected
+            reconcile()
             attachment.complete(Unit)
         }
     }
 
     @Synchronized
+    fun stateChanged(to: String) {
+        if (to == "reconnecting" && isConnected && deadline == null) {
+            deadline =
+                main.launch {
+                    // Until the next attachment: the network can also go once this has begun.
+                    while (network.awaitOnline(SfuCall.OFFLINE_LIMIT_MS)) {
+                        delay(NETWORK_POLL_MS)
+                    }
+                    lost("offline", networkWaitMs = 0)
+                }
+        }
+    }
+
     fun closed(code: String) {
         when (code) {
             "leave",
-            "call_ended",
+            "call_ended" -> refused(code, normal = true)
             "kicked",
             "forbidden",
             "unauthorized",
@@ -285,28 +300,29 @@ internal class PiccoloEvents(
         }
     }
 
-    @Synchronized
     fun error(code: String) {
+        if (code == "event_overflow" && isActive) {
+            onRemoteMute()
+            reconcile()
+        }
         when (code) {
             "e2ee_unsupported",
             "mic_permission_denied",
             "audio_error",
             "audio_start_failed" -> refused(code)
-            "media_unavailable",
-            "subscribe_failed",
-            "transport_failed" -> lost(code)
             "migrate_host_denied" -> lost(code, edge)
+            else -> lost(code)
         }
     }
 
-    fun muted(mute: RemoteMute) {
-        // Piccolo applies remote mutes to all tracks (0) or the microphone (1).
-        if (mute.trackId in 0..1 && (phase == SfuConnection.Joining || isConnected)) {
+    fun muted(trackId: Int) {
+        // Track 0 means all tracks, 1 means the microphone.
+        if (trackId in 0..1 && isActive) {
             onRemoteMute()
         }
     }
 
-    private fun refused(code: String) {
+    private fun refused(code: String, normal: Boolean = false) {
         val cause =
             SfuJoinException(
                 httpStatus = null,
@@ -314,60 +330,71 @@ internal class PiccoloEvents(
                 message = "The call ended ($code)",
                 isRetryable = false,
             )
-        if (finish(cause, SfuConnection.Left)) {
-            end.trySend(Unit)
+        if (retire(cause)) {
+            end.trySend(cause.takeIf { !normal })
         }
     }
 
-    private fun lost(code: String, migratingFrom: String? = null) {
+    fun lost(
+        code: String,
+        migratingFrom: String? = null,
+        networkWaitMs: Long = SfuCall.OFFLINE_LIMIT_MS,
+    ) {
         val cause = IOException("The call lost its connection ($code)")
-        if (finish(cause, SfuConnection.Failed(cause))) {
-            rejoin.trySend(RejoinSignal(cause, migratingFrom, SfuCall.OFFLINE_LIMIT_MS))
+        val failure =
+            if (phase == SfuConnection.Joining && migratingFrom != null) {
+                DrainingEdgeException(migratingFrom, cause)
+            } else {
+                cause
+            }
+        if (retire(failure, SfuConnection.Failed(cause))) {
+            rejoin.trySend(
+                RejoinSignal(
+                    cause = cause,
+                    migratingFrom = migratingFrom,
+                    networkWaitMs = networkWaitMs,
+                    networkFailure = code == "offline" || code == "transport_failed",
+                )
+            )
         }
     }
 
-    private fun finish(cause: IOException, end: SfuConnection): Boolean {
-        val previous =
-            current.getAndUpdate { previousState ->
-                val connection = previousState.connection
-                if (connection == SfuConnection.Joining || connection == SfuConnection.Connected) {
-                    SfuCallState(end)
-                } else {
-                    previousState
-                }
-            }
-        if (previous.connection == SfuConnection.Joining) {
+    @Synchronized
+    fun retire(cause: IOException? = null, end: SfuConnection = SfuConnection.Left): Boolean {
+        val previous = phase
+        if (cause == null || isActive) {
+            phase = end
+        }
+        deadline?.cancel()
+        talking.value = NOBODY
+        if (previous == SfuConnection.Joining && cause != null) {
             attachment.completeExceptionally(cause)
         }
-        return previous.connection == SfuConnection.Connected
+        return previous == SfuConnection.Connected
     }
 
-    fun updateSpeakers(agent: Float?, person: Float?) {
-        val speakers =
-            mapOf(
-                "agent" to speaker("agent", agent, isLocal = false),
-                "person" to speaker("person", person, isLocal = true),
-            )
-        current.update { snapshot ->
-            if (snapshot.connection == SfuConnection.Connected) {
-                snapshot.copy(participants = speakers)
-            } else {
-                snapshot
+    @Synchronized
+    fun updateSpeakers(agent: Boolean, person: Boolean) {
+        val active =
+            when {
+                !isConnected -> NOBODY
+                agent && person -> BOTH
+                agent -> AGENT
+                person -> PERSON
+                else -> NOBODY
             }
+        if (talking.value !== active) {
+            talking.value = active
         }
     }
-}
 
-private fun speaker(id: String, level: Float?, isLocal: Boolean) =
-    SfuParticipant(
-        sessionId = id,
-        userId = id,
-        trackLookupPrefix = "",
-        publishesAudio = true,
-        audioLevel = level ?: 0f,
-        isSpeaking = level != null,
-        isLocal = isLocal,
-    )
+    private companion object {
+        val NOBODY = emptyList<Boolean>()
+        val AGENT = listOf(false)
+        val PERSON = listOf(true)
+        val BOTH = listOf(false, true)
+    }
+}
 
 /** The native client is constructed only for a real connection. */
 internal interface PiccoloConnection {
@@ -377,16 +404,30 @@ internal interface PiccoloConnection {
 
     suspend fun join(events: PiccoloEvents)
 
-    suspend fun setMuted(muted: Boolean)
+    fun setMuted(muted: Boolean)
 
     suspend fun close()
 }
+
+internal fun piccoloLink(
+    context: Context,
+    coordinator: CoordinatorJoin,
+    connectionId: String?,
+    network: NetworkSignal,
+): PiccoloLink =
+    PiccoloLink(
+        coordinator = coordinator,
+        connectionId = connectionId,
+        network = network,
+        connect = { address, cid, token ->
+            RealPiccoloConnection(context = context, address = address, cid = cid, token = token)
+        },
+    )
 
 private class RealPiccoloConnection(
     context: Context,
     address: String,
     cid: String,
-    muted: Boolean,
     token: () -> String,
 ) : PiccoloConnection {
     private val config =
@@ -395,7 +436,7 @@ private class RealPiccoloConnection(
             callCid = cid,
             maxRetries = MAX_RETRIES,
             auth = PiccoloAuth.provider(token),
-            audio = PiccoloAudioConfig(dtx = false, startMuted = muted, manageAudioFocus = false),
+            audio = PiccoloAudioConfig(dtx = false, startMuted = true, manageAudioFocus = false),
         )
 
     private val call = PiccoloCall(config, context)
@@ -413,26 +454,24 @@ private class RealPiccoloConnection(
         get() = levels?.micRms
 
     override suspend fun join(events: PiccoloEvents) {
-        withContext(Dispatchers.Main) {
-            unsubscribe =
-                call.onCallEvent { event ->
-                    when (event) {
-                        is CallEvent.Attached -> events.attached(event.mediaCapable)
-                        is CallEvent.Closed -> events.closed(event.code)
-                        is CallEvent.Error -> events.error(event.code)
-                        is CallEvent.RemoteMuted -> events.muted(event.mute)
-                        is CallEvent.StateChanged,
-                        is CallEvent.StateUpdated,
-                        is CallEvent.GrantsChanged,
-                        is CallEvent.CustomEvent -> Unit
-                    }
+        unsubscribe =
+            call.onCallEvent { event ->
+                when (event) {
+                    is CallEvent.Attached -> events.attached(event.mediaCapable)
+                    is CallEvent.Closed -> events.closed(event.code)
+                    is CallEvent.Error -> events.error(event.code)
+                    is CallEvent.RemoteMuted -> events.muted(event.mute.trackId)
+                    is CallEvent.StateChanged -> events.stateChanged(event.to)
+                    is CallEvent.StateUpdated,
+                    is CallEvent.GrantsChanged,
+                    is CallEvent.CustomEvent -> Unit
                 }
-            call.join()
-        }
+            }
+        call.join()
     }
 
-    override suspend fun setMuted(muted: Boolean) {
-        withContext(Dispatchers.Main) { audio.setMuted(muted) }
+    override fun setMuted(muted: Boolean) {
+        audio.setMuted(muted)
     }
 
     override suspend fun close() {
@@ -466,20 +505,25 @@ private fun address(endpoint: String): String? {
 }
 
 private fun URI.authorityAddress(): String? =
-    host?.let { host ->
-        val name =
-            if (':' in host && !host.startsWith('[')) {
-                "[$host]"
-            } else {
-                host
-            }
+    host?.let { name ->
         val port = effectivePort()
-        "$name:$port".takeIf { port in 1..MAX_PORT }
+        val invalid = rawUserInfo != null || rawAuthority.endsWith(':') || '%' in name
+        // An IPv6 host keeps its brackets.
+        "$name:$port".takeIf { !invalid && port in 1..MAX_PORT }
     }
 
-private fun URI.effectivePort(): Int =
-    when {
-        port != -1 -> port
-        scheme?.lowercase() in setOf("http", "ws") -> HTTP_PORT
-        else -> HTTPS_PORT
+private fun URI.effectivePort(): Int {
+    val default =
+        when (scheme?.lowercase()) {
+            "http",
+            "ws" -> HTTP_PORT
+            "https",
+            "wss" -> HTTPS_PORT
+            else -> null
+        }
+    return when {
+        default == null -> -1
+        port == -1 -> default
+        else -> port
     }
+}

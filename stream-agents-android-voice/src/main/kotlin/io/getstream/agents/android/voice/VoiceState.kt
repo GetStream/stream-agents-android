@@ -32,17 +32,13 @@ import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.ToolApprovalRequest
 import io.getstream.agents.android.core.Turn
+import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
 import java.io.IOException
-import java.net.ConnectException
-import java.net.NoRouteToHostException
-import java.net.SocketException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -241,7 +237,6 @@ internal constructor(
     /** Releases audio meters, collectors, and leaves any active call as [hangUp] does. */
     public fun close(): Unit = closeAction()
 
-    /** Factories for live and preview voice state. */
     public companion object {
         /**
          * Creates a [VoiceState] bound to [scope] that calls [createVoiceSession] when [start] is
@@ -250,8 +245,7 @@ internal constructor(
         public fun create(
             scope: CoroutineScope,
             createVoiceSession: suspend () -> VoiceSession,
-        ): VoiceState =
-            createInternal(scope = scope, onLeave = null, createVoiceSession = createVoiceSession)
+        ): VoiceState = createInternal(scope) { createVoiceSession() }
 
         /**
          * Creates a [VoiceState] that upgrades an existing [AgentSession] (such as
@@ -275,11 +269,16 @@ internal constructor(
                 conversation = { session.value },
                 onLeave = { activeSession ->
                     if (activeSession?.isOnCall == true) {
-                        runCatching { activeSession.stopVoice() }
+                        try {
+                            activeSession.stopVoice()
+                        } catch (_: AgentsException) {
+                            // The chat may already be closed or offline.
+                        }
                     }
                 },
-            ) {
+            ) { pending ->
                 val activeSession = session.value ?: session.filterNotNull().first()
+                pending.conversation = activeSession
                 // A session whose socket stopped for good cannot follow the call: the agent is not
                 // put on it, and why shows as the start failing, until the chat opens another.
                 activeSession.failure.value?.let { throw it }
@@ -322,7 +321,7 @@ internal constructor(
             scope: CoroutineScope,
             conversation: (() -> AgentSession?)? = null,
             onLeave: (suspend (AgentSession?) -> Unit)? = null,
-            createVoiceSession: suspend () -> VoiceSession,
+            createVoiceSession: suspend (Pending) -> VoiceSession,
         ): VoiceState {
             val controller =
                 LiveVoiceController(
@@ -473,12 +472,18 @@ internal fun voiceTroubleForContext(context: String): VoiceTrouble =
         else -> VoiceTrouble.Agent
     }
 
+/** The conversation selected by one start, even if the chat changes during its request. */
+internal class Pending(@Volatile var conversation: AgentSession?) {
+    val voice = CompletableDeferred<VoiceSession?>()
+    var job: Job? = null
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 private class LiveVoiceController(
     private val scope: CoroutineScope,
     private val conversation: (() -> AgentSession?)?,
     private val onLeave: (suspend (AgentSession?) -> Unit)?,
-    private val createVoiceSession: suspend () -> VoiceSession,
+    private val createVoiceSession: suspend (Pending) -> VoiceSession,
 ) {
     private val phaseFlow = MutableStateFlow<CallConnectionState>(CallConnectionState.Idle)
     private val isActiveFlow = MutableStateFlow(false)
@@ -501,7 +506,7 @@ private class LiveVoiceController(
     @Volatile private var activeVoice: VoiceSession? = null
 
     /** The start under way, until it is left. */
-    private var starting: Starting? = null
+    private var starting: Pending? = null
 
     /** The call of the start under way, until it is left. Under [lock]. */
     private var recorder: VoiceCallRecorder? = null
@@ -534,7 +539,7 @@ private class LiveVoiceController(
         // waited for, so the agent is put on the call after it was taken off, not before.
         val recording = VoiceCallRecorder()
         // The conversation this start is for, recorded on when no voice session is made.
-        val startedOn = conversation?.invoke()
+        val pending = Pending(conversation?.invoke())
         // A call that failed while still joined is recorded as it is left here, at this time.
         val leftAt = Clock.System.now()
         val leftAtRealtime = SystemClock.elapsedRealtime()
@@ -543,6 +548,7 @@ private class LiveVoiceController(
         val shownBefore: ActiveVoiceCall?
         synchronized(lock) {
             starting?.job?.cancel()
+            starting = pending
             failed = activeVoice
             activeVoice = null
             previous = recorder.takeIf { failed != null }
@@ -559,9 +565,9 @@ private class LiveVoiceController(
         connectedAtFlow.value = null
         forgetWaitingInChat()
 
-        val made = CompletableDeferred<VoiceSession?>()
+        val made = pending.voice
         val job =
-            scope.launch {
+            scope.launch(start = CoroutineStart.LAZY) {
                 if (failed != null) {
                     withContext(NonCancellable) {
                         failed.leave()
@@ -573,23 +579,18 @@ private class LiveVoiceController(
                 before?.join()
                 val voice =
                     try {
-                        createVoiceSession()
+                        createVoiceSession(pending)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Throwable) {
-                        val trouble =
-                            when {
-                                isVoiceOfflineError(e) -> VoiceTrouble.Offline
-                                !e.message.isNullOrBlank() -> VoiceTrouble.Custom(e.message!!)
-                                else -> VoiceTrouble.StartFailed
-                            }
+                        val trouble = voiceTrouble(e, VoiceTrouble.StartFailed)
                         isCallJoinedFlow.value = false
                         errorFlow.value = trouble
                         setPhase(CallConnectionState.Failed)
                         recording
                             .failed(Clock.System.now(), SystemClock.elapsedRealtime())
                             .record
-                            ?.let { (startedOn ?: conversation?.invoke())?.recordCall(it) }
+                            ?.let { pending.conversation?.recordCall(it) }
                         return@launch
                     }
                 made.complete(voice)
@@ -654,13 +655,7 @@ private class LiveVoiceController(
                                 )
                             }
                             if (failure != null) {
-                                errorFlow.value =
-                                    when {
-                                        isVoiceOfflineError(failure) -> VoiceTrouble.Offline
-                                        !failure.message.isNullOrBlank() ->
-                                            VoiceTrouble.Custom(failure.message!!)
-                                        else -> VoiceTrouble.Agent
-                                    }
+                                errorFlow.value = voiceTrouble(failure, VoiceTrouble.Agent)
                                 setPhase(CallConnectionState.Failed)
                             }
                         }
@@ -719,7 +714,13 @@ private class LiveVoiceController(
         // Settled however the start ends, cancelled before it ran included, so a leave never
         // waits for it forever.
         job.invokeOnCompletion { made.complete(null) }
-        starting = Starting(job, made, startedOn)
+        synchronized(lock) {
+            pending.job = job
+            if (starting !== pending) {
+                job.cancel()
+            }
+        }
+        job.start()
     }
 
     fun chatOpened() {
@@ -853,7 +854,7 @@ private class LiveVoiceController(
         // Read first: the time spent hanging up is not the call's.
         val endedAt = Clock.System.now()
         val endedAtRealtime = SystemClock.elapsedRealtime()
-        val pending: Starting?
+        val pending: Pending?
         val raisedBefore: Set<String>
         val joined: VoiceSession?
         val recording: VoiceCallRecorder?
@@ -909,8 +910,7 @@ private class LiveVoiceController(
                         onLeave?.invoke(voice?.session ?: pending?.conversation)
                     }
                     recording?.left(endedAt, endedAtRealtime)?.let {
-                        (voice?.session ?: pending?.conversation ?: conversation?.invoke())
-                            ?.recordCall(it)
+                        (voice?.session ?: pending?.conversation)?.recordCall(it)
                     }
                 }
             }
@@ -940,16 +940,6 @@ private class LiveVoiceController(
 
     private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
-    /**
-     * A start: its job, the voice session it made, or null once it ended making none, and the
-     * conversation it was started for, if any.
-     */
-    private class Starting(
-        val job: Job,
-        val voice: Deferred<VoiceSession?>,
-        val conversation: AgentSession?,
-    )
-
     private companion object {
         const val MIN_PHASE_MILLIS = 400L
         const val SETTLE_MILLIS = 150L
@@ -973,25 +963,24 @@ private fun ToolApprovalRequest.toVoiceToolApproval(
         arguments = call.arguments.ifBlank { null },
     )
 
-private fun isVoiceOfflineError(error: Throwable?): Boolean {
-    var current = error
+private fun voiceTrouble(error: Throwable, fallback: VoiceTrouble): VoiceTrouble {
     val visited = HashSet<Throwable>()
-    while (current != null && visited.add(current)) {
-        when (current) {
-            is AgentsException.Transport,
-            is AgentsException.SocketClosed,
-            is UnknownHostException,
-            is ConnectException,
-            is NoRouteToHostException,
-            is SocketTimeoutException,
-            is SocketException,
-            is IOException -> return true
-        }
-        val msg = current.message?.lowercase().orEmpty()
-        if (VOICE_OFFLINE_HINTS.any { msg.contains(it) }) return true
-        current = current.cause
+    val causes = generateSequence(error) { it.cause }.takeWhile(visited::add).toList()
+    val message = error.message
+    return when {
+        causes.any { it is SfuJoinException && !it.isRetryable } -> VoiceTrouble.StartFailed
+        causes.any(::isVoiceOfflineError) -> VoiceTrouble.Offline
+        !message.isNullOrBlank() -> VoiceTrouble.Custom(message)
+        else -> fallback
     }
-    return false
+}
+
+private fun isVoiceOfflineError(error: Throwable): Boolean {
+    val message = error.message?.lowercase().orEmpty()
+    return error is AgentsException.Transport ||
+        error is AgentsException.SocketClosed ||
+        error is IOException ||
+        VOICE_OFFLINE_HINTS.any { message.contains(it) }
 }
 
 private val VOICE_OFFLINE_HINTS =

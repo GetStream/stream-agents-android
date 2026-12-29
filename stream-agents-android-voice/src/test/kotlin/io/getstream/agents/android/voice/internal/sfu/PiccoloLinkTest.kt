@@ -19,27 +19,37 @@ package io.getstream.agents.android.voice.internal.sfu
 import io.getstream.agents.android.voice.internal.sfu.coordinator.CoordinatorJoin
 import io.getstream.agents.android.voice.internal.sfu.coordinator.JoinCredentials
 import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
-import io.getstream.piccolo.RemoteMute
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.currentTime
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PiccoloLinkTest {
@@ -54,6 +64,15 @@ class PiccoloLinkTest {
                 "wss://127.0.0.1:8443/ws" to "127.0.0.1:8443",
                 "wss://[2001:db8::1]:7443/ws" to "[2001:db8::1]:7443",
                 "ws://[::1]" to "[::1]:80",
+                "ws://edge:1" to "edge:1",
+                "https://edge:65535" to "edge:65535",
+                "ws://edge:0" to "fallback:443",
+                "wss://edge:65536" to "fallback:443",
+                "ftp://edge:443" to "fallback:443",
+                "//edge" to "fallback:443",
+                "wss://user@edge" to "fallback:443",
+                "wss://bad:" to "fallback:443",
+                "ws://[fe80::1%25en0]" to "fallback:443",
                 "" to "fallback:443",
                 "not a URL" to "fallback:443",
                 "wss://:123" to "fallback:443",
@@ -61,155 +80,136 @@ class PiccoloLinkTest {
         for ((url, expected) in cases) {
             assertEquals(expected, credentials(url).piccoloAddress())
         }
+        assertEquals("[::1]:443", credentials("ftp://bad", "https://[::1]/twirp").piccoloAddress())
         assertFailsWith<SfuJoinException> { credentials("ws://", "/path").piccoloAddress() }
     }
 
     @Test
-    fun `a join waits for media and remembers a mute before startup`() {
-        runTest {
+    fun `a join waits for media and remembers a mute before startup`() = runTest {
+        val audio = TestConnection {}
+        val link = link(audio)
+        link.setMuted(true)
+        val joining = launch { link.start() }
+        runCurrent()
+        assertTrue(audio.isMuted)
+        assertTrue(joining.isActive)
+        assertEquals(SfuConnection.Joining, audio.events.phase)
+        assertEquals("credential", audio.token())
+        val events = audio.events
+        events.attached(mediaCapable = true)
+        joining.join()
+        assertEquals(SfuConnection.Connected, audio.events.phase)
+        link.leave()
+        assertEquals("", audio.token())
+        assertTrue(audio.isClosed)
+    }
+
+    @Test
+    fun `an attachment without media is retryable`() = runTest {
+        val audio = TestConnection { events -> events.attached(mediaCapable = false) }
+        val failure = assertFailsWith<IOException> { link(audio).start() }
+        assertFalse(failure is SfuJoinException)
+        assertTrue(audio.isClosed)
+    }
+
+    @Test
+    fun `a silent SFU times out and releases the connection`() = runTest {
+        val audio = TestConnection {}
+        val link = link(audio)
+        assertFailsWith<IOException> { link.start() }
+        assertEquals(10_000L, currentTime)
+        assertTrue(audio.isClosed)
+        link.leave()
+    }
+
+    @Test
+    fun `abandon leave and cancellation all stop a pending attachment`() = runTest {
+        for (action in listOf("abandon", "leave", "cancel")) {
             val audio = TestConnection {}
             val link = link(audio)
-            link.setMuted(true)
             val joining = launch { link.start() }
             runCurrent()
-            assertTrue(audio.isMuted)
-            assertTrue(joining.isActive)
-            assertEquals(SfuConnection.Joining, link.phase)
-            assertEquals("credential", audio.token())
-            assertEquals("credential", audio.token())
+            when (action) {
+                "abandon" -> link.abandon()
+                "leave" -> link.leave()
+                else -> joining.cancelAndJoin()
+            }
+            joining.join()
+            assertEquals(action == "cancel", joining.isCancelled)
+            assertTrue(audio.isClosed)
+            assertEquals(0L, currentTime)
             val events = audio.events
             events.attached(mediaCapable = true)
-            joining.join()
-            assertEquals(SfuConnection.Connected, link.phase)
-            link.leave()
-            assertEquals("", audio.token())
-            assertTrue(audio.isClosed)
-        }
-    }
-
-    @Test
-    fun `an attachment without media is retryable`() {
-        runTest {
-            val audio = TestConnection { events -> events.attached(mediaCapable = false) }
-            val failure = assertFailsWith<IOException> { link(audio).start() }
-            assertFalse(failure is SfuJoinException)
-            assertTrue(audio.isClosed)
-        }
-    }
-
-    @Test
-    fun `a silent SFU times out and releases the connection`() {
-        runTest {
-            val audio = TestConnection {}
-            val link = link(audio)
-            assertFailsWith<IOException> { link.start() }
-            assertEquals(10_000L, currentTime)
-            assertTrue(audio.isClosed)
+            assertEquals(SfuConnection.Left, audio.events.phase)
             link.leave()
         }
     }
 
     @Test
-    fun `abandon leave and cancellation all stop a pending attachment`() {
-        runTest {
-            for (action in listOf("abandon", "leave", "cancel")) {
-                val audio = TestConnection {}
-                val link = link(audio)
-                val joining = launch { link.start() }
-                runCurrent()
-                when (action) {
-                    "abandon" -> link.abandon()
-                    "leave" -> link.leave()
-                    else -> joining.cancelAndJoin()
-                }
-                joining.join()
-                assertEquals(action == "cancel", joining.isCancelled)
-                assertTrue(audio.isClosed)
-                assertEquals(0L, currentTime)
-                val events = audio.events
-                events.attached(mediaCapable = true)
-                assertEquals(SfuConnection.Left, link.phase)
-                link.leave()
+    fun `a constructor failure cannot leave a client running`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val link =
+            PiccoloLink(TestCoordinator(), "socket", dispatcher) { _, _, _ ->
+                throw UnsatisfiedLinkError("missing native library")
             }
-        }
+        val failure = assertFailsWith<SfuJoinException> { link.start() }
+        assertFalse(failure.isRetryable)
+        assertIs<UnsatisfiedLinkError>(failure.cause)
+        link.leave()
     }
 
     @Test
-    fun `a constructor failure cannot leave a client running`() {
-        runTest {
-            val dispatcher = StandardTestDispatcher(testScheduler)
-            val link =
-                PiccoloLink(TestCoordinator(), "socket", dispatcher) { _, _, _, _ ->
-                    throw UnsatisfiedLinkError("missing native library")
-                }
-            val failure = assertFailsWith<SfuJoinException> { link.start() }
-            assertFalse(failure.isRetryable)
-            assertIs<UnsatisfiedLinkError>(failure.cause)
-            link.leave()
-            assertEquals(SfuConnection.Left, link.phase)
-        }
+    fun `a native startup failure leaves no live connection`() = runTest {
+        val audio = TestConnection { throw IllegalStateException("startup failed") }
+        val link = link(audio)
+        assertFailsWith<IllegalStateException> { link.start() }
+        assertTrue(audio.isClosed)
+        link.leave()
     }
 
     @Test
-    fun `a native startup failure leaves no live connection`() {
-        runTest {
-            val audio = TestConnection { throw IllegalStateException("startup failed") }
+    fun `terminal closes and device errors refuse a join or end the connected call`() = runTest {
+        val closes =
+            listOf(
+                "leave",
+                "call_ended",
+                "kicked",
+                "forbidden",
+                "unauthorized",
+                "call_full",
+                "e2ee_required",
+                "replaced",
+                "invalid",
+            )
+        val errors =
+            listOf("e2ee_unsupported", "mic_permission_denied", "audio_error", "audio_start_failed")
+        for (code in closes + errors) {
+            val stop = signal(code, closes)
+            val rejected = TestConnection(stop)
+            val failure = assertFailsWith<SfuJoinException> { link(rejected).start() }
+            assertFalse(failure.isRetryable, code)
+            assertTrue(rejected.isClosed)
+            val audio = TestConnection()
             val link = link(audio)
-            assertFailsWith<IllegalStateException> { link.start() }
-            assertTrue(audio.isClosed)
+            link.start()
+            val events = audio.events
+            stop(events)
+            events.closed("unavailable")
+            val cause = link.ended.first()
+            if (code == "leave" || code == "call_ended") {
+                assertNull(cause)
+            } else {
+                val refusal = assertIs<SfuJoinException>(cause)
+                assertFalse(refusal.isRetryable)
+                assertEquals("The call ended ($code)", refusal.message)
+            }
+            link.assertDrained()
             link.leave()
         }
     }
 
     @Test
-    fun `terminal closes and device errors refuse a join or end the connected call`() {
-        runTest {
-            val closes =
-                listOf(
-                    "leave",
-                    "call_ended",
-                    "kicked",
-                    "forbidden",
-                    "unauthorized",
-                    "call_full",
-                    "e2ee_required",
-                    "replaced",
-                    "invalid",
-                )
-            val errors =
-                listOf(
-                    "e2ee_unsupported",
-                    "mic_permission_denied",
-                    "audio_error",
-                    "audio_start_failed",
-                )
-            for (code in closes + errors) {
-                val stop: (PiccoloEvents) -> Unit = { events ->
-                    if (code in closes) {
-                        events.closed(code)
-                    } else {
-                        events.error(code)
-                    }
-                }
-                val rejected = TestConnection(stop)
-                val failure = assertFailsWith<SfuJoinException> { link(rejected).start() }
-                assertFalse(failure.isRetryable, code)
-                assertTrue(rejected.isClosed)
-                val audio = TestConnection()
-                val link = link(audio)
-                link.start()
-                val events = audio.events
-                stop(events)
-                events.closed("unavailable")
-                link.awaitEnd()
-                assertNull(withTimeoutOrNull(1) { link.awaitRejoin() }, code)
-                link.leave()
-            }
-        }
-    }
-
-    @Test
-    fun `transient failures request exactly one fresh join and migrations name the edge`() {
+    fun `transient failures request exactly one fresh join and migrations name the edge`() =
         runTest {
             val closes =
                 listOf("resume_expired", "unavailable", "stale_generation", "unspecified", "drain")
@@ -218,6 +218,7 @@ class PiccoloLinkTest {
                     "media_unavailable",
                     "subscribe_failed",
                     "transport_failed",
+                    "unknown",
                     "migrate_host_denied",
                 )
             for (code in closes + errors) {
@@ -225,167 +226,294 @@ class PiccoloLinkTest {
                 val link = link(audio)
                 link.start()
                 val events = audio.events
-                if (code in closes) {
-                    events.closed(code)
-                } else {
-                    events.error(code)
-                }
+                signal(code, closes)(events)
                 val signal = link.awaitRejoin()
                 assertIs<IOException>(signal.cause)
                 val migrations = setOf("drain", "migrate_host_denied")
                 assertEquals("edge-a".takeIf { code in migrations }, signal.migratingFrom, code)
                 events.closed("leave")
-                assertNull(withTimeoutOrNull(1) { link.awaitEnd() })
+                link.assertDrained()
                 link.leave()
             }
         }
+
+    @Test
+    fun `only the initial token is returned and refresh follows a queued attachment`() = runTest {
+        val audio = TestConnection {}
+        val link = link(audio)
+        val joining = launch { link.start() }
+        runCurrent()
+        assertEquals("credential", audio.token())
+        launch { audio.events.attached(true) }
+        assertEquals("", audio.token())
+        assertEquals("", audio.token())
+        joining.join()
+        val signal = link.awaitRejoin()
+        assertNull(signal.migratingFrom)
+        assertTrue(signal.cause.message.orEmpty().contains("token refresh"))
+        audio.events.closed("unauthorized")
+        link.assertDrained()
+        link.leave()
     }
 
     @Test
-    fun `a new token after attach retires the link even before collection starts`() {
-        runTest {
-            val audio = TestConnection()
-            val link = link(audio)
-            link.start()
-            assertEquals("", audio.token())
-            assertEquals("", audio.token())
-            val events = audio.events
-            events.closed("unauthorized")
-            val signal = link.awaitRejoin()
-            assertEquals("edge-a", signal.migratingFrom)
-            assertNull(withTimeoutOrNull(1) { link.awaitEnd() })
-            link.leave()
-        }
+    fun `a refresh while joining fails promptly without reusing the token`() = runTest {
+        val audio = TestConnection {}
+        val link = link(audio)
+        val joining = launch { assertFailsWith<IOException> { link.start() } }
+        runCurrent()
+        assertEquals("credential", audio.token())
+        assertEquals("", audio.token())
+        joining.join()
+        assertEquals(0L, currentTime)
+        assertTrue(audio.isClosed)
+        link.assertDrained()
     }
 
     @Test
-    fun `the next join passes the draining edge to the coordinator`() {
-        runTest {
-            val audio = TestConnection()
-            val previous = link(audio)
-            previous.start()
-            val events = audio.events
-            events.closed("drain")
-            val signal = previous.awaitRejoin()
-            previous.leave()
-
-            val coordinator = TestCoordinator()
-            val next = link(TestConnection(), coordinator)
-            next.join(
-                callType = "agent",
-                callId = "one",
-                create = true,
-                muted = false,
-                migratingFrom = signal.migratingFrom,
-            )
-            assertEquals("edge-a", coordinator.previousEdge)
-            next.leave()
-        }
+    fun `a cold drain names the new edge and an unknown error fails immediately`() = runTest {
+        val drain = TestConnection { it.closed("drain") }
+        val failure = assertFailsWith<DrainingEdgeException> { link(drain).start() }
+        assertEquals("edge-a", failure.edge)
+        val unknown = TestConnection { it.error("unknown") }
+        val error = assertFailsWith<IOException> { link(unknown).start() }
+        assertFalse(error is SfuJoinException)
+        assertEquals(0L, currentTime)
     }
 
     @Test
-    fun `a slow mute is serialized with the latest requested state`() {
-        runTest {
-            val audio = TestConnection()
-            val link = link(audio)
-            link.start()
-            audio.gate = CompletableDeferred()
-            link.setMuted(true)
-            runCurrent()
-            link.setMuted(false)
-            link.setMuted(true)
-            link.setMuted(false)
-            runCurrent()
-            assertEquals(listOf(true), audio.changes)
-            val gate = audio.gate
-            gate.complete(Unit)
-            runCurrent()
-            assertEquals(listOf(true, false), audio.changes)
-            assertFalse(audio.isMuted)
-            link.leave()
-        }
+    fun `a remote mute overtakes a queued unmute without transmitting`() = runTest {
+        val audio = TestConnection()
+        val link = link(audio)
+        link.start(muted = true)
+        link.setMuted(false)
+        audio.events.muted(1)
+        runCurrent()
+        assertTrue(audio.changes.isEmpty())
+        assertTrue(audio.isMuted)
+        link.leave()
     }
 
     @Test
-    fun `a remote mute overrides an unmute in flight`() {
-        runTest {
-            val audio = TestConnection()
-            val link = link(audio)
-            link.start(muted = true)
-            audio.gate = CompletableDeferred()
-            link.setMuted(false)
-            runCurrent()
-            val events = audio.events
-            events.muted(RemoteMute(trackId = 1, reason = 0))
-            val gate = audio.gate
-            gate.complete(Unit)
-            runCurrent()
-            assertTrue(audio.isMuted)
-            assertEquals(listOf(false, true), audio.changes)
-            link.leave()
-        }
+    fun `repeated and conflated requests reconcile the actual mute`() = runTest {
+        val audio = TestConnection()
+        val link = link(audio)
+        link.start()
+        audio.driverMuted = true
+        link.setMuted(false)
+        link.setMuted(true)
+        link.setMuted(false)
+        runCurrent()
+        assertFalse(audio.isMuted)
+        audio.driverMuted = true
+        link.setMuted(false)
+        runCurrent()
+        assertEquals(listOf(false, false, false), audio.changes)
+        link.leave()
     }
 
     @Test
-    fun `a local unmute after a remote mute during startup wins`() {
-        runTest {
-            val audio = TestConnection {}
-            val link = link(audio)
-            val joining = launch { link.start() }
-            runCurrent()
-            val events = audio.events
-            events.muted(RemoteMute(trackId = 0, reason = 0))
-            runCurrent()
-            assertTrue(audio.isMuted)
-            link.setMuted(false)
-            events.muted(RemoteMute(trackId = 2, reason = 0))
-            events.attached(mediaCapable = true)
-            joining.join()
-            assertFalse(audio.isMuted)
-            link.leave()
-        }
+    fun `a local unmute after remote mute during startup applies inline at attach`() = runTest {
+        val audio = TestConnection {}
+        val link = link(audio)
+        val joining = launch { link.start() }
+        runCurrent()
+        val events = audio.events
+        events.muted(0)
+        link.setMuted(false)
+        events.muted(2)
+        assertTrue(audio.isMuted)
+        events.attached(true)
+        assertFalse(audio.isMuted)
+        joining.join()
+        link.leave()
     }
 
     @Test
-    fun `levels and participants agree on silence speech and mute`() {
-        runTest {
-            val audio = TestConnection()
-            val link = link(audio)
-            link.start()
-            audio.agentRms = 0.04f
-            audio.personRms = 0.02f
-            assertNull(link.agentLevel())
-            assertNull(link.personLevel())
-            audio.agentRms = 0.5f
-            audio.personRms = 0.03f
-            advanceTimeBy(101)
-            assertEquals(0.5f, link.agentLevel())
-            assertEquals(0.03f, link.personLevel())
-            assertEquals(setOf(true, false), link.speaking())
-            link.setMuted(true)
-            audio.agentRms = 0f
-            advanceTimeBy(101)
-            assertNull(link.personLevel())
-            assertEquals(emptySet(), link.speaking())
-            link.leave()
-            assertNull(link.agentLevel())
-            val finalState = link.snapshot
-            assertEquals(emptyMap(), finalState.participants)
+    fun `overflow silences audio before requesting a fresh join`() = runTest {
+        val audio = TestConnection()
+        val link = link(audio)
+        link.start()
+        audio.events.error("event_overflow")
+        assertTrue(audio.isMuted)
+        assertNull(link.awaitRejoin().migratingFrom)
+        link.setMuted(false)
+        runCurrent()
+        assertTrue(audio.isMuted)
+        link.assertDrained()
+        link.leave()
+    }
+
+    @Test
+    fun `offline probes share a deadline until the next attachment`() = runTest {
+        val audio = TestConnection()
+        val network =
+            object : NetworkSignal by NoNetworkSignal {
+                override fun isOnline() = false
+            }
+        val link = link(audio, network)
+        link.start()
+        val events = audio.events
+        events.stateChanged("reconnecting")
+        advanceTimeBy(20_000)
+        events.attached(true)
+        events.stateChanged("reconnecting")
+        advanceTimeBy(20_000)
+        events.stateChanged("reconnecting")
+        val signal = link.awaitRejoin()
+        assertEquals(50_000L, currentTime)
+        assertEquals(0L, signal.networkWaitMs)
+        assertNull(signal.migratingFrom)
+        link.assertDrained()
+        link.leave()
+    }
+
+    @Test
+    fun `a network lost after the reconnect began is bounded too`() = runTest {
+        val audio = TestConnection()
+        var online = true
+        val network =
+            object : NetworkSignal by NoNetworkSignal {
+                override fun isOnline() = online
+            }
+        val link = link(audio, network)
+        link.start()
+        audio.events.stateChanged("reconnecting")
+        advanceTimeBy(20_000)
+        online = false
+        val signal = assertNotNull(withTimeoutOrNull(60_000) { link.awaitRejoin() })
+        assertEquals(50_000L, currentTime)
+        assertEquals(0L, signal.networkWaitMs)
+        assertTrue(signal.networkFailure)
+        link.assertDrained()
+        link.leave()
+    }
+
+    @Test
+    fun `loss clears both speakers and stops polling loud levels`() = runTest {
+        val audio = TestConnection()
+        val link = link(audio)
+        link.start()
+        audio.agentRms = 0.04f
+        audio.personRms = 0.02f
+        assertNull(link.agentLevel())
+        assertNull(link.personLevel())
+        audio.agentRms = 0.5f
+        audio.personRms = 0.03f
+        advanceTimeBy(101)
+        assertEquals(0.5f, link.agentLevel())
+        assertEquals(0.03f, link.personLevel())
+        assertEquals(listOf(false, true), link.speakers.value)
+        link.setMuted(true)
+        advanceTimeBy(101)
+        assertNull(link.personLevel())
+        assertEquals(listOf(false), link.speakers.value)
+        link.setMuted(false)
+        audio.events.closed("unavailable")
+        assertNull(link.agentLevel())
+        assertNull(link.personLevel())
+        assertTrue(link.speakers.value.isEmpty())
+        advanceUntilIdle()
+        assertTrue(currentTime < 400)
+        link.leave()
+    }
+
+    @Test
+    fun `abandon during a coordinator reply skips native setup`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val coordinator = TestCoordinator { withContext(NonCancellable) { gate.await() } }
+        val link =
+            PiccoloLink(coordinator, null, StandardTestDispatcher(testScheduler)) { _, _, _ ->
+                error("connected after abandon")
+            }
+        val joining = launch { link.start() }
+        runCurrent()
+        link.abandon()
+        gate.complete(Unit)
+        joining.join()
+        assertFalse(joining.isCancelled)
+    }
+
+    @Test
+    fun `abandon during blocking setup closes without joining`() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val gate = CountDownLatch(1)
+        val audio = TestConnection { error("joined after abandon") }
+        val link =
+            PiccoloLink(TestCoordinator(), null, Dispatchers.IO) { _, _, _ ->
+                entered.complete(Unit)
+                check(gate.await(5, TimeUnit.SECONDS))
+                audio
+            }
+        val joining = launch { link.start() }
+        try {
+            withContext(Dispatchers.IO) { withTimeout(5000) { entered.await() } }
+            link.abandon()
+        } finally {
+            gate.countDown()
         }
+        joining.join()
+        assertTrue(audio.isClosed)
+    }
+
+    @Test
+    fun `cancellation in native join closes the connection`() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val audio = TestConnection {
+            entered.complete(Unit)
+            awaitCancellation()
+        }
+        val link = link(audio)
+        val joining = launch { link.start() }
+        entered.await()
+        joining.cancelAndJoin()
+        assertTrue(audio.isClosed)
+    }
+
+    @Test
+    fun `a linkage error during native join is a permanent refusal`() = runTest {
+        val audio = TestConnection { throw UnsatisfiedLinkError() }
+        val failure = assertFailsWith<SfuJoinException> { link(audio).start() }
+        assertFalse(failure.isRetryable)
+        assertEquals("Piccolo is unavailable", failure.message)
+        assertIs<UnsatisfiedLinkError>(failure.cause)
+        assertTrue(audio.isClosed)
+    }
+
+    private fun signal(code: String, closes: List<String>): (PiccoloEvents) -> Unit = { events ->
+        if (code in closes) {
+            events.closed(code)
+        } else {
+            events.error(code)
+        }
+    }
+
+    private suspend fun VoiceCall.assertDrained() {
+        assertNull(withTimeoutOrNull(1) { ended.map { Unit }.first() })
+        assertNull(withTimeoutOrNull(1) { needsRejoin.first() })
     }
 
     private fun TestScope.link(
         audio: TestConnection,
-        coordinator: CoordinatorJoin = TestCoordinator(),
+        network: NetworkSignal = NoNetworkSignal,
     ): PiccoloLink {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        return PiccoloLink(coordinator, "socket", dispatcher) { address, cid, muted, token ->
-            assertEquals("edge-a:443", address)
-            assertEquals("agent:one", cid)
-            audio.isMuted = muted
-            audio.token = token
-            audio
-        }
+        val link =
+            PiccoloLink(
+                coordinator = TestCoordinator(),
+                connectionId = "socket",
+                dispatcher = dispatcher,
+                mainDispatcher = dispatcher,
+                network = network,
+            ) { address, cid, token ->
+                assertEquals("edge-a:443", address)
+                assertEquals("agent:one", cid)
+                audio.token = token
+                audio
+            }
+        // A test that fails before leaving would otherwise spin on the link's timers for good.
+        backgroundScope.coroutineContext.job.invokeOnCompletion { link.abandon() }
+        return link
     }
 
     private suspend fun VoiceCall.start(muted: Boolean = false) {
@@ -393,23 +521,55 @@ class PiccoloLinkTest {
     }
 }
 
-private suspend fun VoiceCall.awaitEnd() {
-    ended.first()
-}
-
 private suspend fun VoiceCall.awaitRejoin(): RejoinSignal = needsRejoin.first()
 
-private val VoiceCall.snapshot: SfuCallState
-    get() = state.value
+internal class TestCoordinator(private val before: suspend (String?) -> Unit = {}) :
+    CoordinatorJoin {
+    override suspend fun join(
+        callType: String,
+        callId: String,
+        create: Boolean,
+        connectionId: String?,
+        migratingFrom: String?,
+    ): JoinCredentials {
+        before(migratingFrom)
+        return credentials("wss://edge-a/ws")
+    }
+}
 
-private val VoiceCall.phase: SfuConnection
-    get() = snapshot.connection
+internal class TestConnection(
+    private val start: suspend (PiccoloEvents) -> Unit = { events ->
+        events.attached(mediaCapable = true)
+    }
+) : PiccoloConnection {
+    @Volatile var driverMuted = true
+    override val isMuted: Boolean
+        get() = driverMuted
 
-private fun VoiceCall.speaking(): Set<Boolean> {
-    val participants = snapshot.participants
-    val speakers = participants.values
-    val active = speakers.filter { it.isSpeaking }
-    return active.mapTo(mutableSetOf()) { it.isLocal }
+    override var agentRms = 0f
+    override var personRms = 0f
+    lateinit var token: () -> String
+    lateinit var events: PiccoloEvents
+
+    @Volatile var isClosed = false
+    val changes = mutableListOf<Boolean>()
+    var closeFailure: IOException? = null
+
+    override suspend fun join(events: PiccoloEvents) {
+        this.events = events
+        start(events)
+    }
+
+    override fun setMuted(muted: Boolean) {
+        changes += muted
+        driverMuted = muted
+    }
+
+    override suspend fun close() {
+        check(!isClosed)
+        isClosed = true
+        closeFailure?.let { throw it }
+    }
 }
 
 private fun credentials(socket: String, url: String = "https://fallback/twirp") =
@@ -420,48 +580,3 @@ private fun credentials(socket: String, url: String = "https://fallback/twirp") 
         token = "credential",
         iceServers = emptyList(),
     )
-
-private class TestCoordinator : CoordinatorJoin {
-    var previousEdge: String? = null
-
-    override suspend fun join(
-        callType: String,
-        callId: String,
-        create: Boolean,
-        connectionId: String?,
-        migratingFrom: String?,
-    ): JoinCredentials {
-        previousEdge = migratingFrom
-        assertEquals("socket", connectionId)
-        return credentials("wss://edge-a/ws")
-    }
-}
-
-private class TestConnection(
-    private val start: (PiccoloEvents) -> Unit = { events -> events.attached(mediaCapable = true) }
-) : PiccoloConnection {
-    override var isMuted = false
-    override var agentRms = 0f
-    override var personRms = 0f
-    lateinit var token: () -> String
-    lateinit var events: PiccoloEvents
-    var isClosed = false
-    var gate = CompletableDeferred(Unit)
-    val changes = mutableListOf<Boolean>()
-
-    override suspend fun join(events: PiccoloEvents) {
-        this.events = events
-        start(events)
-    }
-
-    override suspend fun setMuted(muted: Boolean) {
-        changes += muted
-        gate.await()
-        isMuted = muted
-    }
-
-    override suspend fun close() {
-        check(!isClosed)
-        isClosed = true
-    }
-}

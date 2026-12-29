@@ -61,6 +61,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -95,7 +96,12 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
     private val _state = MutableStateFlow(SfuCallState())
 
     /** Where the call is, and who is on it. */
-    override val state: StateFlow<SfuCallState> = _state.asStateFlow()
+    val state: StateFlow<SfuCallState> = _state.asStateFlow()
+
+    override val speakers: Flow<List<Boolean>> =
+        state.map { snapshot ->
+            snapshot.participants.values.filter { it.isSpeaking }.map { it.isLocal }
+        }
 
     private val _remoteAudio = MutableStateFlow<Map<String, AudioTrack>>(emptyMap())
 
@@ -117,7 +123,8 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
      * One item when the call is over for this device: the SFU, or the coordinator, says it ended,
      * or the SFU disconnected this device and wants no reconnect. One collector.
      */
-    override val ended: Flow<Unit> = merge(endedHere.receiveAsFlow(), coordinator.callEnded)
+    override val ended: Flow<Throwable?> =
+        merge(endedHere.receiveAsFlow(), coordinator.callEnded).map { null }
 
     private val started = AtomicBoolean(false)
     private val leaving = AtomicBoolean(false)
@@ -237,6 +244,9 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         synchronized(muteLock) {
             this.microphone = microphone
             muteHere()
+            if (stopped()) {
+                return false
+            }
         }
         publisherPeer.addAudio(microphone)
 
@@ -245,8 +255,13 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         followPeer(subscriberPeer, PeerType.PEER_TYPE_SUBSCRIBER)
         work.launch { subscriberPeer.remoteAudio.collect { heard(it) } }
 
+        if (stopped()) {
+            return false
+        }
         publisher.negotiate(muted = this.muted)
-        if (leaving.get()) return false
+        if (stopped()) {
+            return false
+        }
         work.launch { for (off in muteStates) tellMuted(off) }
         if (this.muted) muteStates.trySend(true)
         work.launch {
@@ -299,7 +314,10 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
      * this: [leave] it once it has returned.
      */
     override fun abandon() {
-        abandoned = true
+        synchronized(muteLock) {
+            abandoned = true
+            muteHere()
+        }
     }
 
     /**
@@ -560,8 +578,9 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
      */
     private fun muteHere() {
         val microphone = microphone ?: return
-        microphone.setEnabled(!muted)
-        deps.peers.setMicMuted(muted)
+        val silent = muted || stopped()
+        microphone.setEnabled(!silent)
+        deps.peers.setMicMuted(silent)
     }
 
     private suspend fun tellMuted(muted: Boolean) {
@@ -718,6 +737,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
     /** Closes the socket and both peer connections and frees the call's WebRTC, once. */
     private fun free() {
         if (!freed.compareAndSet(false, true)) return
+        synchronized(muteLock) { microphone = null }
         job.cancelChildren()
         socket?.close()
         publisherPeer?.close()

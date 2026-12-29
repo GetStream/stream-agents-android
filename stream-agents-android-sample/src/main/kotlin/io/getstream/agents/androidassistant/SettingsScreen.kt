@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-// Compose UI functions use PascalCase.
 @file:Suppress("FunctionNaming")
 
 package io.getstream.agents.androidassistant
@@ -62,7 +61,6 @@ import io.getstream.agents.android.voice.VoiceSignaling
 fun SettingsScreen(chat: ChatViewModel, onBack: () -> Unit) {
     val brands = chat.brand
     val brand by brands.collectAsStateWithLifecycle()
-    val onBrand = chat::chooseBrand
     BackHandler(onBack = onBack)
     Scaffold(
         topBar = {
@@ -104,13 +102,13 @@ fun SettingsScreen(chat: ChatViewModel, onBack: () -> Unit) {
                             Modifier.fillMaxWidth()
                                 .selectable(
                                     selected = option == brand,
-                                    onClick = { onBrand(option) },
+                                    onClick = { chat.chooseBrand(option) },
                                     role = Role.RadioButton,
                                 )
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
                         Box(
-                            Modifier.size(size = 28.dp)
+                            Modifier.size(28.dp)
                                 .clip(RoundedCornerShape(option.cornerRadius / 2))
                                 .background(option.accent)
                         )
@@ -143,9 +141,8 @@ private fun ChatViewModel.ReplySettings() {
     val selected by replyFormat.collectAsStateWithLifecycle()
     val isInteractive by interactiveUi.collectAsStateWithLifecycle()
     val signaling by voiceSignaling.collectAsStateWithLifecycle()
-    val formats = ReplyFormat.entries
     Column(Modifier.selectableGroup().padding(top = 8.dp)) {
-        formats.forEach { option ->
+        ReplyFormat.entries.forEach { option ->
             val row =
                 Modifier.fillMaxWidth()
                     .selectable(
@@ -164,12 +161,9 @@ private fun ChatViewModel.ReplySettings() {
             }
         }
     }
-    val interactiveDescription =
-        "Off leaves the UI instructions out of this phone's new conversations, " +
-            "so the agent is expected to answer in text."
     SettingsSwitch(
         title = "Interactive UI",
-        description = interactiveDescription,
+        description = "Turn off to request text replies in new conversations.",
         checked = isInteractive,
         onChange = this::chooseInteractiveUi,
     )
@@ -177,6 +171,7 @@ private fun ChatViewModel.ReplySettings() {
         title = "Piccolo signaling",
         description = "Use Piccolo for the next voice call. Turn off to use WebRTC.",
         checked = signaling == VoiceSignaling.Piccolo,
+        enabled = isPiccoloSupported,
         onChange = this::usePiccolo,
     )
 }
@@ -186,11 +181,17 @@ private fun SettingsSwitch(
     title: String,
     description: String,
     checked: Boolean,
+    enabled: Boolean = true,
     onChange: (Boolean) -> Unit,
 ) {
     val row =
         Modifier.fillMaxWidth()
-            .toggleable(value = checked, onValueChange = onChange, role = Role.Switch)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                onValueChange = onChange,
+                role = Role.Switch,
+            )
             .padding(horizontal = 16.dp, vertical = 12.dp)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = row) {
         Column(Modifier.weight(1f).padding(end = 16.dp)) {
@@ -201,6 +202,6 @@ private fun SettingsSwitch(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(checked = checked, enabled = enabled, onCheckedChange = null)
     }
 }

@@ -50,6 +50,7 @@ kotlin {
 dependencies {
     implementation(project(":stream-agents-android-core"))
     implementation(project(":stream-agents-android-voice"))
+    implementation(libs.piccolo)
     implementation(project(":stream-agents-android-ui"))
     implementation(project(":stream-agents-android-openui"))
     implementation(project(":stream-agents-android-a2ui"))

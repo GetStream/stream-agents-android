@@ -23,6 +23,7 @@ import android.app.Application
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.getstream.agents.android.a2ui.generativeui.A2UIRenderer
@@ -43,13 +44,18 @@ import io.getstream.agents.android.voice.VoiceSignaling
 import io.getstream.agents.androidassistant.components.TripComponents
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -162,10 +168,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val calling = MutableStateFlow<VoiceSession?>(null)
     private val voiceShown = MutableStateFlow(false)
     private val voiceFailed = MutableStateFlow<String?>(null)
-    /**
-     * Starting or holding the call, set on the main thread and read by a hang-up retrying off it.
-     */
-    @Volatile private var voiceJob: Job? = null
+    private var voiceJob: Job? = null
+    private var voiceChat: AgentSession? = null
 
     /** Whether voice mode is up, over the chat. */
     val isVoiceShown: StateFlow<Boolean> = voiceShown.asStateFlow()
@@ -182,13 +186,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     val replyFormat: StateFlow<ReplyFormat> = format.asStateFlow()
 
     private val preferences = application.getSharedPreferences("juno", Context.MODE_PRIVATE)
-    private val signaling =
-        MutableStateFlow(
-            when (preferences.getString("signaling", null)) {
-                VoiceSignaling.Piccolo.name -> VoiceSignaling.Piccolo
-                else -> VoiceSignaling.Default
-            }
-        )
+
+    /** Whether the native audio library supports this device. */
+    val isPiccoloSupported = Build.SUPPORTED_ABIS.any { it in PICCOLO_ABIS }
+    private val signaling = MutableStateFlow(storedSignaling())
 
     /** Signaling for the next voice call on this phone. */
     val voiceSignaling: StateFlow<VoiceSignaling> = signaling.asStateFlow()
@@ -258,18 +259,27 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         failed.value = refused
     }
 
+    private fun storedSignaling(): VoiceSignaling {
+        val stored = preferences.getString(SIGNALING_KEY, null)
+        val choice =
+            VoiceSignaling.entries.firstOrNull { it.name == stored } ?: VoiceSignaling.Default
+        return if (!isPiccoloSupported && choice == VoiceSignaling.Piccolo) {
+            VoiceSignaling.WebRtc
+        } else {
+            choice
+        }
+    }
+
     /** Selects signaling for the next call on this phone. */
     fun usePiccolo(enabled: Boolean) {
         val chosen =
-            if (enabled) {
+            if (enabled && isPiccoloSupported) {
                 VoiceSignaling.Piccolo
             } else {
                 VoiceSignaling.WebRtc
             }
         signaling.value = chosen
-        val editor = preferences.edit()
-        editor.putString("signaling", chosen.name)
-        editor.apply()
+        preferences.edit { putString(SIGNALING_KEY, chosen.name) }
     }
 
     /** Has the agent's UI wear [chosen], in every conversation, straight away. */
@@ -337,14 +347,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
      * Puts the agent on the chat session's call and joins it, with a second session of its own that
      * runs no tools: the chat's socket stays open and runs them. The microphone is asked for first.
      * The agent leaving, or voice stopping here or on another device, ends voice mode. A call that
-     * could not be joined, or was lost for good, is let go of and the agent taken off it: voice
-     * mode stays, with why and a way to call again.
+     * fails to join leaves voice mode up for a retry. Only a call started here is stopped on
+     * failure.
      */
     fun startVoice() {
         val session = this.session.value ?: return
-        if (voiceJob != null) return
+        if (voiceJob != null || voiceFailed.value != null) {
+            return
+        }
         voiceJob =
-            viewModelScope.launch {
+            viewModelScope.launch(start = CoroutineStart.LAZY) {
                 if (!Permissions.allOf(getApplication(), Manifest.permission.RECORD_AUDIO)) {
                     voiceFailed.value = "Talking to Juno needs the microphone."
                     return@launch
@@ -353,64 +365,64 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 // answer: without them it only has no notification, or plays on the loudspeaker
                 // with a Bluetooth headset connected.
                 Permissions.allOf(getApplication(), *callExtras())
+                // Let an in-flight DELETE finish before sending another POST for this chat.
+                cleanups[session.id]?.cancelAndJoin()
+                voiceChat = session
+                val wasOnCall = session.isOnCall
                 try {
-                    session.startVoice()
+                    withContext(NonCancellable) { session.startVoice() }
                 } catch (e: AgentsException) {
-                    voiceFailed.value = e.message
+                    ensureActive()
+                    closeVoice(failed = e)
                     return@launch
                 }
-                try {
-                    val voice =
-                        VoiceSession.resume(
-                            context = getApplication(),
-                            agents = Assistant.agents,
-                            sessionId = session.id,
-                            signaling = signaling.value,
-                        )
-                    calling.value = voice
-                    val conversation = voice.session
-                    var hasBeenOnCall = conversation.isOnCall
-                    voice.join()
-                    // Voice stopped, here or on another device, carries the conversation on in
-                    // writing: leave the call Juno left. Voice is not stopped again, which would
-                    // end a call started since. Only Juno leaving counts, not the call's session
-                    // arriving.
-                    val over =
-                        conversation.socketState
-                            .filter { socketState ->
-                                val hasLeft = hasBeenOnCall && !socketState.isOnCall
-                                hasBeenOnCall = socketState.isOnCall
-                                socketState.state == SessionSocketState.State.Ended || hasLeft
-                            }
-                            .map { null }
-                    // The call failing, as it is joined or any time after, is not Juno leaving: it
-                    // is still on the call, talking to nobody.
-                    val failed = merge(over, voice.failure.filterNotNull()).first()
-                    // A session that ended says so as a failure too, and is not one.
-                    val ended =
-                        voice.session.socketState.value.state == SessionSocketState.State.Ended
-                    if (failed == null || ended) {
-                        closeVoice()
-                    } else {
-                        dropVoice(voice, session, failed)
-                    }
-                } catch (e: AgentsException) {
-                    dropVoice(calling.value, session, e)
-                }
+                ensureActive()
+                joinVoice(session, wasOnCall)
             }
+        voiceJob?.start()
     }
 
-    /**
-     * Leaves the call and takes the agent off it, which carries the conversation on in writing, and
-     * goes back to the chat. Leaving an attached call keeps the session.
-     */
-    fun hangUp() {
-        val session = this.session.value?.takeIf { voiceShown.value }
-        closeVoice()
-        if (session != null) {
-            // Not the screen's scope, which may be going: the agent has to be taken off either way.
-            CoroutineScope(Dispatchers.IO).launch { takeOffCall(session) }
+    private suspend fun joinVoice(session: AgentSession, wasOnCall: Boolean) {
+        val failure =
+            try {
+                val voice =
+                    VoiceSession.resume(
+                        context = getApplication(),
+                        agents = Assistant.agents,
+                        sessionId = session.id,
+                        signaling = signaling.value,
+                    )
+                calling.value = voice
+                watchVoice(voice)
+            } catch (e: AgentsException) {
+                e
+            }
+        currentCoroutineContext().ensureActive()
+        closeVoice(failed = failure, stop = failure != null && !wasOnCall)
+    }
+
+    private suspend fun watchVoice(voice: VoiceSession): AgentsException? = coroutineScope {
+        val state = voice.session.socketState
+        if (state.value.voiceStopped()) {
+            return@coroutineScope null
         }
+        val joining = launch { voice.join() }
+        val over = state.filter { it.voiceStopped() }.map { null }
+        val failure = merge(over, voice.failure.filterNotNull()).first()
+        joining.cancelAndJoin()
+        if (state.value.voiceStopped()) {
+            null
+        } else {
+            failure
+        }
+    }
+
+    private fun SessionSocketState.voiceStopped(): Boolean =
+        !isOnCall || state == SessionSocketState.State.Ended
+
+    /** Leaves the call and takes the agent off it, keeping the chat open. */
+    fun hangUp() {
+        closeVoice(stop = true)
     }
 
     fun setMuted(muted: Boolean) {
@@ -435,37 +447,45 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         leave()
     }
 
-    /**
-     * Lets go of a call that failed and takes the agent off it, and stays in voice mode to say why,
-     * with no call on screen.
-     */
-    private fun dropVoice(voice: VoiceSession?, session: AgentSession, failed: AgentsException) {
-        voiceJob = null
-        calling.value = null
-        voiceFailed.value = failed.message
-        CoroutineScope(Dispatchers.IO).launch {
-            withContext(NonCancellable) { voice?.leave() }
-            takeOffCall(session)
-        }
-    }
-
     /** Calls again after a call that failed. */
     fun callAgain() {
-        if (calling.value != null) return
+        if (calling.value != null || voiceFailed.value == null) {
+            return
+        }
         voiceJob?.cancel()
         voiceJob = null
         voiceFailed.value = null
         startVoice()
     }
 
-    private fun closeVoice() {
+    private fun closeVoice(failed: AgentsException? = null, stop: Boolean = false) {
+        val session = voiceChat
         val voice = calling.value
-        voiceJob?.cancel()
+        val job = voiceJob
+        voiceChat = null
         voiceJob = null
         calling.value = null
-        voiceShown.value = false
-        if (voice != null)
-            CoroutineScope(Dispatchers.IO).launch { withContext(NonCancellable) { voice.leave() } }
+        voiceShown.value = failed != null
+        voiceFailed.value = failed?.message
+        job?.cancel()
+        if (session == null) {
+            return
+        }
+
+        // Outlive the screen. A retry can cancel the backoff, but must wait for device cleanup
+        // and any request already sent to the router.
+        val cleanup =
+            CoroutineScope(Dispatchers.Main).launch(start = CoroutineStart.UNDISPATCHED) {
+                withContext(NonCancellable) {
+                    job?.join()
+                    voice?.leave()
+                }
+                if (stop) {
+                    takeOffCall(session)
+                }
+            }
+        cleanups[session.id] = cleanup
+        cleanup.invokeOnCompletion { cleanups.remove(session.id, cleanup) }
     }
 
     /**
@@ -480,8 +500,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun takeOffCall(session: AgentSession) {
         var wait = 1.seconds
         while (true) {
-            if (this.session.value?.id == session.id && (voiceJob != null || calling.value != null))
-                return
             try {
                 withContext(NonCancellable) { session.stopVoice() }
                 return
@@ -617,6 +635,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private companion object {
+        const val SIGNALING_KEY = "signaling"
+        val PICCOLO_ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        val cleanups = mutableMapOf<String, Job>()
+
         /** How long leaving waits for a new conversation's question to land or fail. */
         val LANDING_WAIT = 60.seconds
     }

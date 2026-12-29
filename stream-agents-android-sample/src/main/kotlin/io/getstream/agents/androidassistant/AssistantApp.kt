@@ -131,13 +131,10 @@ fun AssistantApp(chat: ChatViewModel = viewModel(), conversations: Conversations
     val mapTouch = remember { { touched: Boolean -> isMapTouched = touched } }
 
     if (isSettingsShown) {
-        SettingsScreen(
-            chat = chat,
-            onBack = {
-                isSettingsShown = false
-                chat.closeSettings()
-            },
-        )
+        SettingsScreen(chat) {
+            isSettingsShown = false
+            chat.closeSettings()
+        }
         return
     }
 

@@ -76,7 +76,9 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -171,6 +173,12 @@ class SfuCallTest {
             )
 
             until { call.state.value.participants["agent-session"]?.isSpeaking == true }
+
+            // Followed from outside the call, as the session does: a left call has no speakers.
+            val speakers = call.speakers.stateIn(scope, SharingStarted.Eagerly, emptyList())
+            until { speakers.value == listOf(false) }
+            call.leave("rejoin")
+            until { speakers.value.isEmpty() }
         }
 
     @Test
@@ -338,6 +346,29 @@ class SfuCallTest {
             val told = sfu.await<UpdateMuteStatesRequest>("UpdateMuteStates")
             assertTrue(told.last().mute_states.single().muted)
             waiting.leave()
+        }
+
+    @Test
+    fun `abandoning a pending offer immediately silences its microphone`() =
+        runBlocking<Unit> {
+            val gate = CompletableDeferred<Unit>()
+            peers.holdPublisherOffers = gate
+            val joining =
+                launch(Dispatchers.IO) {
+                    call.join("agent", "call-1", create = true, muted = false)
+                }
+            try {
+                until { peers.publishers.singleOrNull()?.offering == true }
+                call.abandon()
+                assertFalse(peers.publishers.single().tracks.single().isEnabled)
+                assertTrue(peers.micMuted)
+            } finally {
+                gate.complete(Unit)
+            }
+            joining.join()
+            assertTrue(peers.disposed)
+            call.setMuted(false)
+            assertFalse(peers.publishers.single().tracks.single().isEnabled)
         }
 
     @Test
@@ -586,8 +617,10 @@ class SfuCallTest {
             }
 
             val requests = call.needsRejoin
-            val cause = withTimeout(10.seconds) { requests.first() }.cause
-            assertIs<RtcException>(cause)
+            val signal = withTimeout(10.seconds) { requests.first() }
+            assertIs<RtcException>(signal.cause)
+            assertNull(signal.migratingFrom)
+            assertEquals(0L, signal.networkWaitMs)
             assertIs<SfuConnection.Failed>(call.state.value.connection)
         }
 
@@ -802,15 +835,19 @@ class SfuCallTest {
             call.join("agent", "call-1", create = true, muted = false)
             val subscriber = peers.subscribers.single()
             val gate = CountDownLatch(1)
-            subscriber.holdNextRemote = gate
-            sfu.send(SfuEvent(subscriber_offer = SubscriberOffer(sdp = REMOTE_OFFER)))
-            assertTrue(subscriber.inWebRtc.await(5, TimeUnit.SECONDS))
+            val leaving =
+                try {
+                    subscriber.holdNextRemote = gate
+                    sfu.send(SfuEvent(subscriber_offer = SubscriberOffer(sdp = REMOTE_OFFER)))
+                    assertTrue(subscriber.inWebRtc.await(5, TimeUnit.SECONDS))
 
-            val leaving = launch(Dispatchers.IO) { call.leave("done") }
-            // Long enough for the leave to tell the SFU and get to the peer connections.
-            delay(1500)
-            assertFalse(subscriber.closed, "closed under a call into WebRTC")
-            gate.countDown()
+                    val job = launch(Dispatchers.IO) { call.leave("done") }
+                    until { sfu.requests.any { it.leave_call_request != null } }
+                    assertFalse(subscriber.closed, "closed under a call into WebRTC")
+                    job
+                } finally {
+                    gate.countDown()
+                }
             leaving.join()
 
             assertTrue(subscriber.closed)
@@ -1116,7 +1153,8 @@ class SfuCallTest {
         override fun isOnline(): Boolean = online
 
         /** The default network becomes [network], as the platform would say. */
-        fun moveTo(network: String) {
+        suspend fun moveTo(network: String) {
+            withTimeout(5.seconds) { moved.subscriptionCount.first { it > 0 } }
             default = network
             gone -= network
             moved.tryEmit(Unit)
