@@ -368,12 +368,12 @@ internal class PiccoloEvents(
                 message = "The call ended ($code)",
                 isRetryable = false,
             )
-        val wasActive = isActive
-        val wasConnected = retire(cause)
+        val previous = retire(cause)
+        val wasActive = previous == SfuConnection.Connected || previous == SfuConnection.Joining
         if (!normal && wasActive) {
             Log.w(TAG, "Piccolo call refused: code=$code, transport=${transport() ?: "none"}")
         }
-        if (wasConnected) {
+        if (previous == SfuConnection.Connected) {
             end.trySend(cause.takeIf { !normal })
         }
     }
@@ -384,18 +384,21 @@ internal class PiccoloEvents(
         networkWaitMs: Long = SfuCall.OFFLINE_LIMIT_MS,
     ) {
         val cause = IOException("The call lost its connection ($code)")
-        val failure =
-            if (phase == SfuConnection.Joining && migratingFrom != null) {
-                DrainingEdgeException(migratingFrom, cause)
-            } else {
-                cause
+        val previous =
+            synchronized(this) {
+                val failure =
+                    if (phase == SfuConnection.Joining && migratingFrom != null) {
+                        DrainingEdgeException(migratingFrom, cause)
+                    } else {
+                        cause
+                    }
+                retire(failure, SfuConnection.Failed(cause))
             }
-        val wasActive = isActive
-        val wasConnected = retire(failure, SfuConnection.Failed(cause))
+        val wasActive = previous == SfuConnection.Connected || previous == SfuConnection.Joining
         if (wasActive) {
             Log.w(TAG, "Piccolo connection lost: code=$code, transport=${transport() ?: "none"}")
         }
-        if (wasConnected) {
+        if (previous == SfuConnection.Connected) {
             rejoin.trySend(
                 RejoinSignal(
                     cause = cause,
@@ -409,7 +412,7 @@ internal class PiccoloEvents(
     }
 
     @Synchronized
-    fun retire(cause: IOException? = null, end: SfuConnection = SfuConnection.Left): Boolean {
+    fun retire(cause: IOException? = null, end: SfuConnection = SfuConnection.Left): SfuConnection {
         val previous = phase
         if (cause == null || isActive) {
             phase = end
@@ -419,7 +422,7 @@ internal class PiccoloEvents(
         if (previous == SfuConnection.Joining && cause != null) {
             attachment.completeExceptionally(cause)
         }
-        return previous == SfuConnection.Connected
+        return previous
     }
 
     @Synchronized

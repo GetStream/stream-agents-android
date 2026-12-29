@@ -16,11 +16,14 @@
 
 package io.getstream.agents.android.voice.internal.sfu
 
+import android.util.Log
 import io.getstream.agents.android.voice.internal.sfu.coordinator.CoordinatorJoin
 import io.getstream.agents.android.voice.internal.sfu.coordinator.JoinCredentials
 import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -549,6 +552,118 @@ class PiccoloLinkTest {
             assertTrue(joining.isCancelled)
             assertTrue(failing.isClosed)
         }
+
+    @Test
+    fun `retired events do not log warnings and racing closures log only once`() = runTest {
+        val abandonedAudio = TestConnection()
+        val abandoned = link(abandonedAudio)
+        abandoned.start()
+        val afterStart = Log.logged.size
+        abandoned.abandon()
+        abandonedAudio.events.closed("unavailable")
+        abandonedAudio.events.closed("kicked")
+        abandonedAudio.events.error("audio_error")
+        assertTrue(Log.logged.drop(afterStart).none { it.isPiccoloWarning() })
+        abandoned.assertDrained()
+        abandoned.leave()
+
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            repeat(200) {
+                val lostAudio = TestConnection()
+                val lostLink = link(lostAudio)
+                lostLink.start()
+                val beforeLost = Log.logged.size
+                runTogether(
+                    executor,
+                    { lostAudio.events.closed("unavailable") },
+                    { lostAudio.events.closed("resume_expired") },
+                )
+                assertEquals(1, Log.logged.drop(beforeLost).count { it.isPiccoloWarning() })
+                lostLink.awaitRejoin()
+                lostLink.assertDrained()
+                lostLink.leave()
+
+                val refusedAudio = TestConnection()
+                val refusedLink = link(refusedAudio)
+                refusedLink.start()
+                val beforeRefused = Log.logged.size
+                runTogether(
+                    executor,
+                    { refusedAudio.events.closed("kicked") },
+                    { refusedAudio.events.error("audio_error") },
+                )
+                assertEquals(1, Log.logged.drop(beforeRefused).count { it.isPiccoloWarning() })
+                assertIs<SfuJoinException>(refusedLink.ended.first())
+                refusedLink.assertDrained()
+                refusedLink.leave()
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `drain racing with abandon matches warning and attachment outcome`() = runTest {
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            repeat(200) {
+                val audio = TestConnection {}
+                val link = link(audio)
+                val joining = launch { runCatching { link.start() } }
+                runCurrent()
+                val before = Log.logged.size
+                runTogether(executor, { link.abandon() }, { audio.events.closed("drain") })
+                joining.join()
+                val warnings = Log.logged.drop(before).count { it.isPiccoloWarning() }
+                assertEquals(SfuConnection.Left, audio.events.phase)
+                if (audio.events.attachment.isCompleted) {
+                    assertEquals(1, warnings)
+                    val failure = runCatching { audio.events.attachment.await() }.exceptionOrNull()
+                    assertIs<DrainingEdgeException>(failure)
+                    assertEquals("edge-a", failure.edge)
+                } else {
+                    assertEquals(0, warnings)
+                }
+                link.leave()
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    private fun Log.Entry.isPiccoloWarning(): Boolean =
+        priority == Log.WARN && message?.startsWith("Piccolo ") == true
+
+    private fun runTogether(
+        executor: java.util.concurrent.ExecutorService,
+        first: () -> Unit,
+        second: () -> Unit,
+    ) {
+        val barrier = CyclicBarrier(2)
+        val done = CountDownLatch(2)
+        val a =
+            executor.submit {
+                try {
+                    barrier.await(5, TimeUnit.SECONDS)
+                    first()
+                } finally {
+                    done.countDown()
+                }
+            }
+        val b =
+            executor.submit {
+                try {
+                    barrier.await(5, TimeUnit.SECONDS)
+                    second()
+                } finally {
+                    done.countDown()
+                }
+            }
+        check(done.await(5, TimeUnit.SECONDS))
+        a.get(5, TimeUnit.SECONDS)
+        b.get(5, TimeUnit.SECONDS)
+    }
 
     private suspend fun VoiceCall.start(muted: Boolean = false) {
         join(callType = "agent", callId = "one", create = true, muted = muted)

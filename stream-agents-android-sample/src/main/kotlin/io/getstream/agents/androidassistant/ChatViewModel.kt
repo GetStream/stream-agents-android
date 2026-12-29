@@ -170,7 +170,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val voiceFailed = MutableStateFlow<String?>(null)
     private var voiceJob: Job? = null
     private var voiceChat: AgentSession? = null
-    private var pendingStopSessionId: String? = null
+    private val pendingStopSessionIds = mutableSetOf<String>()
 
     /** Whether voice mode is up, over the chat. */
     val isVoiceShown: StateFlow<Boolean> = voiceShown.asStateFlow()
@@ -370,9 +370,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 // Let an in-flight DELETE finish before sending another POST for this chat.
                 cleanups[session.id]?.cancelAndJoin()
                 voiceChat = session
-                val wasOnCall = session.isOnCall && pendingStopSessionId != session.id
+                val wasOnCall = session.isOnCall && session.id !in pendingStopSessionIds
                 if (!wasOnCall) {
-                    pendingStopSessionId = session.id
+                    pendingStopSessionIds.add(session.id)
                 }
                 try {
                     withContext(NonCancellable) { session.startVoice() }
@@ -403,8 +403,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 e
             }
         currentCoroutineContext().ensureActive()
-        if (failure == null && pendingStopSessionId == session.id) {
-            pendingStopSessionId = null
+        if (failure == null) {
+            pendingStopSessionIds.remove(session.id)
         }
         closeVoice(failed = failure, stop = failure != null && !wasOnCall)
     }
@@ -523,7 +523,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             delay(wait)
             wait = minOf(wait * 2, 30.seconds)
         }
-        if (pendingStopSessionId == session.id) pendingStopSessionId = null
+        pendingStopSessionIds.remove(session.id)
     }
 
     /** Tells the list about a new conversation once it is used. */
