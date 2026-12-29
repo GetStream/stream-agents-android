@@ -17,7 +17,6 @@
 package io.getstream.agents.android.voice.internal.sfu.coordinator
 
 import java.io.IOException
-import java.net.HttpURLConnection.HTTP_BAD_REQUEST
 import java.net.HttpURLConnection.HTTP_INTERNAL_ERROR
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -64,7 +63,7 @@ internal class SfuJoinException(
     val code: Int?,
     message: String,
     cause: Throwable? = null,
-    val isRetryable: Boolean = httpStatus !in HTTP_BAD_REQUEST until HTTP_INTERNAL_ERROR,
+    val isRetryable: Boolean = httpStatus == null || httpStatus >= HTTP_INTERNAL_ERROR,
 ) : IOException(message, cause)
 
 /**

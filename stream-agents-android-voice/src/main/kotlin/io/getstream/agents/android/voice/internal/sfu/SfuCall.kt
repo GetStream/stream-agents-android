@@ -47,14 +47,17 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,6 +68,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -154,6 +158,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
 
     /** Whether [setMuted] said how the call is muted, which then outranks what [join] was told. */
     private var muteSaid = false
+    private var joinAttempt: Job? = null
 
     @Volatile private var sessionId = ""
     @Volatile private var credentials: JoinCredentials? = null
@@ -203,18 +208,38 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         deps.peers.onRecordingStarted { muteStates.trySend(this.muted) }
         _state.update { it.copy(connection = SfuConnection.Joining) }
         var joined = false
+        var attempt: Job? = null
         try {
             // Not on the caller's thread, which is often the main one: WebRTC loads its native
             // library and builds its audio device the first time it is asked for anything.
-            joined = withContext(Dispatchers.Default) { joinHere(callType, callId, create) }
+            val deferred =
+                synchronized(muteLock) {
+                    if (stopped()) return
+                    work
+                        .async(Dispatchers.Default, start = CoroutineStart.LAZY) {
+                            joinHere(callType, callId, create)
+                        }
+                        .also {
+                            joinAttempt = it
+                            attempt = it
+                        }
+                }
+            deferred.start()
+            joined = deferred.await()
         } catch (e: CancellationException) {
             _state.update { it.copy(connection = SfuConnection.Left) }
+            if (stopped() && currentCoroutineContext().isActive) return
             throw e
         } catch (e: Exception) {
-            if (leaving.get()) return
+            if (stopped()) return
             _state.update { it.copy(connection = SfuConnection.Failed(e)) }
             throw e
         } finally {
+            synchronized(muteLock) {
+                if (joinAttempt === attempt) {
+                    joinAttempt = null
+                }
+            }
             if (!joined) free()
         }
     }
@@ -309,15 +334,17 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
     }
 
     /**
-     * Gives up a [join] that is waiting, for a network or between two tries: it returns without
-     * throwing, with nothing joined and everything freed. A join past its waiting is not stopped by
-     * this: [leave] it once it has returned.
+     * Gives up an in-flight [join]: cancels any active join attempt and marks the call abandoned so
+     * it returns without throwing, with nothing joined and everything freed.
      */
     override fun abandon() {
-        synchronized(muteLock) {
-            abandoned = true
-            muteHere()
-        }
+        val attempt =
+            synchronized(muteLock) {
+                abandoned = true
+                muteHere()
+                joinAttempt.also { joinAttempt = null }
+            }
+        attempt?.cancel()
     }
 
     /**
@@ -417,7 +444,7 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
     /** Whether [failure] is a join that got no answer, rather than one that was refused. */
     private fun isForWantOfAnAnswer(failure: Exception): Boolean =
         when (failure) {
-            is SfuJoinException -> failure.httpStatus == null || failure.httpStatus >= 500
+            is SfuJoinException -> failure.isRetryable
             is SfuSocketClosed ->
                 failure.disconnect !is SfuDisconnect.Refused &&
                     failure.disconnect != SfuDisconnect.ByUs

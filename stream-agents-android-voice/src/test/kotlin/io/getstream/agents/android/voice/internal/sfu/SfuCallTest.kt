@@ -1057,6 +1057,33 @@ class SfuCallTest {
         }
 
     @Test
+    fun `abandon cancels an in-flight join inside coordinator immediately`() =
+        runBlocking<Unit> {
+            val entered = CompletableDeferred<Unit>()
+            val blocked = CompletableDeferred<Unit>()
+            val abandoning =
+                SfuCall(
+                    scope,
+                    dependencies(
+                        coordinator {
+                            entered.complete(Unit)
+                            blocked.await()
+                        },
+                        joinLimitMs = 30_000,
+                    ),
+                )
+            val join =
+                launch(Dispatchers.IO) {
+                    abandoning.join("agent", "call-1", create = true, muted = false)
+                }
+            entered.await()
+            abandoning.abandon()
+            withTimeout(2.seconds) { join.join() }
+            assertEquals(SfuConnection.Left, abandoning.state.value.connection)
+            assertTrue(peers.disposed)
+        }
+
+    @Test
     fun `a join given up while it waits for a network returns at once with nothing joined`() =
         runBlocking<Unit> {
             network.online = false

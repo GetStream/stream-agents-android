@@ -658,6 +658,7 @@ private class LiveVoiceController(
 
                 // Observe mute state, failures, and pending tool approvals
                 launch {
+                    var everJoined = false
                     combine(
                             voice.isJoined,
                             voice.isMuted,
@@ -667,6 +668,7 @@ private class LiveVoiceController(
                             Quad(joined, muted, failure, approvals.firstOrNull())
                         }
                         .collect { (joined, muted, failure, approvalRequest) ->
+                            if (joined) everJoined = true
                             isCallJoinedFlow.value = joined
                             isMutedFlow.value = muted
                             pendingApprovalFlow.update { current ->
@@ -675,7 +677,8 @@ private class LiveVoiceController(
                                 )
                             }
                             if (failure != null) {
-                                errorFlow.value = voiceTrouble(failure, VoiceTrouble.Agent)
+                                errorFlow.value =
+                                    voiceTrouble(failure, VoiceTrouble.Agent, joined = everJoined)
                                 setPhase(CallConnectionState.Failed)
                             }
                         }
@@ -992,12 +995,21 @@ private fun ToolApprovalRequest.toVoiceToolApproval(
         arguments = call.arguments.ifBlank { null },
     )
 
-private fun voiceTrouble(error: Throwable, fallback: VoiceTrouble): VoiceTrouble {
+private fun voiceTrouble(
+    error: Throwable,
+    fallback: VoiceTrouble,
+    joined: Boolean = false,
+): VoiceTrouble {
     val visited = HashSet<Throwable>()
     val causes = generateSequence(error) { it.cause }.takeWhile(visited::add).toList()
+    val nonRetryableJoin =
+        causes.filterIsInstance<SfuJoinException>().firstOrNull { !it.isRetryable }
     val message = error.message
     return when {
-        causes.any { it is SfuJoinException && !it.isRetryable } -> VoiceTrouble.StartFailed
+        nonRetryableJoin != null && !joined -> VoiceTrouble.StartFailed
+        nonRetryableJoin != null ->
+            nonRetryableJoin.message?.takeIf { it.isNotBlank() }?.let(VoiceTrouble::Custom)
+                ?: fallback
         causes.any(::isVoiceOfflineError) -> VoiceTrouble.Offline
         !message.isNullOrBlank() -> VoiceTrouble.Custom(message)
         else -> fallback

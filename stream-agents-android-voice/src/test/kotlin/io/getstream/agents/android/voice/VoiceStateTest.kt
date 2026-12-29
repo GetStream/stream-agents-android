@@ -562,6 +562,31 @@ class VoiceStateTest {
     }
 
     @Test
+    fun `a mid-call Piccolo close reports the server reason instead of start failure`() =
+        runBlocking {
+            val router = TestRouter().apply { answer = { Reply(200, CALL_SESSION) } }
+            val agents = StreamAgents(url = router.url, customerId = "acme", apiKey = "key")
+            agents.setUser(User("john"), "token")
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val connection = TestConnection()
+                val device = TestVoiceDevice(connection)
+                val voice = device.voice(agents.sessions.resume("s1"))
+                val state = VoiceState.create(scope) { voice }
+                state.start()
+                until { state.phase.value == CallConnectionState.Ready }
+                connection.events.closed("kicked")
+                until { state.phase.value == CallConnectionState.Failed }
+                assertEquals(VoiceTrouble.Custom("The call ended (kicked)"), state.error.value)
+                state.close()
+            } finally {
+                scope.cancel()
+                agents.close()
+                router.close()
+            }
+        }
+
+    @Test
     fun `retry followed immediately by hang up leaves previous session and frees capture`() =
         runBlocking {
             val router = TestRouter().apply { answer = { Reply(200, CALL_SESSION) } }

@@ -392,6 +392,15 @@ class CoordinatorJoinTest {
         assertEquals("missing-location", body.getValue("location").jsonPrimitive.content)
     }
 
+    @Test
+    fun `join retryability treats only network failures and 5xx as retryable`() {
+        assertFalse(SfuJoinException(302, null, "redirect").isRetryable)
+        assertFalse(SfuJoinException(200, null, "bad").isRetryable)
+        assertFalse(SfuJoinException(403, 17, "forbidden").isRetryable)
+        assertTrue(SfuJoinException(500, null, "err").isRetryable)
+        assertTrue(SfuJoinException(null, null, "io").isRetryable)
+    }
+
     private companion object {
         const val CLIENT =
             "stream-agents-android-v0.9.3|os=Android 14|api_version=34|device_model=Google Pixel 7"

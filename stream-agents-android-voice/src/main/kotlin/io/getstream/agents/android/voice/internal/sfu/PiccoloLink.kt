@@ -81,7 +81,7 @@ internal class PiccoloLink(
     var onRemoteMute: () -> Unit = { setMuted(true) }
     private val events =
         PiccoloEvents(
-            main = main,
+            work = work,
             network = network,
             reconcile = ::reconcile,
             onRemoteMute = { onRemoteMute() },
@@ -261,7 +261,7 @@ internal class DrainingEdgeException(val edge: String, cause: IOException) :
 
 /** Native events arrive on Main. Token requests and retirement can come from other threads. */
 internal class PiccoloEvents(
-    private val main: CoroutineScope,
+    private val work: CoroutineScope,
     private val network: NetworkSignal,
     private val reconcile: () -> Unit,
     private val onRemoteMute: () -> Unit,
@@ -322,7 +322,7 @@ internal class PiccoloEvents(
                 if (to != "reconnecting" || !isConnected || deadline != null) {
                     return
                 }
-                main
+                work
                     .launch(start = CoroutineStart.LAZY) {
                         // Until the next attachment: the network can also go once this has begun.
                         while (network.awaitOnline(SfuCall.OFFLINE_LIMIT_MS)) {
