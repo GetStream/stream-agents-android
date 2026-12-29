@@ -58,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -382,34 +383,8 @@ public fun VoiceIndicator(
     listeningColors: List<Color> = VoiceVisualizationDefaults.colors(),
     showStatusLabel: Boolean = true,
 ) {
-    VoiceIndicator(
-        phase = phase,
-        audioLevel = audioLevel,
-        modifier = modifier,
-        visual = visual,
-        colors = colors,
-        listeningColors = listeningColors,
-        showStatusLabel = showStatusLabel,
-        announces = { true },
-    )
-}
-
-/**
- * [VoiceIndicator], reporting the hidden status only for the phases [announces] accepts, so a phase
- * something else on the screen already announces is not read twice.
- */
-@Composable
-internal fun VoiceIndicator(
-    phase: CallConnectionState,
-    audioLevel: () -> Float?,
-    modifier: Modifier,
-    visual: VoiceVisual,
-    colors: List<Color>,
-    listeningColors: List<Color>,
-    showStatusLabel: Boolean,
-    announces: (CallConnectionState) -> Boolean,
-) {
     val activeColors = if (phase == CallConnectionState.Listening) listeningColors else colors
+    val announces = LocalVoiceIndicatorAnnounces.current
     val hiddenStatus = if (showStatusLabel || !announces(phase)) "" else phase.statusLabel()
     val visualModifier =
         Modifier.widthIn(max = 300.dp)
@@ -467,6 +442,13 @@ internal fun VoiceIndicator(
         }
     }
 }
+
+/**
+ * The phases [VoiceIndicator] reports to TalkBack while its label is hidden: all of them, but where
+ * something else on the screen already announces a phase, so it is not read twice.
+ */
+internal val LocalVoiceIndicatorAnnounces =
+    staticCompositionLocalOf<(CallConnectionState) -> Boolean> { { true } }
 
 /**
  * Round call controls: "Talk" while there is no call; then mute, Open chat when [onOpenChat] is

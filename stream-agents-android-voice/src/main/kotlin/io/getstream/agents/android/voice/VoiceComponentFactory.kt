@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.Stable
@@ -160,16 +161,17 @@ public interface VoiceComponentFactory {
      */
     @Composable
     public fun Indicator(params: VoiceIndicatorParams) {
-        VoiceIndicator(
-            phase = params.phase,
-            audioLevel = params.audioLevel,
-            modifier = params.modifier.widthIn(max = 201.dp),
-            visual = params.visual,
-            colors = params.colors,
-            listeningColors = params.listeningColors,
-            showStatusLabel = false,
-            announces = { !it.isCaptioned },
-        )
+        CompositionLocalProvider(LocalVoiceIndicatorAnnounces provides AnnouncesUncaptioned) {
+            VoiceIndicator(
+                phase = params.phase,
+                audioLevel = params.audioLevel,
+                modifier = params.modifier.widthIn(max = 201.dp),
+                visual = params.visual,
+                colors = params.colors,
+                listeningColors = params.listeningColors,
+                showStatusLabel = false,
+            )
+        }
     }
 
     /** The live captions at the bottom of the content, or the call's state while none show. */
@@ -235,3 +237,6 @@ public val LocalVoiceComponentFactory: ProvidableCompositionLocal<VoiceComponent
     staticCompositionLocalOf {
         VoiceComponentFactory.Default
     }
+
+/** The phases the default [VoiceCaptions] don't announce. */
+private val AnnouncesUncaptioned: (CallConnectionState) -> Boolean = { !it.isCaptioned }
