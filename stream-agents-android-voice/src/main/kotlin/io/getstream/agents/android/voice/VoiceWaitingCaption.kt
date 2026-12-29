@@ -35,7 +35,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,7 +48,7 @@ import io.getstream.agents.android.ui.currentStreamAITokens
 /**
  * The tappable "I've put something in the chat" line [VoiceScreen] shows above the controls while
  * the agent has put something in the chat ([VoiceState.hasWaitingInChat]). [onClick] opens the
- * chat.
+ * chat. It is a polite live region, so TalkBack reads it as it appears.
  */
 @Composable
 public fun VoiceWaitingCaption(onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -63,7 +66,8 @@ public fun VoiceWaitingCaption(onClick: () -> Unit, modifier: Modifier = Modifie
                     role = Role.Button,
                     onClick = onClick,
                 )
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

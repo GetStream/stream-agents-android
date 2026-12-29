@@ -20,13 +20,22 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import kotlin.test.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -88,5 +97,60 @@ class VoiceComponentFactoryDefaultsTest {
 
         compose.onNode(hasText("Assistant")).assertExists()
         compose.onNode(hasText("Connecting…")).assertExists()
+    }
+
+    @Test
+    fun `the default indicator tells TalkBack the call's status in a polite live region`() {
+        var phase by mutableStateOf<CallConnectionState>(CallConnectionState.Ready)
+        compose.setContent {
+            VoiceComponentFactory.Default.Indicator(
+                VoiceIndicatorParams(
+                    phase = phase,
+                    audioLevel = { 0.5f },
+                    visual = VoiceVisual.Glow,
+                    colors = emptyList(),
+                    listeningColors = emptyList(),
+                )
+            )
+        }
+
+        listOf(
+                CallConnectionState.Ready to "Ready",
+                CallConnectionState.Listening to "Listening",
+                CallConnectionState.Thinking to "Thinking",
+                CallConnectionState.Speaking to "Speaking",
+            )
+            .forEach { (next, status) ->
+                compose.runOnIdle { phase = next }
+                val node = compose.onNode(hasContentDescription(status)).fetchSemanticsNode()
+                assertEquals(LiveRegionMode.Polite, node.config[SemanticsProperties.LiveRegion])
+                // Heard, not shown.
+                compose.onNode(hasText(status)).assertDoesNotExist()
+            }
+
+        compose.runOnIdle { phase = CallConnectionState.Idle }
+        compose
+            .onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun `with its label shown the status is not reported twice`() {
+        compose.setContent {
+            VoiceIndicator(phase = CallConnectionState.Listening, audioLevel = { 0.5f })
+        }
+
+        compose.onNode(hasContentDescription("Listening")).assertDoesNotExist()
+        compose.onAllNodes(hasText("Listening")).assertCountEquals(1)
+    }
+
+    @Test
+    fun `the waiting line is a polite live region`() {
+        compose.setContent {
+            VoiceComponentFactory.Default.WaitingCaption(VoiceWaitingCaptionParams(onClick = {}))
+        }
+
+        val node = compose.onNode(hasText("I've put something in the chat")).fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, node.config[SemanticsProperties.LiveRegion])
     }
 }

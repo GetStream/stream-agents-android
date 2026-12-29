@@ -154,7 +154,8 @@ public interface VoiceComponentFactory {
 
     /**
      * The audio-reactive indicator in the middle of the screen: [VoiceIndicator] at up to 201 dp,
-     * without its status label, since the captions say what the call is doing.
+     * without its visible status label, since the captions say what the call is doing. TalkBack
+     * still hears the status as a polite live region.
      */
     @Composable
     public fun Indicator(params: VoiceIndicatorParams) {

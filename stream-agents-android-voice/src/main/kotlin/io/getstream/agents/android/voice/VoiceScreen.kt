@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -382,7 +383,21 @@ public fun VoiceIndicator(
     showStatusLabel: Boolean = true,
 ) {
     val activeColors = if (phase == CallConnectionState.Listening) listeningColors else colors
-    val visualModifier = Modifier.widthIn(max = 300.dp).fillMaxWidth().aspectRatio(1f)
+    val hiddenStatus = if (showStatusLabel) "" else phase.statusLabel()
+    val visualModifier =
+        Modifier.widthIn(max = 300.dp)
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .then(
+                if (hiddenStatus.isEmpty()) {
+                    Modifier
+                } else {
+                    Modifier.semantics {
+                        contentDescription = hiddenStatus
+                        liveRegion = LiveRegionMode.Polite
+                    }
+                }
+            )
 
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         when (visual) {
