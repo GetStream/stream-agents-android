@@ -658,7 +658,6 @@ private class LiveVoiceController(
 
                 // Observe mute state, failures, and pending tool approvals
                 launch {
-                    var everJoined = false
                     combine(
                             voice.isJoined,
                             voice.isMuted,
@@ -668,7 +667,6 @@ private class LiveVoiceController(
                             Quad(joined, muted, failure, approvals.firstOrNull())
                         }
                         .collect { (joined, muted, failure, approvalRequest) ->
-                            if (joined) everJoined = true
                             isCallJoinedFlow.value = joined
                             isMutedFlow.value = muted
                             pendingApprovalFlow.update { current ->
@@ -678,7 +676,11 @@ private class LiveVoiceController(
                             }
                             if (failure != null) {
                                 errorFlow.value =
-                                    voiceTrouble(failure, VoiceTrouble.Agent, joined = everJoined)
+                                    voiceTrouble(
+                                        failure,
+                                        VoiceTrouble.Agent,
+                                        joined = voice.hasJoined,
+                                    )
                                 setPhase(CallConnectionState.Failed)
                             }
                         }

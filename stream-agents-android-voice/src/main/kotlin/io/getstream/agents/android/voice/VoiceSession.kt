@@ -237,6 +237,11 @@ private constructor(
     internal val isJoined: StateFlow<Boolean> =
         joined.map { it != null }.stateIn(watch, SharingStarted.Eagerly, false)
 
+    /** Whether this session has committed at least one join. */
+    @Volatile
+    internal var hasJoined: Boolean = false
+        private set
+
     /** This device's camera, for [VoiceCameraPreview]. */
     internal val camera: VisionCamera
         get() = vision
@@ -532,6 +537,7 @@ private constructor(
         call.setMuted(muted.value)
         call.commit()
         pending = null
+        hasJoined = true
         joined.value = call
         watching?.cancel()
         watching = watch.launch { follow(call) }

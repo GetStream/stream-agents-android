@@ -214,7 +214,10 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
             // library and builds its audio device the first time it is asked for anything.
             val deferred =
                 synchronized(muteLock) {
-                    if (stopped()) return
+                    if (stopped()) {
+                        _state.update { it.copy(connection = SfuConnection.Left) }
+                        return
+                    }
                     work
                         .async(Dispatchers.Default, start = CoroutineStart.LAZY) {
                             joinHere(callType, callId, create)
@@ -226,12 +229,18 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
                 }
             deferred.start()
             joined = deferred.await()
+            if (!joined && stopped()) {
+                _state.update { it.copy(connection = SfuConnection.Left) }
+            }
         } catch (e: CancellationException) {
             _state.update { it.copy(connection = SfuConnection.Left) }
             if (stopped() && currentCoroutineContext().isActive) return
             throw e
         } catch (e: Exception) {
-            if (stopped()) return
+            if (stopped()) {
+                _state.update { it.copy(connection = SfuConnection.Left) }
+                return
+            }
             _state.update { it.copy(connection = SfuConnection.Failed(e)) }
             throw e
         } finally {
@@ -240,7 +249,15 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
                     joinAttempt = null
                 }
             }
-            if (!joined) free()
+            if (!joined) {
+                attempt?.cancel()
+                job.cancelChildren()
+                withContext(NonCancellable) {
+                    attempt?.join()
+                    job.children.forEach { it.join() }
+                }
+                free()
+            }
         }
     }
 

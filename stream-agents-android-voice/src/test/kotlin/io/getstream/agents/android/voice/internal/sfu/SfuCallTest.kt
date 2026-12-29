@@ -1084,6 +1084,74 @@ class SfuCallTest {
         }
 
     @Test
+    fun `cancelling join waits for in-flight attempt to exit before disposing peers`() =
+        runBlocking<Unit> {
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            var disposedBeforeExit = true
+            val slow =
+                SfuCall(
+                    scope,
+                    dependencies(
+                        coordinator {
+                            entered.countDown()
+                            release.await(5, TimeUnit.SECONDS)
+                            disposedBeforeExit = peers.disposed
+                            throw IOException("stopped")
+                        },
+                        joinLimitMs = 30_000,
+                    ),
+                )
+            val join =
+                launch(Dispatchers.IO) {
+                    slow.join("agent", "call-1", create = true, muted = false)
+                }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            join.cancel()
+            assertNull(withTimeoutOrNull(150) { join.join() })
+            assertFalse(peers.disposed)
+            release.countDown()
+            withTimeout(2.seconds) { join.join() }
+            assertFalse(disposedBeforeExit)
+            assertTrue(peers.disposed)
+            assertEquals(SfuConnection.Left, slow.state.value.connection)
+        }
+
+    @Test
+    fun `join stopped before launch or during failure sets state to Left`() =
+        runBlocking<Unit> {
+            call.abandon()
+            call.join("agent", "call-1", create = true, muted = false)
+            assertEquals(SfuConnection.Left, call.state.value.connection)
+            assertTrue(peers.disposed)
+
+            val freshPeers = ScriptedPeerFactory()
+            lateinit var failing: SfuCall
+            failing =
+                SfuCall(
+                    scope,
+                    SfuDependencies(
+                        http = http,
+                        join =
+                            coordinator {
+                                failing.abandon()
+                                throw IOException("boom")
+                            },
+                        link = NoCoordinatorLink,
+                        peers = freshPeers,
+                        audio = NoRouting,
+                        clientHeaderLong = "test-long",
+                        clientHeaderShort = "test-short",
+                        network = network,
+                        joinLimitMs = 30_000,
+                    ),
+                )
+            failing.join("agent", "call-1", create = true, muted = false)
+            assertEquals(SfuConnection.Left, failing.state.value.connection)
+            assertTrue(freshPeers.disposed)
+        }
+
+    @Test
     fun `a join given up while it waits for a network returns at once with nothing joined`() =
         runBlocking<Unit> {
             network.online = false
