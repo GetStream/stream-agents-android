@@ -17,23 +17,33 @@
 package io.getstream.agents.android.voice
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** The card a tool call waiting on the person shows during a voice call. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
+// Real text metrics: the legacy graphics measure text far from what a device does.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class VoiceToolApprovalCardTest {
 
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
@@ -133,5 +143,27 @@ class VoiceToolApprovalCardTest {
         assertEquals(decline.right.value + 8f, allow.left.value, absoluteTolerance = 1f)
         // 40 dp to the eye.
         assertEquals(40f, (allow.bottom - allow.top).value, absoluteTolerance = 1f)
+    }
+
+    @Test
+    fun `a long title wraps rather than being cut`() {
+        val title = "Send the refund to the customer's bank account"
+        compose.setContent {
+            Box(Modifier.width(300.dp)) {
+                VoiceToolApprovalCard(approval = VoiceToolApproval(title = title), onDecide = {})
+            }
+        }
+
+        val results = mutableListOf<TextLayoutResult>()
+        compose
+            .onNode(hasText(title), useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(results)
+        val layout = results.single()
+        assertTrue(layout.lineCount > 1, "the title is on ${layout.lineCount} line")
+        assertFalse(layout.didOverflowHeight, "the title is cut")
+        assertEquals(title.length, layout.getLineEnd(layout.lineCount - 1))
     }
 }

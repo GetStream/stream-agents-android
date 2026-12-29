@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -60,7 +59,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,9 +70,8 @@ import io.getstream.agents.android.ui.StreamAITokens
 import io.getstream.agents.android.ui.currentStreamAITokens
 
 /**
- * The default [VoiceToolApprovalCard]: a raised hand and the request on one line, what it is for,
- * what the call sends, and "Don't Allow" and "Allow" side by side. The agent's own button labels
- * win over those.
+ * The default [VoiceToolApprovalCard]: a raised hand and the request, what it is for, what the call
+ * sends, and "Don't Allow" and "Allow" side by side. The agent's own button labels win over those.
  */
 @Composable
 internal fun DefaultVoiceToolApprovalCard(
@@ -112,8 +110,6 @@ internal fun DefaultVoiceToolApprovalCard(
                     },
                 style = voiceBodyStyle(FontWeight.SemiBold),
                 color = tokens.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             if (approval.isSending) {
@@ -186,8 +182,8 @@ internal fun DefaultVoiceToolApprovalCard(
 }
 
 /**
- * A pill in the accent with its label in body/emphasis, [height] tall to the eye, in a slot at
- * least 48 dp tall, the touch target.
+ * A pill in the accent with its label in body/emphasis, at least [height] tall to the eye and
+ * growing with the label, in a slot at least 48 dp tall, the touch target.
  */
 @Composable
 internal fun VoicePrimaryPillButton(
@@ -202,7 +198,7 @@ internal fun VoicePrimaryPillButton(
     VoicePillSlot(modifier) {
         Button(
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth().height(height),
+            modifier = Modifier.fillMaxWidth().heightIn(min = height),
             enabled = enabled,
             colors =
                 ButtonDefaults.buttonColors(
@@ -219,8 +215,8 @@ internal fun VoicePrimaryPillButton(
 }
 
 /**
- * A pill outlined in the default border with its label in text/primary, [height] tall to the eye,
- * in a slot at least 48 dp tall, the touch target.
+ * A pill outlined in the default border with its label in text/primary, at least [height] tall to
+ * the eye and growing with the label, in a slot at least 48 dp tall, the touch target.
  */
 @Composable
 internal fun VoiceOutlinePillButton(
@@ -236,7 +232,7 @@ internal fun VoiceOutlinePillButton(
     VoicePillSlot(modifier) {
         OutlinedButton(
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth().height(height),
+            modifier = Modifier.fillMaxWidth().heightIn(min = height),
             enabled = enabled,
             border = border,
             colors =
@@ -261,12 +257,7 @@ private fun VoicePillSlot(modifier: Modifier = Modifier, content: @Composable ()
 
 @Composable
 private fun VoicePillLabel(text: String) {
-    Text(
-        text = text,
-        style = voiceBodyStyle(FontWeight.SemiBold),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+    Text(text = text, style = voiceBodyStyle(FontWeight.SemiBold), textAlign = TextAlign.Center)
 }
 
 /** body/default (16/20) in [weight]; SemiBold is body/emphasis. */
