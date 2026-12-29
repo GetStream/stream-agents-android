@@ -496,7 +496,10 @@ public fun AgentSessionScreen(
     )
 }
 
-/** Whether [state]'s message list shows any call row. */
+/**
+ * Whether [state]'s message list shows any call row. False until first read: rows are placed only
+ * once the conversation's first messages are in, after the screen first shows.
+ */
 @Composable
 private fun rememberShowsVoiceCallRows(state: AgentSessionState): State<Boolean> {
     val shows =
@@ -506,10 +509,7 @@ private fun rememberShowsVoiceCallRows(state: AgentSessionState): State<Boolean>
                 }
                 .distinctUntilChanged()
         }
-    return shows.collectAsStateWithLifecycle(
-        initialValue =
-            !arrangeVoiceCallRows(state.messages.value, state.voiceCallRows.value).isEmpty
-    )
+    return shows.collectAsStateWithLifecycle(initialValue = false)
 }
 
 /**
