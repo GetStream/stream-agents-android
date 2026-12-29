@@ -48,6 +48,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -88,6 +89,8 @@ internal class PiccoloLink(
     private val target = MutableStateFlow<Boolean?>(null)
     private val initialToken = AtomicBoolean(true)
 
+    @Volatile private var committed = false
+
     @Volatile private var connection: PiccoloConnection? = null
 
     override val speakers = events.speakers
@@ -119,18 +122,32 @@ internal class PiccoloLink(
                 attach(credentials, "$callType:$callId")
             }
         var isJoined = false
+        var primary: Throwable? = null
         try {
             joining.await()
             isJoined = true
         } catch (cancelled: CancellationException) {
             // Giving up this join is local. Cancellation of the caller must still propagate.
-            if (job.isActive) {
+            if (job.isActive || !currentCoroutineContext().isActive) {
+                primary = cancelled
                 throw cancelled
             }
             currentCoroutineContext().ensureActive()
+        } catch (failure: Throwable) {
+            primary = failure
+            throw failure
         } finally {
             if (!isJoined) {
-                leave()
+                try {
+                    leave()
+                } catch (closeFailure: Throwable) {
+                    val cause = primary
+                    if (cause != null) {
+                        cause.addSuppressed(closeFailure)
+                    } else {
+                        throw closeFailure
+                    }
+                }
             }
         }
     }
@@ -186,13 +203,21 @@ internal class PiccoloLink(
         main.launch { reconcile() }
     }
 
-    // Main also delivers remote mutes. Never carry an earlier unmute across the dispatch.
+    override fun commit() {
+        committed = true
+        if (events.isActive) {
+            main.launch { reconcile() }
+        }
+    }
+
+    // Main also delivers remote mutes. Stay muted until the session commits this link.
     private fun reconcile() {
         val call = connection
         if (call != null && events.isActive) {
             val desired = target.value ?: return
-            if (call.isMuted != desired) {
-                call.setMuted(desired)
+            val effective = if (committed) desired else true
+            if (call.isMuted != effective) {
+                call.setMuted(effective)
             }
         }
     }
@@ -376,7 +401,8 @@ internal class PiccoloEvents(
                     cause = cause,
                     migratingFrom = migratingFrom,
                     networkWaitMs = networkWaitMs,
-                    networkFailure = code == "offline" || code == "transport_failed",
+                    networkFailure =
+                        code == "offline" || code == "transport_failed" || code == "unavailable",
                 )
             )
         }

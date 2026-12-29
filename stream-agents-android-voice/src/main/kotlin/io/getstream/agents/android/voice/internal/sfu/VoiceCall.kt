@@ -30,6 +30,8 @@ internal interface VoiceCall : VoiceCallEvents {
 
     fun setMuted(muted: Boolean)
 
+    fun commit() {}
+
     fun abandon()
 
     suspend fun leave(reason: String = "user")

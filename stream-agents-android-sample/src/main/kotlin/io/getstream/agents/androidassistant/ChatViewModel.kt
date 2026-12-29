@@ -170,6 +170,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val voiceFailed = MutableStateFlow<String?>(null)
     private var voiceJob: Job? = null
     private var voiceChat: AgentSession? = null
+    private var pendingStopSessionId: String? = null
 
     /** Whether voice mode is up, over the chat. */
     val isVoiceShown: StateFlow<Boolean> = voiceShown.asStateFlow()
@@ -359,6 +360,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch(start = CoroutineStart.LAZY) {
                 if (!Permissions.allOf(getApplication(), Manifest.permission.RECORD_AUDIO)) {
                     voiceFailed.value = "Talking to Juno needs the microphone."
+                    voiceJob = null
                     return@launch
                 }
                 // Asked for once the microphone is granted, and the call starts whatever the
@@ -368,12 +370,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 // Let an in-flight DELETE finish before sending another POST for this chat.
                 cleanups[session.id]?.cancelAndJoin()
                 voiceChat = session
-                val wasOnCall = session.isOnCall
+                val wasOnCall = session.isOnCall && pendingStopSessionId != session.id
+                if (!wasOnCall) {
+                    pendingStopSessionId = session.id
+                }
                 try {
                     withContext(NonCancellable) { session.startVoice() }
                 } catch (e: AgentsException) {
                     ensureActive()
-                    closeVoice(failed = e)
+                    closeVoice(failed = e, stop = !wasOnCall)
                     return@launch
                 }
                 ensureActive()
@@ -398,6 +403,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 e
             }
         currentCoroutineContext().ensureActive()
+        if (failure == null && pendingStopSessionId == session.id) {
+            pendingStopSessionId = null
+        }
         closeVoice(failed = failure, stop = failure != null && !wasOnCall)
     }
 
@@ -502,19 +510,20 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         while (true) {
             try {
                 withContext(NonCancellable) { session.stopVoice() }
-                return
+                break
             } catch (e: AgentsException.Http) {
-                if (e.status != 429 && e.status < 500) return
+                if (e.status != 429 && e.status < 500) break
                 e.retryAfterSeconds?.let { wait = maxOf(wait, minOf(it.seconds, 30.seconds)) }
             } catch (_: AgentsException.Transport) {
                 // Never reached the router: asked again once it may be back.
             } catch (_: AgentsException) {
                 // Nobody signed in any more, or nothing else that asking again would change.
-                return
+                break
             }
             delay(wait)
             wait = minOf(wait * 2, 30.seconds)
         }
+        if (pendingStopSessionId == session.id) pendingStopSessionId = null
     }
 
     /** Tells the list about a new conversation once it is used. */

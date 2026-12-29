@@ -187,20 +187,21 @@ class VoiceSessionTest {
         val device = TestVoiceDevice(audio)
         val voice = onDevice(device)
         val joining = launch { voice.join() }
-        withTimeout(5.seconds) { entered.await() }
-        val leave = launch(start = CoroutineStart.UNDISPATCHED) { voice.leave() }
-        val end = launch(start = CoroutineStart.UNDISPATCHED) { voice.end() }
         try {
+            withTimeout(5.seconds) { entered.await() }
+            val leave = launch(start = CoroutineStart.UNDISPATCHED) { voice.leave() }
+            val end = launch(start = CoroutineStart.UNDISPATCHED) { voice.end() }
             assertTrue(leave.isActive && end.isActive)
             assertTrue(device.running)
             voice.setMuted(false)
+            gate.complete(Unit)
+            withTimeout(5.seconds) {
+                leave.join()
+                end.join()
+                joining.join()
+            }
         } finally {
             gate.complete(Unit)
-        }
-        withTimeout(5.seconds) {
-            leave.join()
-            end.join()
-            joining.join()
         }
         assertTrue(audio.isClosed)
         assertFalse(device.running)
@@ -304,6 +305,7 @@ class VoiceSessionTest {
             next.events.attached(true)
             until { !device.running }
             assertTrue(next.isClosed && first.isClosed)
+            assertFalse(next.changes.contains(false))
             assertIs<AgentsException.Transport>(voice.failure.value)
         } finally {
             voice.leave()

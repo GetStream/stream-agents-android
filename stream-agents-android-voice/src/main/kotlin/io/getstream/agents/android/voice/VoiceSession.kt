@@ -530,6 +530,7 @@ private constructor(
     /** Publishes a successful join or rejoin under [lock]. */
     private fun keep(call: VoiceCall) {
         call.setMuted(muted.value)
+        call.commit()
         pending = null
         joined.value = call
         watching?.cancel()

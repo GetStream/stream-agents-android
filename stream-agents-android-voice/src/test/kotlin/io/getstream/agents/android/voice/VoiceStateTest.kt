@@ -58,6 +58,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
@@ -561,6 +562,51 @@ class VoiceStateTest {
     }
 
     @Test
+    fun `retry followed immediately by hang up leaves previous session and frees capture`() =
+        runBlocking {
+            val router = TestRouter().apply { answer = { Reply(200, CALL_SESSION) } }
+            val agents = StreamAgents(url = router.url, customerId = "acme", apiKey = "key")
+            agents.setUser(User("john"), "token")
+            val paused = StandardTestDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + paused)
+            try {
+                val first = TestConnection()
+                val device = TestVoiceDevice(first, TestConnection())
+                val chat = agents.sessions.resume("s1")
+                val voice = device.voice(chat)
+                val state = VoiceState.create(scope) { voice }
+                state.start()
+                paused.scheduler.runCurrent()
+                until {
+                    paused.scheduler.runCurrent()
+                    state.phase.value == CallConnectionState.Ready
+                }
+                // Router restart fails the session while the Piccolo audio link stays active.
+                router.script.send(Script.Close(1012, "restart"))
+                until {
+                    paused.scheduler.runCurrent()
+                    state.phase.value == CallConnectionState.Failed
+                }
+
+                // Do not advance paused: the lazy replacement job cannot start before hangUp.
+                state.start()
+                state.hangUp()
+                until { !device.running && first.isClosed }
+
+                val second = device.voice(agents.sessions.resume("s1"))
+                second.join()
+                assertTrue(device.running)
+                second.leave()
+                until { !device.running }
+                state.close()
+            } finally {
+                scope.cancel()
+                agents.close()
+                router.close()
+            }
+        }
+
+    @Test
     fun `a call that fails to join is recorded on its session as failed and never attached`() =
         onRouter { _, agents, scope ->
             val made = CopyOnWriteArrayList<VoiceSession>()
@@ -635,12 +681,8 @@ class VoiceStateTest {
             val state = VoiceState.forSession(scope, sessions, ContextWrapper(null))
             state.start()
             sessions.value = chat
-            // The agent is being put on the call: no voice session yet.
+            // The agent is being put on the call: no voice session yet and no on_call event yet.
             withTimeout(5.seconds) { asked.await() }
-            router.script.send(
-                Script.Send("""{"type":"joined","at":"2026-10-02T17:00:00Z","on_call":true}""")
-            )
-            until { chat.isOnCall }
             sessions.value = null
             state.hangUp()
             held.countDown()

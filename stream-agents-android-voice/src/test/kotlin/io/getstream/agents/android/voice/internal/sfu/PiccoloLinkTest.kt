@@ -299,6 +299,7 @@ class PiccoloLinkTest {
         val audio = TestConnection()
         val link = link(audio)
         link.start()
+        runCurrent()
         audio.driverMuted = true
         link.setMuted(false)
         link.setMuted(true)
@@ -324,8 +325,10 @@ class PiccoloLinkTest {
         events.muted(2)
         assertTrue(audio.isMuted)
         events.attached(true)
-        assertFalse(audio.isMuted)
+        assertTrue(audio.isMuted)
         joining.join()
+        runCurrent()
+        assertFalse(audio.isMuted)
         link.leave()
     }
 
@@ -422,8 +425,14 @@ class PiccoloLinkTest {
     fun `abandon during a coordinator reply skips native setup`() = runTest {
         val gate = CompletableDeferred<Unit>()
         val coordinator = TestCoordinator { withContext(NonCancellable) { gate.await() } }
+        val testDispatcher = StandardTestDispatcher(testScheduler)
         val link =
-            PiccoloLink(coordinator, null, StandardTestDispatcher(testScheduler)) { _, _, _ ->
+            PiccoloLink(
+                coordinator = coordinator,
+                connectionId = null,
+                dispatcher = testDispatcher,
+                mainDispatcher = testDispatcher,
+            ) { _, _, _ ->
                 error("connected after abandon")
             }
         val joining = launch { link.start() }
@@ -440,7 +449,12 @@ class PiccoloLinkTest {
         val gate = CountDownLatch(1)
         val audio = TestConnection { error("joined after abandon") }
         val link =
-            PiccoloLink(TestCoordinator(), null, Dispatchers.IO) { _, _, _ ->
+            PiccoloLink(
+                coordinator = TestCoordinator(),
+                connectionId = null,
+                dispatcher = Dispatchers.IO,
+                mainDispatcher = Dispatchers.IO,
+            ) { _, _, _ ->
                 entered.complete(Unit)
                 check(gate.await(5, TimeUnit.SECONDS))
                 audio
@@ -516,8 +530,29 @@ class PiccoloLinkTest {
         return link
     }
 
+    @Test
+    fun `closed unavailable marks network failure and cancel preserves primary exception`() =
+        runTest {
+            val audio = TestConnection()
+            val link = link(audio)
+            link.start()
+            audio.events.closed("unavailable")
+            assertTrue(link.awaitRejoin().networkFailure)
+            link.leave()
+
+            val failing = TestConnection {}.apply { closeFailure = IOException("close failed") }
+            val cancelling = link(failing)
+            val joining = launch { cancelling.start() }
+            runCurrent()
+            joining.cancel()
+            joining.join()
+            assertTrue(joining.isCancelled)
+            assertTrue(failing.isClosed)
+        }
+
     private suspend fun VoiceCall.start(muted: Boolean = false) {
         join(callType = "agent", callId = "one", create = true, muted = muted)
+        commit()
     }
 }
 
