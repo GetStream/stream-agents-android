@@ -170,7 +170,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val voiceFailed = MutableStateFlow<String?>(null)
     private var voiceJob: Job? = null
     private var voiceChat: AgentSession? = null
-    private val pendingStopSessionIds = mutableSetOf<String>()
 
     /** Whether voice mode is up, over the chat. */
     val isVoiceShown: StateFlow<Boolean> = voiceShown.asStateFlow()
@@ -371,14 +370,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 cleanups[session.id]?.cancelAndJoin()
                 voiceChat = session
                 val wasOnCall = session.isOnCall && session.id !in pendingStopSessionIds
-                if (!wasOnCall) {
-                    pendingStopSessionIds.add(session.id)
-                }
                 try {
                     withContext(NonCancellable) { session.startVoice() }
                 } catch (e: AgentsException) {
                     ensureActive()
-                    closeVoice(failed = e, stop = !wasOnCall)
+                    closeVoice(failed = e, stop = !wasOnCall && !e.isPermanentClientRefusal())
                     return@launch
                 }
                 ensureActive()
@@ -480,6 +476,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        if (stop) {
+            pendingStopSessionIds.add(session.id)
+        }
         // Outlive the screen. A retry can cancel the backoff, but must wait for device cleanup
         // and any request already sent to the router.
         val cleanup =
@@ -488,42 +487,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     job?.join()
                     voice?.leave()
                 }
+                ensureActive()
                 if (stop) {
                     takeOffCall(session)
                 }
             }
         cleanups[session.id] = cleanup
         cleanup.invokeOnCompletion { cleanups.remove(session.id, cleanup) }
-    }
-
-    /**
-     * Stops voice until the router has heard it, so the agent does not stay on the call talking to
-     * nobody. Offline, or with the router busy or briefly down, it is asked again, a little later
-     * each time, for as long as the app runs. Stopping voice that is already off answers as a
-     * success; a 404 is a session the router no longer has, which took the agent off with it; any
-     * other refusal would be answered the same again. Once voice is started again on this same
-     * conversation it gives up, as a stop arriving late would end the call just started; voice on
-     * another conversation is another call, and this one is still stopped.
-     */
-    private suspend fun takeOffCall(session: AgentSession) {
-        var wait = 1.seconds
-        while (true) {
-            try {
-                withContext(NonCancellable) { session.stopVoice() }
-                break
-            } catch (e: AgentsException.Http) {
-                if (e.status != 429 && e.status < 500) break
-                e.retryAfterSeconds?.let { wait = maxOf(wait, minOf(it.seconds, 30.seconds)) }
-            } catch (_: AgentsException.Transport) {
-                // Never reached the router: asked again once it may be back.
-            } catch (_: AgentsException) {
-                // Nobody signed in any more, or nothing else that asking again would change.
-                break
-            }
-            delay(wait)
-            wait = minOf(wait * 2, 30.seconds)
-        }
-        pendingStopSessionIds.remove(session.id)
     }
 
     /** Tells the list about a new conversation once it is used. */
@@ -647,11 +617,46 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         const val SIGNALING_KEY = "signaling"
         val PICCOLO_ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86_64")
         val cleanups = mutableMapOf<String, Job>()
+        val pendingStopSessionIds = mutableSetOf<String>()
 
         /** How long leaving waits for a new conversation's question to land or fail. */
         val LANDING_WAIT = 60.seconds
+
+        /**
+         * Stops voice until the router has heard it, so the agent does not stay on the call talking
+         * to nobody. Offline, or with the router busy or briefly down, it is asked again, a little
+         * later each time, for as long as the app runs. Stopping voice that is already off answers
+         * as a success; a 404 is a session the router no longer has, which took the agent off with
+         * it; any other refusal would be answered the same again. Once voice is started again on
+         * this same conversation it gives up, as a stop arriving late would end the call just
+         * started; voice on another conversation is another call, and this one is still stopped.
+         */
+        suspend fun takeOffCall(session: AgentSession) {
+            var wait = 1.seconds
+            while (true) {
+                try {
+                    withContext(NonCancellable) { session.stopVoice() }
+                    break
+                } catch (e: AgentsException.Http) {
+                    if (e.status != 429 && e.status < 500) break
+                    e.retryAfterSeconds?.let { wait = maxOf(wait, minOf(it.seconds, 30.seconds)) }
+                } catch (_: AgentsException.Transport) {
+                    // Never reached the router: asked again once it may be back.
+                } catch (_: AgentsException) {
+                    // Nobody signed in any more, or nothing else that asking again would change.
+                    break
+                }
+                delay(wait)
+                wait = minOf(wait * 2, 30.seconds)
+            }
+            pendingStopSessionIds.remove(session.id)
+        }
     }
 }
+
+private fun AgentsException.isPermanentClientRefusal(): Boolean =
+    this is AgentsException.Configuration ||
+        (this is AgentsException.Http && status in 400..499 && status != 409 && status != 429)
 
 /**
  * The session a conversation's state opens again: the one it was [listed] as, or the one it

@@ -558,11 +558,19 @@ class PiccoloLinkTest {
         val abandonedAudio = TestConnection()
         val abandoned = link(abandonedAudio)
         abandoned.start()
+        runCurrent()
+        assertFalse(abandonedAudio.isMuted)
+        var remoteMutes = 0
+        abandoned.onRemoteMute = { remoteMutes++ }
         val afterStart = Log.logged.size
         abandoned.abandon()
+        abandonedAudio.events.muted(1)
+        abandonedAudio.events.error("event_overflow")
         abandonedAudio.events.closed("unavailable")
         abandonedAudio.events.closed("kicked")
         abandonedAudio.events.error("audio_error")
+        assertEquals(0, remoteMutes)
+        assertFalse(abandonedAudio.isMuted)
         assertTrue(Log.logged.drop(afterStart).none { it.isPiccoloWarning() })
         abandoned.assertDrained()
         abandoned.leave()
@@ -632,6 +640,56 @@ class PiccoloLinkTest {
         }
     }
 
+    @Test
+    fun `cancelled deadline does not fire offline loss after attachment`() = runTest {
+        val audio = TestConnection()
+        var attachedOnLimit = false
+        val network =
+            object : NetworkSignal by NoNetworkSignal {
+                override fun isOnline(): Boolean {
+                    if (!attachedOnLimit && currentTime >= SfuCall.OFFLINE_LIMIT_MS) {
+                        attachedOnLimit = true
+                        audio.events.attached(true)
+                        // A second reconnect installs a newer deadline that must not be killed.
+                        audio.events.stateChanged("reconnecting")
+                        return false
+                    }
+                    return attachedOnLimit
+                }
+            }
+        val link = link(audio, network)
+        link.start()
+        val before = Log.logged.size
+        audio.events.stateChanged("reconnecting")
+        advanceTimeBy(SfuCall.OFFLINE_LIMIT_MS)
+        runCurrent()
+        assertTrue(attachedOnLimit)
+        assertEquals(SfuConnection.Connected, audio.events.phase)
+        assertTrue(Log.logged.drop(before).none { it.isPiccoloWarning() })
+        link.assertDrained()
+        link.leave()
+    }
+
+    @Test
+    fun `attached without media releases the events lock before reporting loss`() = runTest {
+        val audio = TestConnection()
+        var lockHeld: Boolean? = null
+        audio.readTransport = {
+            lockHeld = Thread.holdsLock(audio.events)
+            "quic"
+        }
+        val link = link(audio)
+        link.start()
+        val before = Log.logged.size
+        audio.events.attached(mediaCapable = false)
+        assertEquals(false, lockHeld)
+        assertEquals(1, Log.logged.drop(before).count { it.isPiccoloWarning() })
+        val signal = link.awaitRejoin()
+        assertTrue(signal.cause.message.orEmpty().contains("media unavailable"))
+        link.assertDrained()
+        link.leave()
+    }
+
     private fun Log.Entry.isPiccoloWarning(): Boolean =
         priority == Log.WARN && message?.startsWith("Piccolo ") == true
 
@@ -695,6 +753,10 @@ internal class TestConnection(
     @Volatile var driverMuted = true
     override val isMuted: Boolean
         get() = driverMuted
+
+    var readTransport: (() -> String?)? = null
+    override val transport: String?
+        get() = readTransport?.invoke()
 
     override var agentRms = 0f
     override var personRms = 0f

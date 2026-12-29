@@ -36,6 +36,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -284,7 +285,7 @@ internal class PiccoloEvents(
         get() = phase == SfuConnection.Connected
 
     val isActive: Boolean
-        get() = isConnected || phase == SfuConnection.Joining
+        get() = phase.isActive
 
     @Synchronized
     fun begin(): Boolean {
@@ -295,31 +296,52 @@ internal class PiccoloEvents(
         return idle
     }
 
-    @Synchronized
     fun attached(mediaCapable: Boolean) {
-        deadline?.cancel()
-        deadline = null
+        val connected =
+            synchronized(this) {
+                deadline?.cancel()
+                deadline = null
+                if (mediaCapable && isActive) {
+                    phase = SfuConnection.Connected
+                    true
+                } else {
+                    false
+                }
+            }
         if (!mediaCapable) {
             lost("media unavailable")
-        } else if (isActive) {
-            phase = SfuConnection.Connected
+        } else if (connected) {
             reconcile()
             attachment.complete(Unit)
         }
     }
 
-    @Synchronized
     fun stateChanged(to: String) {
-        if (to == "reconnecting" && isConnected && deadline == null) {
-            deadline =
-                main.launch {
-                    // Until the next attachment: the network can also go once this has begun.
-                    while (network.awaitOnline(SfuCall.OFFLINE_LIMIT_MS)) {
-                        delay(NETWORK_POLL_MS)
-                    }
-                    lost("offline", networkWaitMs = 0)
+        val watcher =
+            synchronized(this) {
+                if (to != "reconnecting" || !isConnected || deadline != null) {
+                    return
                 }
-        }
+                main
+                    .launch(start = CoroutineStart.LAZY) {
+                        // Until the next attachment: the network can also go once this has begun.
+                        while (network.awaitOnline(SfuCall.OFFLINE_LIMIT_MS)) {
+                            delay(NETWORK_POLL_MS)
+                        }
+                        val self = coroutineContext[Job]
+                        val expired =
+                            synchronized(this@PiccoloEvents) {
+                                self === deadline &&
+                                    self?.isActive == true &&
+                                    this@PiccoloEvents.isActive
+                            }
+                        if (expired) {
+                            lost("offline", networkWaitMs = 0)
+                        }
+                    }
+                    .also { deadline = it }
+            }
+        watcher.start()
     }
 
     fun closed(code: String) {
@@ -339,7 +361,7 @@ internal class PiccoloEvents(
     }
 
     fun error(code: String) {
-        if (code == "event_overflow" && isActive) {
+        if (code == "event_overflow" && synchronized(this) { isActive }) {
             onRemoteMute()
             reconcile()
         }
@@ -355,7 +377,7 @@ internal class PiccoloEvents(
 
     fun muted(trackId: Int) {
         // Track 0 means all tracks, 1 means the microphone.
-        if (trackId in 0..1 && isActive) {
+        if (trackId in 0..1 && synchronized(this) { isActive }) {
             onRemoteMute()
         }
     }
@@ -369,8 +391,7 @@ internal class PiccoloEvents(
                 isRetryable = false,
             )
         val previous = retire(cause)
-        val wasActive = previous == SfuConnection.Connected || previous == SfuConnection.Joining
-        if (!normal && wasActive) {
+        if (!normal && previous.isActive) {
             Log.w(TAG, "Piccolo call refused: code=$code, transport=${transport() ?: "none"}")
         }
         if (previous == SfuConnection.Connected) {
@@ -394,8 +415,7 @@ internal class PiccoloEvents(
                     }
                 retire(failure, SfuConnection.Failed(cause))
             }
-        val wasActive = previous == SfuConnection.Connected || previous == SfuConnection.Joining
-        if (wasActive) {
+        if (previous.isActive) {
             Log.w(TAG, "Piccolo connection lost: code=$code, transport=${transport() ?: "none"}")
         }
         if (previous == SfuConnection.Connected) {
@@ -418,6 +438,7 @@ internal class PiccoloEvents(
             phase = end
         }
         deadline?.cancel()
+        deadline = null
         talking.value = NOBODY
         if (previous == SfuConnection.Joining && cause != null) {
             attachment.completeExceptionally(cause)
@@ -447,6 +468,9 @@ internal class PiccoloEvents(
         val BOTH = listOf(false, true)
     }
 }
+
+private val SfuConnection.isActive: Boolean
+    get() = this == SfuConnection.Connected || this == SfuConnection.Joining
 
 /** The native client is constructed only for a real connection. */
 internal interface PiccoloConnection {
