@@ -40,6 +40,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
@@ -697,6 +698,110 @@ class VoiceStateTest {
             assertEquals(VoiceCallRecord.Outcome.Failed, record.outcome)
             assertNull(record.duration)
             state.close()
+        }
+
+    @Test
+    fun `a call of a tool that asks first, asked out loud, does not light the dot`() =
+        onRouter { router, agents, scope ->
+            val refund =
+                AgentTool(
+                    "issue_refund",
+                    "Refund an order.",
+                    approval = AgentTool.Approval("Refund it?"),
+                ) {
+                    "refunded"
+                }
+            val state =
+                VoiceState.createInternal(scope) {
+                    VoiceSession.resume(ContextWrapper(null), agents, "s1", listOf(refund))
+                }
+            state.start()
+            withTimeout(5.seconds) { state.phase.first { it == CallConnectionState.Failed } }
+            fun waiting(call: String, tool: String, turn: String) =
+                Script.Send(
+                    """{"type":"tool_call.started","tool_call_id":"$call","tool":"$tool","turn_id":"$turn","started_at":"2026-11-18T12:00:00Z","status":"waiting","duration_ms":0}"""
+                )
+
+            // On a call the router starts it waiting and sends it only once the person says yes.
+            router.script.send(waiting("c1", "issue_refund", "t1"))
+            delay(300)
+            assertFalse(state.hasWaitingInChat.value, "a call asked out loud lit the dot")
+
+            router.script.send(waiting("c2", "pick_time", "t2"))
+            until { state.hasWaitingInChat.value }
+            state.close()
+        }
+
+    @Test
+    fun `a hang-up is recorded when it was asked for, not when leaving finished`() =
+        onRouter { _, agents, scope ->
+            val chat = agents.sessions.resume("s1")
+            val creating = CompletableDeferred<Unit>()
+            val state =
+                VoiceState.createInternal(
+                    scope,
+                    conversation = { chat },
+                    // As a slow stopVoice(): leaving takes a while after the person hung up.
+                    onLeave = { delay(3.seconds) },
+                ) {
+                    creating.complete(Unit)
+                    awaitCancellation()
+                }
+
+            state.start()
+            withTimeout(5.seconds) { creating.await() }
+            val hungUpAt = Clock.System.now()
+            state.hangUp()
+
+            until(seconds = 10) { chat.voiceCalls.value.isNotEmpty() }
+            val endedAt = chat.voiceCalls.value.single().endedAt
+            assertTrue(
+                endedAt - hungUpAt < 1.seconds,
+                "recorded ${endedAt - hungUpAt} after the hang-up",
+            )
+        }
+
+    @Test
+    fun `hanging up leaves an approval the chat asked for before the call to the chat`() =
+        onRouter { router, agents, scope ->
+            val refund =
+                AgentTool(
+                    "issue_refund",
+                    "Refund an order.",
+                    approval = AgentTool.Approval("Refund it?"),
+                ) {
+                    "refunded"
+                }
+            val state =
+                VoiceState.createInternal(scope) {
+                    val voice =
+                        VoiceSession.start(
+                            ContextWrapper(null),
+                            agents,
+                            SessionOptions(tools = listOf(refund)),
+                        )
+                    // Asked in the chat before the call was handed over.
+                    until { voice.session.isConnected.value }
+                    router.script.send(
+                        Script.Send(
+                            """{"type":"tool_call","id":"c0","name":"issue_refund","arguments":"{}","request_id":"r0","turn_id":"t0"}"""
+                        )
+                    )
+                    until { voice.session.approvals.value.isNotEmpty() }
+                    voice
+                }
+
+            state.start()
+            until { state.pendingApproval.value?.id == "c0" }
+
+            state.hangUp()
+
+            until { router.socketsClosed.isNotEmpty() }
+            val frames = generateSequence { router.sent.tryReceive().getOrNull() }.toList()
+            assertTrue(
+                frames.none { JSONObject(it).optString("type") == "tool_approval" },
+                "declined: $frames",
+            )
         }
 
     /** Runs [test] against a router answering every request with a session on a call. */

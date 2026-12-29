@@ -57,11 +57,14 @@ public class VoiceCallRecord(
 ) {
     /** How a call ended. */
     public enum class Outcome {
-        /** It connected, then was left, or the call or the session ended. */
+        /**
+         * It connected, however it went after that: it was left, the call or the session ended, or
+         * the connection or the socket was lost.
+         */
         Ended,
         /** It was left before it connected. */
         Cancelled,
-        /** It never connected, or stopped some other way, such as a lost connection or socket. */
+        /** It never connected and wasn't left, such as when joining failed. */
         Failed,
     }
 

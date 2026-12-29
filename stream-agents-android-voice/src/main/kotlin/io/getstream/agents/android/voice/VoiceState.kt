@@ -493,6 +493,12 @@ private class LiveVoiceController(
     /** The leave under way, which a start waits for. */
     private var leaving: Job? = null
 
+    /**
+     * The approvals the chat asked for before this start's call, which hanging up leaves for the
+     * chat to answer. Under [lock].
+     */
+    private var chatApprovals: Set<String> = emptySet()
+
     /** Guards [activeVoice] against a start setting it while a leave or another start takes it. */
     private val lock = Any()
 
@@ -513,12 +519,22 @@ private class LiveVoiceController(
         val recording = VoiceCallRecorder()
         // The conversation this start is for, recorded on when no voice session is made.
         val startedOn = conversation?.invoke()
-        val failed =
-            synchronized(lock) {
-                starting?.job?.cancel()
-                recorder = recording
-                activeVoice.also { activeVoice = null }
-            }
+        // A call that failed while still joined is recorded as it is left here, at this time.
+        val leftAt = Clock.System.now()
+        val leftAtRealtime = SystemClock.elapsedRealtime()
+        val failed: VoiceSession?
+        val previous: VoiceCallRecorder?
+        val shownBefore: ActiveVoiceCall?
+        synchronized(lock) {
+            starting?.job?.cancel()
+            failed = activeVoice
+            activeVoice = null
+            previous = recorder.takeIf { failed != null }
+            shownBefore = previous?.leaving()
+            recorder = recording
+            chatApprovals = emptySet()
+        }
+        if (shownBefore != null) failed?.session?.detachCall(shownBefore)
         val before = leaving
         setPhase(CallConnectionState.Connecting)
         errorFlow.value = null
@@ -530,7 +546,14 @@ private class LiveVoiceController(
         val made = CompletableDeferred<VoiceSession?>()
         val job =
             scope.launch {
-                if (failed != null) withContext(NonCancellable) { failed.leave() }
+                if (failed != null) {
+                    withContext(NonCancellable) {
+                        failed.leave()
+                        previous?.left(leftAt, leftAtRealtime)?.let {
+                            failed.session.recordCall(it)
+                        }
+                    }
+                }
                 before?.join()
                 val voice =
                     try {
@@ -548,7 +571,7 @@ private class LiveVoiceController(
                         errorFlow.value = trouble
                         setPhase(CallConnectionState.Failed)
                         recording
-                            .failed(e, Clock.System.now(), SystemClock.elapsedRealtime())
+                            .failed(Clock.System.now(), SystemClock.elapsedRealtime())
                             .record
                             ?.let { (startedOn ?: conversation?.invoke())?.recordCall(it) }
                         return@launch
@@ -560,6 +583,7 @@ private class LiveVoiceController(
                 synchronized(lock) {
                     ensureActive()
                     activeVoice = voice
+                    chatApprovals = voice.session.approvals.value.mapTo(HashSet()) { it.id }
                 }
 
                 // The tools the agent calls on the call. Those of what was said before it, in
@@ -583,6 +607,7 @@ private class LiveVoiceController(
                                 conversation.turns,
                                 earlier,
                                 approvals.mapTo(HashSet()) { it.id },
+                                voice.session::asksFirst,
                             )
                         }
                         .collect { waitingFlow.value = it }
@@ -613,23 +638,6 @@ private class LiveVoiceController(
                                 )
                             }
                             if (failure != null) {
-                                // Under the lock an attach takes, so a first join racing the
-                                // failure can't show the call after it was taken off.
-                                val record =
-                                    synchronized(lock) {
-                                        val ending =
-                                            recording.failed(
-                                                failure,
-                                                Clock.System.now(),
-                                                SystemClock.elapsedRealtime(),
-                                            )
-                                        ending.detach?.let { voice.session.detachCall(it) }
-                                        if (ending.detach != null || ending.record != null) {
-                                            connectedAtFlow.value = null
-                                        }
-                                        ending.record
-                                    }
-                                record?.let { voice.session.recordCall(it) }
                                 errorFlow.value =
                                     when {
                                         isVoiceOfflineError(failure) -> VoiceTrouble.Offline
@@ -661,11 +669,28 @@ private class LiveVoiceController(
                     }
                 }
 
+                // The call on its session: shown once it joins, recorded once it is over.
+                val book =
+                    VoiceCallBook(
+                        voice.session,
+                        recording,
+                        lock,
+                        connectedAtFlow,
+                        isCurrent = { activeVoice === voice },
+                    ) { connectedAt ->
+                        ActiveVoiceCall(
+                            connectedAt,
+                            isMutedFlow.asStateFlow(),
+                            ::setMuted,
+                            ::hangUp,
+                        )
+                    }
+                launch { book.follow(voice.isJoined, voice.failure) }
+
                 // Debounced phase & caption loop, on the call's 10ms audio levels, once it joins
                 launch {
                     voice.isJoined.collect { joined ->
                         if (joined) {
-                            attach(voice, recording)
                             runCallLoop(voice)
                         } else {
                             audioLevel.value = null
@@ -679,23 +704,6 @@ private class LiveVoiceController(
         // waits for it forever.
         job.invokeOnCompletion { made.complete(null) }
         starting = Starting(job, made, startedOn)
-    }
-
-    /**
-     * Shows the call on its session the first time [voice] joins in this start, unless it was left
-     * or another start took over meanwhile.
-     */
-    private fun attach(voice: VoiceSession, recording: VoiceCallRecorder) {
-        val now = SystemClock.elapsedRealtime()
-        synchronized(lock) {
-            if (activeVoice !== voice) return
-            val call =
-                recording.connected(now) { connectedAt ->
-                    ActiveVoiceCall(connectedAt, isMutedFlow.asStateFlow(), ::setMuted, ::hangUp)
-                } ?: return
-            connectedAtFlow.value = call.connectedAt
-            voice.session.attachCall(call)
-        }
     }
 
     fun chatOpened() {
@@ -826,7 +834,11 @@ private class LiveVoiceController(
     }
 
     private fun leaveInternal(endForAll: Boolean) {
+        // Read first: the time spent hanging up is not the call's.
+        val endedAt = Clock.System.now()
+        val endedAtRealtime = SystemClock.elapsedRealtime()
         val pending: Starting?
+        val raisedBefore: Set<String>
         val joined: VoiceSession?
         val recording: VoiceCallRecorder?
         val call: ActiveVoiceCall?
@@ -839,10 +851,14 @@ private class LiveVoiceController(
             recording = recorder
             recorder = null
             call = recording?.leaving()
+            raisedBefore = chatApprovals
+            chatApprovals = emptySet()
         }
-        // The approval the call screen shows is declined before the call is left. Ending the
+        // The approval the call screen shows is declined before the call is left, unless the chat
+        // asked for it before the call: the person may hang up to answer it there. Ending the
         // session for everyone settles it anyway.
-        val declined = if (endForAll) null else pendingApprovalFlow.value?.id
+        val declined =
+            if (endForAll) null else pendingApprovalFlow.value?.id?.takeIf { it !in raisedBefore }
         // Off the session at once, not after the leave's network round trip.
         if (call != null) joined?.session?.detachCall(call)
         connectedAtFlow.value = null
@@ -876,7 +892,7 @@ private class LiveVoiceController(
                         voice?.leave()
                         onLeave?.invoke()
                     }
-                    recording?.left(Clock.System.now(), SystemClock.elapsedRealtime())?.let {
+                    recording?.left(endedAt, endedAtRealtime)?.let {
                         (voice?.session ?: pending?.conversation ?: conversation?.invoke())
                             ?.recordCall(it)
                     }

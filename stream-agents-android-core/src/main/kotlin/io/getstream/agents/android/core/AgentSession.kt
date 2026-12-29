@@ -344,6 +344,9 @@ internal constructor(
      */
     public val approvals: StateFlow<List<ToolApprovalRequest>> = held.asStateFlow()
 
+    /** Whether [tool] is one of this session's tools and asks first ([AgentTool.approval]). */
+    @InternalAgentsApi public fun asksFirst(tool: String): Boolean = tools[tool]?.approval != null
+
     /**
      * Calls [handler] with every event of [kind], such as [AgentEvent.Kind.ToolCallFinished], on
      * the session's scope until the returned job is cancelled or the session closes. It is
