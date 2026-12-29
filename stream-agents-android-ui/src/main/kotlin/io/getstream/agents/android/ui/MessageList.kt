@@ -214,7 +214,13 @@ private fun MessageListContent(
 
     val thinking = status as? ThinkingStatus.Thinking
 
-    if (messages.isEmpty() && thinking == null && voiceCallRows.isEmpty()) {
+    // A row shows after its message, inside that message's item; one made before any message shows
+    // first, one waiting for a place shows at the end, and one whose message isn't loaded is
+    // hidden.
+    val callRows =
+        remember(messages, voiceCallRows) { arrangeVoiceCallRows(messages, voiceCallRows) }
+
+    if (messages.isEmpty() && thinking == null && callRows.isEmpty) {
         Column(modifier = modifier.fillMaxSize().composerInsetPadding(composerInset)) {
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -239,11 +245,6 @@ private fun MessageListContent(
         remember(messages) { messages.lastOrNull { it.role == MessageRole.Assistant }?.id }
     val latestUserId =
         remember(messages) { messages.lastOrNull { it.role == MessageRole.User }?.id }
-
-    // A row shows after its message, inside that message's item; one made before any message shows
-    // first, and one whose message isn't listed shows at the end.
-    val callRows =
-        remember(messages, voiceCallRows) { arrangeVoiceCallRows(messages, voiceCallRows) }
 
     val lastMessage = messages.lastOrNull()
     val isStreamingAssistantText =
@@ -434,7 +435,7 @@ private fun MessageListContent(
 
             if (activeThinking != null) {
                 item(key = "__agent_thinking__", contentType = "thinking") {
-                    val anythingAbove = messages.isNotEmpty() || voiceCallRows.isNotEmpty()
+                    val anythingAbove = messages.isNotEmpty() || !callRows.isEmpty
                     Box(Modifier.padding(top = if (anythingAbove) 16.dp else 0.dp)) {
                         AgentThinkingIndicator(thinking = activeThinking, since = thinkingSince)
                     }

@@ -120,14 +120,13 @@ class VoiceCallStatusTest {
     }
 
     @Test
-    fun `a row whose message is gone shows at the end`() {
+    fun `a row whose message isn't loaded is hidden`() {
         val messages = MutableStateFlow(listOf(user("u-1"), user("u-2")))
-        val rows = MutableStateFlow(listOf(VoiceCallRow(record("c-1"), anchorId = "gone")))
+        val rows = MutableStateFlow(listOf(VoiceCallRow(record("c-1"), anchorId = "older")))
         showList(messages, rows)
 
-        val last = compose.onNodeWithTag("u-2").getUnclippedBoundsInRoot()
-        val row = compose.onNodeWithText(Ended).getUnclippedBoundsInRoot()
-        assertTrue(row.top >= last.bottom, "row $row, last message $last")
+        compose.onNodeWithTag("u-2").assertExists()
+        compose.onNodeWithText(Ended).assertDoesNotExist()
     }
 
     @Test
