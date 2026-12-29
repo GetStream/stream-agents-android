@@ -280,12 +280,15 @@ public final class io/getstream/agents/android/voice/VoiceShapes {
 public final class io/getstream/agents/android/voice/VoiceState {
 	public static final field $stable I
 	public static final field Companion Lio/getstream/agents/android/voice/VoiceState$Companion;
+	public final fun chatOpened ()V
 	public final fun close ()V
 	public final fun decideTool (Ljava/lang/String;Z)V
 	public final fun end ()V
 	public final fun getAudioLevel ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getCaption ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getConnectedAt ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getError ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getHasWaitingInChat ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getPendingApproval ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getPhase ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getToolCalls ()Lkotlinx/coroutines/flow/StateFlow;
@@ -302,7 +305,9 @@ public final class io/getstream/agents/android/voice/VoiceState$Companion {
 	public final fun create (Lkotlinx/coroutines/CoroutineScope;Lkotlin/jvm/functions/Function1;)Lio/getstream/agents/android/voice/VoiceState;
 	public final fun forSession (Lkotlinx/coroutines/CoroutineScope;Lkotlinx/coroutines/flow/StateFlow;Landroid/content/Context;)Lio/getstream/agents/android/voice/VoiceState;
 	public static synthetic fun forSession$default (Lio/getstream/agents/android/voice/VoiceState$Companion;Lkotlinx/coroutines/CoroutineScope;Lkotlinx/coroutines/flow/StateFlow;Landroid/content/Context;ILjava/lang/Object;)Lio/getstream/agents/android/voice/VoiceState;
-	public final fun preview (Lio/getstream/agents/android/voice/CallConnectionState;ZZLio/getstream/agents/android/voice/VoiceCaption;Lio/getstream/agents/android/voice/VoiceToolApproval;Ljava/util/List;Lio/getstream/agents/android/voice/VoiceTrouble;Ljava/lang/Float;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;)Lio/getstream/agents/android/voice/VoiceState;
+	public final fun preview (Lio/getstream/agents/android/voice/CallConnectionState;ZZLio/getstream/agents/android/voice/VoiceCaption;Lio/getstream/agents/android/voice/VoiceToolApproval;Ljava/util/List;Lio/getstream/agents/android/voice/VoiceTrouble;Ljava/lang/Float;Ljava/lang/Long;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;)Lio/getstream/agents/android/voice/VoiceState;
+	public final synthetic fun preview (Lio/getstream/agents/android/voice/CallConnectionState;ZZLio/getstream/agents/android/voice/VoiceCaption;Lio/getstream/agents/android/voice/VoiceToolApproval;Ljava/util/List;Lio/getstream/agents/android/voice/VoiceTrouble;Ljava/lang/Float;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;)Lio/getstream/agents/android/voice/VoiceState;
+	public static synthetic fun preview$default (Lio/getstream/agents/android/voice/VoiceState$Companion;Lio/getstream/agents/android/voice/CallConnectionState;ZZLio/getstream/agents/android/voice/VoiceCaption;Lio/getstream/agents/android/voice/VoiceToolApproval;Ljava/util/List;Lio/getstream/agents/android/voice/VoiceTrouble;Ljava/lang/Float;Ljava/lang/Long;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lio/getstream/agents/android/voice/VoiceState;
 	public static synthetic fun preview$default (Lio/getstream/agents/android/voice/VoiceState$Companion;Lio/getstream/agents/android/voice/CallConnectionState;ZZLio/getstream/agents/android/voice/VoiceCaption;Lio/getstream/agents/android/voice/VoiceToolApproval;Ljava/util/List;Lio/getstream/agents/android/voice/VoiceTrouble;Ljava/lang/Float;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lio/getstream/agents/android/voice/VoiceState;
 }
 
