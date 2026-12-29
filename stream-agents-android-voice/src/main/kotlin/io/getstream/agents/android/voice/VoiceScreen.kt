@@ -33,6 +33,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -43,6 +44,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -157,33 +160,47 @@ public fun VoiceScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // The glow area: the indicator, with what the call needs from the person under it,
-                // centred in the room the captions leave.
+                // centred in the room the captions leave. What the call needs is measured first and
+                // scrolls when it is taller than the room; the indicator shrinks into what is left.
                 Column(
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    VoiceIndicatorSlot(
-                        state = state,
-                        readAudioLevel = readAudioLevel,
-                        factory = factory,
-                        visual = visual,
-                        colors = indicatorColors,
-                        listeningColors = listeningColors,
-                    )
-
-                    if (permissionDenied) {
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.stream_ai_voice_mic_permission_required),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = currentStreamAITokens().error,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    Box(
+                        modifier = Modifier.weight(1f, fill = false),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        VoiceIndicatorSlot(
+                            state = state,
+                            readAudioLevel = readAudioLevel,
+                            factory = factory,
+                            visual = visual,
+                            colors = indicatorColors,
+                            listeningColors = listeningColors,
                         )
                     }
 
-                    VoiceFeedbackSlot(state = state, factory = factory)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (permissionDenied) {
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text =
+                                    stringResource(
+                                        R.string.stream_ai_voice_mic_permission_required
+                                    ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = currentStreamAITokens().error,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
+
+                        VoiceFeedbackSlot(state = state, factory = factory)
+                    }
                 }
 
                 VoiceCaptionsSlot(state = state, factory = factory)
@@ -350,7 +367,9 @@ public fun VoiceToolApprovalCard(
 
 /**
  * Audio-reactive voice visualization backed by Stream's [VoiceGlow] and [VoiceWave], paired with a
- * smooth animated status label.
+ * smooth animated status label. Without the label ([showStatusLabel] false) the visual still
+ * reports the status ("Listening", "Speaking"…) to TalkBack as a polite live region, without
+ * showing it.
  */
 @Composable
 public fun VoiceIndicator(
