@@ -38,6 +38,7 @@ class AgentSessionScreenOverloadsTest {
             onReturnToCall = {},
         )
         AgentSessionScreen(state = state, onReturnToCall = null)
+        AgentSessionScreen(state, suggestions = listOf("x"), onReturnToCall = {})
     }
 
     @Test

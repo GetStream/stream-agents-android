@@ -421,6 +421,7 @@ public fun AgentSessionScreen(
     contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
     containerColor: Color = MaterialTheme.colorScheme.background,
     ui: AIUIHost? = null,
+    onReturnToCall: (() -> Unit)? = null,
 ) {
     val cards = remember(suggestions) { suggestions.map { Suggestion(title = it) } }
     AgentSessionScreen(
@@ -432,6 +433,34 @@ public fun AgentSessionScreen(
         contentWindowInsets = contentWindowInsets,
         containerColor = containerColor,
         ui = ui,
+        onReturnToCall = onReturnToCall,
+    )
+}
+
+/** Kept for binary compatibility with the version of plain prompts without `onReturnToCall`. */
+@Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+@JvmName("AgentSessionScreenWithPrompts")
+@Composable
+public fun AgentSessionScreen(
+    state: AgentSessionState,
+    modifier: Modifier = Modifier,
+    showToolCalls: Boolean = true,
+    suggestions: List<String>,
+    componentFactory: AgentSessionComponentFactory? = null,
+    contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
+    containerColor: Color = MaterialTheme.colorScheme.background,
+    ui: AIUIHost? = null,
+) {
+    AgentSessionScreen(
+        state = state,
+        modifier = modifier,
+        showToolCalls = showToolCalls,
+        suggestions = suggestions,
+        componentFactory = componentFactory,
+        contentWindowInsets = contentWindowInsets,
+        containerColor = containerColor,
+        ui = ui,
+        onReturnToCall = null,
     )
 }
 
