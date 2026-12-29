@@ -15,6 +15,7 @@
  */
 
 @file:Suppress("MagicNumber")
+@file:OptIn(InternalAgentsApi::class)
 
 package io.getstream.agents.android.ui
 
@@ -29,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import io.getstream.agents.android.core.InternalAgentsApi
 
 /**
  * The most recent microphone levels, from 0 to 1, keeping at most [capacity]. Older ones are

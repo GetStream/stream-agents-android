@@ -15,6 +15,7 @@
  */
 
 @file:Suppress("MagicNumber")
+@file:OptIn(InternalAgentsApi::class)
 
 package io.getstream.agents.android.ui
 
@@ -140,6 +141,7 @@ import com.mikepenz.markdown.model.BulletHandler
 import com.mikepenz.markdown.model.MarkdownTypography
 import com.mikepenz.markdown.model.markdownPadding
 import com.mikepenz.markdown.model.rememberMarkdownState
+import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.ui.internal.DefaultLinkSchemes
 import io.getstream.agents.android.ui.internal.isOpenableLink
 import kotlinx.coroutines.delay

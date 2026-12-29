@@ -15,6 +15,7 @@
  */
 
 @file:Suppress("MagicNumber")
+@file:OptIn(InternalAgentsApi::class)
 
 package io.getstream.agents.android.ui
 
@@ -25,6 +26,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import io.getstream.agents.android.core.InternalAgentsApi
 import java.util.WeakHashMap
 
 /**
@@ -32,36 +34,47 @@ import java.util.WeakHashMap
  *
  * Elevation 3 is two shadow layers: [shadowElevation3] (y 4, blur 12) under
  * [shadowElevation3Ambient] (y 2, blur 6). [shadowColor] tints the system elevation shadows.
- * [reasoningRule] is the same colour as [textDisabled].
+ * [reasoningRule] is the same colour as [textDisabled]. [borderSubtle] is translucent;
+ * [borderSubtleSolid] is the opaque border of the same weight. Text and icons on
+ * [buttonDestructive] use [textOnDestructive].
+ *
+ * Made by the SDK only, for Stream's companion modules; read the active set with
+ * [currentStreamAITokens].
  */
+@InternalAgentsApi
 @Immutable
-internal data class StreamAITokens(
-    val textPrimary: Color,
-    val textSecondary: Color,
-    val textTertiary: Color,
-    val textDisabled: Color,
-    val accent: Color,
-    val textOnAccent: Color,
-    val backgroundApp: Color,
-    val backgroundElevation1: Color,
-    val buttonSecondaryBackground: Color,
-    val disabledBackground: Color,
-    val surfaceCard: Color,
-    val borderDefault: Color,
-    val borderSubtle: Color,
-    val inverseBackground: Color,
-    val inverseText: Color,
-    val inverseBorder: Color,
-    val userMessageBackground: Color,
-    val userMessageText: Color,
-    val suggestionIconTile: Color,
-    val reasoningRule: Color,
-    val spinnerArc: Color,
-    val error: Color,
-    val shadowElevation2: Color,
-    val shadowElevation3: Color,
-    val shadowElevation3Ambient: Color,
-    val shadowColor: Color,
+public data class StreamAITokens(
+    public val textPrimary: Color,
+    public val textSecondary: Color,
+    public val textTertiary: Color,
+    public val textDisabled: Color,
+    public val accent: Color,
+    public val textOnAccent: Color,
+    public val backgroundApp: Color,
+    public val backgroundElevation1: Color,
+    public val buttonSecondaryBackground: Color,
+    public val disabledBackground: Color,
+    public val surfaceCard: Color,
+    public val borderDefault: Color,
+    public val borderSubtle: Color,
+    public val inverseBackground: Color,
+    public val inverseText: Color,
+    public val inverseBorder: Color,
+    public val userMessageBackground: Color,
+    public val userMessageText: Color,
+    public val suggestionIconTile: Color,
+    public val reasoningRule: Color,
+    public val spinnerArc: Color,
+    public val error: Color,
+    public val shadowElevation2: Color,
+    public val shadowElevation3: Color,
+    public val shadowElevation3Ambient: Color,
+    public val shadowColor: Color,
+    public val surfaceSubtle: Color,
+    public val buttonDestructive: Color,
+    public val textOnDestructive: Color,
+    public val scrim: Color,
+    public val borderSubtleSolid: Color,
 )
 
 /** Token sets for the default schemes, and a derivation for any other scheme. */
@@ -94,6 +107,11 @@ internal object StreamAITokenDefaults {
             shadowElevation3 = Color.Black.copy(alpha = 0.11f),
             shadowElevation3Ambient = Color.Black.copy(alpha = 0.07f),
             shadowColor = Color.Black.copy(alpha = 0.45f),
+            surfaceSubtle = Color(0xFFF6F8FA),
+            buttonDestructive = Color(0xFFD90D10),
+            textOnDestructive = Color(0xFFFFFFFF),
+            scrim = Color(0x801A1B25),
+            borderSubtleSolid = Color(0xFFEBEEF1),
         )
 
     val Dark: StreamAITokens =
@@ -124,6 +142,11 @@ internal object StreamAITokenDefaults {
             shadowElevation3 = Color.Black.copy(alpha = 0.32f),
             shadowElevation3Ambient = Color.Black.copy(alpha = 0.22f),
             shadowColor = Color.Black,
+            surfaceSubtle = Color(0xFF1C1C1C),
+            buttonDestructive = Color(0xFFFC526A),
+            textOnDestructive = Color(0xFFFFFFFF),
+            scrim = Color(0xBF000000),
+            borderSubtleSolid = Color(0xFF323232),
         )
 
     /** Derives tokens from [scheme] so a custom brand keeps its own colours. */
@@ -158,6 +181,11 @@ internal object StreamAITokenDefaults {
             shadowElevation3 = Color.Black.copy(alpha = if (dark) 0.32f else 0.11f),
             shadowElevation3Ambient = Color.Black.copy(alpha = if (dark) 0.22f else 0.07f),
             shadowColor = if (dark) Color.Black else Color.Black.copy(alpha = 0.45f),
+            surfaceSubtle = scheme.surfaceContainerLow,
+            buttonDestructive = scheme.error,
+            textOnDestructive = scheme.onError,
+            scrim = scheme.scrim.copy(alpha = if (dark) 0.75f else 0.5f),
+            borderSubtleSolid = scheme.outlineVariant,
         )
     }
 }
@@ -188,3 +216,12 @@ internal fun cachedTokensFor(scheme: ColorScheme): StreamAITokens =
 @Composable
 @ReadOnlyComposable
 internal fun streamAITokens(): StreamAITokens = cachedTokensFor(MaterialTheme.colorScheme)
+
+/**
+ * The active tokens, resolved from [MaterialTheme.colorScheme] as the AI components resolve them,
+ * for Stream's companion modules.
+ */
+@InternalAgentsApi
+@Composable
+@ReadOnlyComposable
+public fun currentStreamAITokens(): StreamAITokens = streamAITokens()

@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.ui
 
 import android.Manifest
@@ -66,6 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import io.getstream.agents.android.core.AgentsException
+import io.getstream.agents.android.core.InternalAgentsApi
 import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException

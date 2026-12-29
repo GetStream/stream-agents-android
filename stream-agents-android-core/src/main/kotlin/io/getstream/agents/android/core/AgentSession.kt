@@ -275,6 +275,38 @@ internal constructor(
      */
     @InternalAgentsApi @Volatile public var cameraFrames: CameraFrames? = null
 
+    private val attached = MutableStateFlow<ActiveVoiceCall?>(null)
+    private val recorded = MutableStateFlow<List<VoiceCallRecord>>(emptyList())
+
+    /**
+     * This device's call on the conversation while it is joined, or null. [isOnCall] says whether
+     * the agent is on a call from any device, this one included.
+     */
+    public val activeCall: StateFlow<ActiveVoiceCall?> = attached.asStateFlow()
+
+    /** The calls this device had on the conversation, oldest first. Not stored by the router. */
+    public val voiceCalls: StateFlow<List<VoiceCallRecord>> = recorded.asStateFlow()
+
+    /** Shows [call] as [activeCall], in place of any call shown before. */
+    @InternalAgentsApi
+    public fun attachCall(call: ActiveVoiceCall) {
+        attached.value = call
+    }
+
+    /**
+     * Clears [activeCall] only while it is still [call], so a stale leave can't drop a newer call.
+     */
+    @InternalAgentsApi
+    public fun detachCall(call: ActiveVoiceCall) {
+        attached.compareAndSet(call, null)
+    }
+
+    /** Adds [record] to [voiceCalls], after the ones before it. */
+    @InternalAgentsApi
+    public fun recordCall(record: VoiceCallRecord) {
+        recorded.update { it + record }
+    }
+
     /** The session the router opened, as [update] last left it. */
     @Volatile
     public var session: Session = session
