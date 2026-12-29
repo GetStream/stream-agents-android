@@ -493,6 +493,12 @@ private class LiveVoiceController(
     /** The leave under way, which a start waits for. */
     private var leaving: Job? = null
 
+    /**
+     * The approvals the chat asked for before this start's call, which hanging up leaves for the
+     * chat to answer. Under [lock].
+     */
+    private var chatApprovals: Set<String> = emptySet()
+
     /** Guards [activeVoice] against a start setting it while a leave or another start takes it. */
     private val lock = Any()
 
@@ -526,6 +532,7 @@ private class LiveVoiceController(
             previous = recorder.takeIf { failed != null }
             shownBefore = previous?.leaving()
             recorder = recording
+            chatApprovals = emptySet()
         }
         if (shownBefore != null) failed?.session?.detachCall(shownBefore)
         val before = leaving
@@ -576,6 +583,7 @@ private class LiveVoiceController(
                 synchronized(lock) {
                     ensureActive()
                     activeVoice = voice
+                    chatApprovals = voice.session.approvals.value.mapTo(HashSet()) { it.id }
                 }
 
                 // The tools the agent calls on the call. Those of what was said before it, in
@@ -830,6 +838,7 @@ private class LiveVoiceController(
         val endedAt = Clock.System.now()
         val endedAtRealtime = SystemClock.elapsedRealtime()
         val pending: Starting?
+        val raisedBefore: Set<String>
         val joined: VoiceSession?
         val recording: VoiceCallRecorder?
         val call: ActiveVoiceCall?
@@ -842,10 +851,14 @@ private class LiveVoiceController(
             recording = recorder
             recorder = null
             call = recording?.leaving()
+            raisedBefore = chatApprovals
+            chatApprovals = emptySet()
         }
-        // The approval the call screen shows is declined before the call is left. Ending the
+        // The approval the call screen shows is declined before the call is left, unless the chat
+        // asked for it before the call: the person may hang up to answer it there. Ending the
         // session for everyone settles it anyway.
-        val declined = if (endForAll) null else pendingApprovalFlow.value?.id
+        val declined =
+            if (endForAll) null else pendingApprovalFlow.value?.id?.takeIf { it !in raisedBefore }
         // Off the session at once, not after the leave's network round trip.
         if (call != null) joined?.session?.detachCall(call)
         connectedAtFlow.value = null

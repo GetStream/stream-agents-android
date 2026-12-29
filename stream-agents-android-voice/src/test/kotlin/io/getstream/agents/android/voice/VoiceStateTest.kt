@@ -761,6 +761,49 @@ class VoiceStateTest {
             )
         }
 
+    @Test
+    fun `hanging up leaves an approval the chat asked for before the call to the chat`() =
+        onRouter { router, agents, scope ->
+            val refund =
+                AgentTool(
+                    "issue_refund",
+                    "Refund an order.",
+                    approval = AgentTool.Approval("Refund it?"),
+                ) {
+                    "refunded"
+                }
+            val state =
+                VoiceState.createInternal(scope) {
+                    val voice =
+                        VoiceSession.start(
+                            ContextWrapper(null),
+                            agents,
+                            SessionOptions(tools = listOf(refund)),
+                        )
+                    // Asked in the chat before the call was handed over.
+                    until { voice.session.isConnected.value }
+                    router.script.send(
+                        Script.Send(
+                            """{"type":"tool_call","id":"c0","name":"issue_refund","arguments":"{}","request_id":"r0","turn_id":"t0"}"""
+                        )
+                    )
+                    until { voice.session.approvals.value.isNotEmpty() }
+                    voice
+                }
+
+            state.start()
+            until { state.pendingApproval.value?.id == "c0" }
+
+            state.hangUp()
+
+            until { router.socketsClosed.isNotEmpty() }
+            val frames = generateSequence { router.sent.tryReceive().getOrNull() }.toList()
+            assertTrue(
+                frames.none { JSONObject(it).optString("type") == "tool_approval" },
+                "declined: $frames",
+            )
+        }
+
     /** Runs [test] against a router answering every request with a session on a call. */
     private fun onRouter(test: suspend (TestRouter, StreamAgents, CoroutineScope) -> Unit) =
         runBlocking {
