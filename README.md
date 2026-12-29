@@ -12,7 +12,7 @@
 
 ![stream-agents-android-core](https://img.shields.io/badge/stream--agents--android--core-0.50%20MB-lightgreen)
 ![stream-agents-android-ui](https://img.shields.io/badge/stream--agents--android--ui-1.46%20MB-lightgreen)
-![stream-agents-android-voice](https://img.shields.io/badge/stream--agents--android--voice-6.08%20MB-lightgreen)
+![stream-agents-android-voice](https://img.shields.io/badge/stream--agents--android--voice-6.15%20MB-lightgreen)
 ![stream-agents-android-openui](https://img.shields.io/badge/stream--agents--android--openui-0.76%20MB-lightgreen)
 ![stream-agents-android-a2ui](https://img.shields.io/badge/stream--agents--android--a2ui-0.47%20MB-lightgreen)
 
