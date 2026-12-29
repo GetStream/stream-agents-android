@@ -390,14 +390,12 @@ internal class PiccoloEvents(
                 message = "The call ended ($code)",
                 isRetryable = false,
             )
-        synchronized(this) {
-            val previous = retire(cause)
-            if (!normal && previous.isActive) {
-                Log.w(TAG, "Piccolo call refused: code=$code, transport=${transport() ?: "none"}")
-            }
-            if (previous == SfuConnection.Connected) {
-                end.trySend(cause.takeIf { !normal })
-            }
+        val previous = retire(cause)
+        if (!normal && previous.isActive) {
+            Log.w(TAG, "Piccolo call refused: code=$code, transport=${transport() ?: "none"}")
+        }
+        if (previous == SfuConnection.Connected) {
+            end.trySend(cause.takeIf { !normal })
         }
     }
 
@@ -407,33 +405,29 @@ internal class PiccoloEvents(
         networkWaitMs: Long = SfuCall.OFFLINE_LIMIT_MS,
     ) {
         val cause = IOException("The call lost its connection ($code)")
-        synchronized(this) {
-            val failure =
-                if (phase == SfuConnection.Joining && migratingFrom != null) {
-                    DrainingEdgeException(migratingFrom, cause)
-                } else {
-                    cause
-                }
-            val previous = retire(failure, SfuConnection.Failed(cause))
-            if (previous.isActive) {
-                Log.w(
-                    TAG,
-                    "Piccolo connection lost: code=$code, transport=${transport() ?: "none"}",
-                )
+        val previous =
+            synchronized(this) {
+                val failure =
+                    if (phase == SfuConnection.Joining && migratingFrom != null) {
+                        DrainingEdgeException(migratingFrom, cause)
+                    } else {
+                        cause
+                    }
+                retire(failure, SfuConnection.Failed(cause))
             }
-            if (previous == SfuConnection.Connected) {
-                rejoin.trySend(
-                    RejoinSignal(
-                        cause = cause,
-                        migratingFrom = migratingFrom,
-                        networkWaitMs = networkWaitMs,
-                        networkFailure =
-                            code == "offline" ||
-                                code == "transport_failed" ||
-                                code == "unavailable",
-                    )
+        if (previous.isActive) {
+            Log.w(TAG, "Piccolo connection lost: code=$code, transport=${transport() ?: "none"}")
+        }
+        if (previous == SfuConnection.Connected) {
+            rejoin.trySend(
+                RejoinSignal(
+                    cause = cause,
+                    migratingFrom = migratingFrom,
+                    networkWaitMs = networkWaitMs,
+                    networkFailure =
+                        code == "offline" || code == "transport_failed" || code == "unavailable",
                 )
-            }
+            )
         }
     }
 
