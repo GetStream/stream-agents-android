@@ -17,7 +17,6 @@
 package io.getstream.agents.android.voice
 
 import io.getstream.agents.android.core.ActiveVoiceCall
-import io.getstream.agents.android.core.AgentsException
 import io.getstream.agents.android.core.VoiceCallRecord
 import java.util.UUID
 import kotlin.time.Duration
@@ -66,24 +65,20 @@ internal class VoiceCallRecorder {
     }
 
     /**
-     * The call failed with [cause]: the call to take off and the record to make, each null when
-     * there is none. A call that connected and then ended, on another device or by the agent, or
-     * whose session ended ([AgentsException.Configuration]) is [VoiceCallRecord.Outcome.Ended];
-     * anything else is [VoiceCallRecord.Outcome.Failed]. Only the first failure is recorded, and
-     * none once the call is being left, which records it then.
+     * The call failed, and is no longer joined: the call to take off and the record to make, each
+     * null when there is none. A call that connected is [VoiceCallRecord.Outcome.Ended] with its
+     * length, however it ended after that; one that never connected is
+     * [VoiceCallRecord.Outcome.Failed]. Only the first failure is recorded, and none once the call
+     * is being left, which records it then.
      */
     @Synchronized
-    fun failed(cause: Throwable, endedAt: Instant, now: Long): Ending {
+    fun failed(endedAt: Instant, now: Long): Ending {
         val shown = call.also { call = null }
         if (leaving || recorded) return Ending(shown, null)
         recorded = true
         val since = connectedAt
         val outcome =
-            if (since != null && cause is AgentsException.Configuration) {
-                VoiceCallRecord.Outcome.Ended
-            } else {
-                VoiceCallRecord.Outcome.Failed
-            }
+            if (since != null) VoiceCallRecord.Outcome.Ended else VoiceCallRecord.Outcome.Failed
         return Ending(shown, record(endedAt, since?.let { (now - it).milliseconds }, outcome))
     }
 

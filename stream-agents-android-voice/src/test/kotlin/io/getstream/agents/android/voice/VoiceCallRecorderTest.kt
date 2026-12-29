@@ -17,9 +17,7 @@
 package io.getstream.agents.android.voice
 
 import io.getstream.agents.android.core.ActiveVoiceCall
-import io.getstream.agents.android.core.AgentsException
 import io.getstream.agents.android.core.VoiceCallRecord.Outcome
-import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -60,11 +58,11 @@ class VoiceCallRecorderTest {
     fun `a failed call is recorded once as failed, and leaving it afterwards adds nothing`() {
         val recorder = VoiceCallRecorder()
 
-        val record = assertNotNull(recorder.failed(IOException("no route"), endedAt, 2_000L).record)
+        val record = assertNotNull(recorder.failed(endedAt, 2_000L).record)
         assertEquals(Outcome.Failed, record.outcome)
         assertNull(record.duration)
 
-        assertNull(recorder.failed(IOException("again"), endedAt, 3_000L).record)
+        assertNull(recorder.failed(endedAt, 3_000L).record)
         assertNull(recorder.left(endedAt, 4_000L))
     }
 
@@ -79,41 +77,19 @@ class VoiceCallRecorderTest {
     }
 
     @Test
-    fun `a connected call that the agent or another device ended is recorded as ended with its length`() {
+    fun `a connected call is recorded as ended with its length however it ended`() {
         val recorder = VoiceCallRecorder()
         recorder.connected(at = 1_000L, ::call)
 
-        val ending =
-            recorder.failed(AgentsException.Configuration("the call has ended"), endedAt, 11_000L)
+        val record = assertNotNull(recorder.failed(endedAt, 11_000L).record)
 
-        val record = assertNotNull(ending.record)
         assertEquals(Outcome.Ended, record.outcome)
         assertEquals(10.seconds, record.duration)
     }
 
     @Test
-    fun `a connected call whose socket or connection was lost is recorded as failed`() {
-        val lost =
-            listOf(
-                AgentsException.Transport(IOException("call lost")),
-                AgentsException.SocketClosed(1006, ""),
-            )
-        for (cause in lost) {
-            val recorder = VoiceCallRecorder()
-            recorder.connected(at = 1_000L, ::call)
-
-            val record = assertNotNull(recorder.failed(cause, endedAt, 6_000L).record)
-
-            assertEquals(Outcome.Failed, record.outcome, "$cause")
-            assertEquals(5.seconds, record.duration, "$cause")
-        }
-    }
-
-    @Test
     fun `a call that ended before it connected is recorded as failed`() {
-        val ending =
-            VoiceCallRecorder()
-                .failed(AgentsException.Configuration("this session has ended"), endedAt, 1_000L)
+        val ending = VoiceCallRecorder().failed(endedAt, 1_000L)
 
         assertEquals(Outcome.Failed, ending.record?.outcome)
         assertNull(ending.record?.duration)
@@ -135,8 +111,7 @@ class VoiceCallRecorderTest {
         val recorder = VoiceCallRecorder()
         val shown = assertNotNull(recorder.connected(at = 1_000L, ::call))
 
-        val ending =
-            recorder.failed(AgentsException.Transport(IOException("lost")), endedAt, 2_000L)
+        val ending = recorder.failed(endedAt, 2_000L)
 
         assertSame(shown, ending.detach)
         assertNull(recorder.connected(at = 3_000L, ::call))
@@ -149,7 +124,7 @@ class VoiceCallRecorderTest {
         recorder.connected(at = 1_000L, ::call)
         recorder.leaving()
 
-        assertNull(recorder.failed(IOException("lost"), endedAt, 2_000L).record)
+        assertNull(recorder.failed(endedAt, 2_000L).record)
         assertEquals(Outcome.Ended, recorder.left(endedAt, 3_000L)?.outcome)
     }
 
