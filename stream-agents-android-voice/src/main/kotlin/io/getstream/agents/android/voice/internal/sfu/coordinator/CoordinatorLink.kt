@@ -24,8 +24,8 @@ import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * What the SFU client reads from a socket to Stream's coordinator: the connection id a join names
- * itself with, and the call ending. The socket is the app's one Stream client, connected for chat
- * and video, so this client opens none of its own.
+ * itself with, and the call ending. The socket is the app's one Stream client, connected for video
+ * too when the app has calls, so this client opens none of its own.
  */
 internal interface CoordinatorLink {
     /** The socket's connection id while it is connected, else null. */

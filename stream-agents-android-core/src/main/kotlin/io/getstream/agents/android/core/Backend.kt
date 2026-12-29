@@ -597,11 +597,12 @@ public class Backend(
 
     /**
      * The connection id of the Stream Chat socket built here for the current key and user, while it
-     * is connected, or null. With [calls] that socket is connected for video too, so a call joined
-     * from this device can name it. Never opens one, and never waits for one opening.
+     * is connected for video too, as it is with [calls], so a call joined from this device can name
+     * it; else null. Never opens one, and never waits for one opening.
      */
     @InternalAgentsApi
     public fun coordinatorConnectionId(): String? {
+        if (!calls) return null
         val who = identity ?: return null
         val entry = synchronized(built) { built["chat:$apiKey:${who.user.id}"] } ?: return null
         val opening = entry.opening
