@@ -20,6 +20,7 @@ import android.util.Log
 import io.getstream.agents.android.voice.internal.sfu.coordinator.CoordinatorJoin
 import io.getstream.agents.android.voice.internal.sfu.coordinator.JoinCredentials
 import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
+import io.getstream.piccolo.CallEvent
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
@@ -348,6 +349,34 @@ class PiccoloLinkTest {
         assertTrue(audio.isMuted)
         link.assertDrained()
         link.leave()
+    }
+
+    @Test
+    fun `an overflow that lost no mute asks for a fresh join and leaves the person unmuted`() =
+        runTest {
+            val audio = TestConnection()
+            val link = link(audio)
+            var remoteMutes = 0
+            link.onRemoteMute = { remoteMutes++ }
+            link.start()
+            audio.events.error("event_overflow", mayHideMute = false)
+            assertEquals(0, remoteMutes)
+            assertNull(link.awaitRejoin().migratingFrom)
+            link.assertDrained()
+            link.leave()
+        }
+
+    @Test
+    fun `only an overflow known to have kept every critical event cannot hide a mute`() {
+        val lossless = "event queue overflowed; fetch snapshot to resync state"
+        val critical =
+            "event queue overflowed (1 critical event(s) dropped); fetch snapshot to resync state"
+        fun overflow(message: String, raw: String) = CallEvent.Error("event_overflow", message, raw)
+        assertFalse(overflow(lossless, "{}").mayHideMute())
+        assertTrue(overflow(critical, "{}").mayHideMute())
+        // The Kotlin queue says the same words, without JSON, once it dropped a critical event.
+        assertTrue(overflow(lossless, "").mayHideMute())
+        assertTrue(overflow("reworded", "{}").mayHideMute())
     }
 
     @Test
