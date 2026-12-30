@@ -24,7 +24,7 @@ dependencyResolutionManagement {
         mavenCentral()
         exclusiveContent {
             forRepository {
-                maven("https://raw.githubusercontent.com/GetStream/PiccoloRTC/maven")
+                maven("https://snapshots.stream-io-repo.com")
             }
             filter { includeModule("io.getstream.piccolo", "piccolo") }
         }

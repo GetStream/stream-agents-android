@@ -172,14 +172,14 @@ dependencies {
 The UI and voice modules bring Material 3 and the rest of Compose. The app declares `INTERNET` in its manifest. For voice it also declares, and asks for at runtime, `POST_NOTIFICATIONS` (without it the call's notification is not shown on Android 13 and later), `BLUETOOTH_CONNECT` (without it a Bluetooth headset is not used on Android 12 and later) and, to show the agent the camera, `CAMERA`; `VoiceScreen` asks for the microphone itself.
 
 Default WebRTC calls need no extra dependency or repository. To opt in to
-`VoiceSignaling.Piccolo`, add `implementation("io.getstream.piccolo:piccolo:2.1.5")`
+`VoiceSignaling.Piccolo`, add `implementation("io.getstream.piccolo:piccolo:2.1.5-SNAPSHOT")`
 to your app and scope the repository in `settings.gradle.kts` under
 `dependencyResolutionManagement.repositories` as follows.
 
 ```kotlin
 exclusiveContent {
     forRepository {
-        maven("https://raw.githubusercontent.com/GetStream/PiccoloRTC/maven")
+        maven("https://snapshots.stream-io-repo.com")
     }
     filter { includeModule("io.getstream.piccolo", "piccolo") }
 }
