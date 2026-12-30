@@ -355,16 +355,7 @@ internal class PiccoloEvents(
                         while (network.awaitOnline(VoiceCall.OFFLINE_LIMIT_MS)) {
                             delay(NetworkSignal.POLL_MS)
                         }
-                        val self = coroutineContext[Job]
-                        val expired =
-                            synchronized(this@PiccoloEvents) {
-                                self === deadline &&
-                                    self?.isActive == true &&
-                                    this@PiccoloEvents.isActive
-                            }
-                        if (expired) {
-                            lost("offline", networkWaitMs = 0)
-                        }
+                        lost("offline", networkWaitMs = 0, watcher = coroutineContext[Job])
                     }
                     .also { deadline = it }
             }
@@ -430,14 +421,19 @@ internal class PiccoloEvents(
         }
     }
 
+    /**
+     * A [watcher] counts only while it is the current one: an attachment may just have ended it.
+     */
     fun lost(
         code: String,
         migratingFrom: String? = null,
         networkWaitMs: Long = VoiceCall.OFFLINE_LIMIT_MS,
+        watcher: Job? = null,
     ) {
         val cause = IOException("The call lost its connection ($code)")
         val previous =
             synchronized(this) {
+                if (watcher != null && (watcher !== deadline || !watcher.isActive)) return
                 val failure =
                     if (phase == PiccoloPhase.Joining && migratingFrom != null) {
                         DrainingEdgeException(migratingFrom, cause)
@@ -615,7 +611,7 @@ internal fun CallEvent.Error.mayHideMute(): Boolean =
 internal fun JoinCredentials.piccoloAddress(): String =
     address(wsEndpoint)
         ?: address(sfuUrl)
-        ?: throw SfuJoinException(null, null, "The SFU has no valid address")
+        ?: throw SfuJoinException(null, null, "The SFU has no valid address", isRetryable = false)
 
 private fun address(endpoint: String): String? {
     val uri =

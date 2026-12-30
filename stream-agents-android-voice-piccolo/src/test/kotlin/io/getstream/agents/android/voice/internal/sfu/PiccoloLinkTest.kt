@@ -93,7 +93,9 @@ class PiccoloLinkTest {
             assertEquals(expected, credentials(url).piccoloAddress())
         }
         assertEquals("[::1]:443", credentials("ftp://bad", "https://[::1]/twirp").piccoloAddress())
-        assertFailsWith<SfuJoinException> { credentials("ws://", "/path").piccoloAddress() }
+        val invalid =
+            assertFailsWith<SfuJoinException> { credentials("ws://", "/path").piccoloAddress() }
+        assertFalse(invalid.isRetryable)
     }
 
     @Test
