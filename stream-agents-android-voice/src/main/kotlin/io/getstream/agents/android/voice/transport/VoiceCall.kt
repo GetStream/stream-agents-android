@@ -16,11 +16,26 @@
 
 package io.getstream.agents.android.voice.transport
 
+import io.getstream.agents.android.core.InternalAgentsApi
 import kotlinx.coroutines.flow.Flow
 
 /** One connection to a voice call, from the coordinator join through teardown. */
-internal interface VoiceCall : VoiceCallEvents {
-    suspend fun join(
+@InternalAgentsApi
+public interface VoiceCall {
+    /** The participants speaking now, by whether each is this device (`true`) or not. */
+    public val speakers: Flow<List<Boolean>>
+
+    /** One item once the call is over for this device, with why when it did not end normally. */
+    public val ended: Flow<Throwable?>
+
+    /** One item once this connection cannot come back by itself and the call needs a new join. */
+    public val needsRejoin: Flow<RejoinSignal>
+
+    /**
+     * Joins [callType]:[callId], creating it first when [create], and returns once the call is
+     * connected. Throws what stopped it. Joins once.
+     */
+    public suspend fun join(
         callType: String,
         callId: String,
         create: Boolean,
@@ -28,31 +43,48 @@ internal interface VoiceCall : VoiceCallEvents {
         migratingFrom: String? = null,
     )
 
-    fun setMuted(muted: Boolean)
+    /** Mutes or unmutes this device. Before the join it says how the call starts. */
+    public fun setMuted(muted: Boolean)
 
-    fun commit() {}
+    /** The session took this joined call as its own. */
+    public fun commit()
 
-    fun abandon()
+    /** Gives up a join under way, without waiting for it. */
+    public fun abandon()
 
-    suspend fun leave(reason: String = "user")
+    /** Leaves the call and frees everything it holds. */
+    public suspend fun leave(reason: String = "user")
 
-    // WebRTC meters tracks and microphone samples in the session.
-    fun agentLevel(): Float? = null
+    /** The agent's recent level from 0 to 1, or null while quiet. */
+    public fun agentLevel(): Float?
 
-    fun personLevel(): Float? = null
+    /** The microphone's recent level from 0 to 1, or null while quiet. */
+    public fun personLevel(): Float?
+
+    public companion object {
+        /** The level from which the agent is heard. */
+        public const val AGENT_AUDIBLE: Float = 0.04f
+
+        /** The level from which the person at this device is heard. */
+        public const val PERSON_AUDIBLE: Float = 0.02f
+
+        /**
+         * How long a call that lost its connection waits for a network before it gives up, as
+         * Stream Video leaves a call after 30 s disconnected.
+         */
+        public const val OFFLINE_LIMIT_MS: Long = 30_000
+    }
 }
 
-/** Signals consumed by the session once the call has joined. */
-internal interface VoiceCallEvents {
-    val speakers: Flow<List<Boolean>>
-    val ended: Flow<Throwable?>
-    val needsRejoin: Flow<RejoinSignal>
-}
-
-/** Why a new join is needed and which edge the coordinator should avoid. */
-internal data class RejoinSignal(
-    val cause: Throwable,
-    val migratingFrom: String? = null,
-    val networkWaitMs: Long = 0L,
-    val networkFailure: Boolean = false,
+/**
+ * Why a new join is needed, and how to make it: which edge the coordinator should avoid
+ * ([migratingFrom]), how long to wait for a network first, and whether the connections the app's
+ * HTTP client keeps may be dead ([dropConnections]).
+ */
+@InternalAgentsApi
+public class RejoinSignal(
+    public val cause: Throwable,
+    public val migratingFrom: String? = null,
+    public val networkWaitMs: Long = 0L,
+    public val dropConnections: Boolean = false,
 )

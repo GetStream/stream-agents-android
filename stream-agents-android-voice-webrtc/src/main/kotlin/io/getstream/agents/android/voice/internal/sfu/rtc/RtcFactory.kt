@@ -14,11 +14,14 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice.internal.sfu.rtc
 
 import android.content.Context
 import android.media.AudioAttributes
-import io.getstream.agents.android.voice.internal.sfu.coordinator.IceServerDto
+import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.voice.transport.IceServerDto
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList

@@ -14,15 +14,21 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice.internal.sfu
 
 import android.content.Context
 import android.util.Log
-import io.getstream.agents.android.voice.AGENT_AUDIBLE
-import io.getstream.agents.android.voice.PERSON_AUDIBLE
-import io.getstream.agents.android.voice.internal.sfu.coordinator.CoordinatorJoin
-import io.getstream.agents.android.voice.internal.sfu.coordinator.JoinCredentials
-import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
+import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.voice.transport.CoordinatorJoin
+import io.getstream.agents.android.voice.transport.DrainingEdgeException
+import io.getstream.agents.android.voice.transport.JoinCredentials
+import io.getstream.agents.android.voice.transport.NetworkSignal
+import io.getstream.agents.android.voice.transport.RejoinSignal
+import io.getstream.agents.android.voice.transport.SfuJoinException
+import io.getstream.agents.android.voice.transport.VoiceCall
+import io.getstream.agents.android.voice.transport.awaitOnline
 import io.getstream.piccolo.CallEvent
 import io.getstream.piccolo.PiccoloAudioConfig
 import io.getstream.piccolo.PiccoloAuth
@@ -57,6 +63,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val MAX_RETRIES = 5
+/** How long a join waits for the SFU to answer. */
+private const val JOIN_ANSWER_MS = 10_000L
 private const val LEVEL_INTERVAL_MS = 100L
 private const val HTTP_PORT = 80
 private const val HTTPS_PORT = 443
@@ -69,7 +77,7 @@ internal class PiccoloLink(
     private val connectionId: String?,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
-    network: NetworkSignal = NoNetworkSignal,
+    network: NetworkSignal,
     private val connect: (String, String, () -> String) -> PiccoloConnection,
 ) : VoiceCall {
     private val job = SupervisorJob()
@@ -106,7 +114,7 @@ internal class PiccoloLink(
         migratingFrom: String?,
     ) {
         if (!events.begin()) {
-            check(events.phase == SfuConnection.Left) { "A Piccolo call joins once" }
+            check(events.phase == PiccoloPhase.Left) { "A Piccolo call joins once" }
             return
         }
         target.compareAndSet(null, muted)
@@ -171,7 +179,7 @@ internal class PiccoloLink(
             )
         }
         val attachment = events.attachment
-        withTimeoutOrNull(SfuCall.JOIN_ANSWER_MS) { attachment.await() }
+        withTimeoutOrNull(JOIN_ANSWER_MS) { attachment.await() }
             ?: run {
                 Log.w(TAG, "Piccolo join timed out (transport=${connection?.transport ?: "none"})")
                 throw IOException("The SFU did not answer the join in 10 seconds")
@@ -225,14 +233,14 @@ internal class PiccoloLink(
 
     override fun agentLevel(): Float? =
         if (events.isConnected) {
-            connection?.agentRms?.takeIf { it > AGENT_AUDIBLE }
+            connection?.agentRms?.takeIf { it > VoiceCall.AGENT_AUDIBLE }
         } else {
             null
         }
 
     override fun personLevel(): Float? =
         if (events.isConnected && target.value == false) {
-            connection?.personRms?.takeIf { it > PERSON_AUDIBLE }
+            connection?.personRms?.takeIf { it > VoiceCall.PERSON_AUDIBLE }
         } else {
             null
         }
@@ -256,8 +264,14 @@ internal class PiccoloLink(
     }
 }
 
-internal class DrainingEdgeException(val edge: String, cause: IOException) :
-    IOException("The SFU is draining", cause)
+/** Where a Piccolo call is. */
+internal enum class PiccoloPhase {
+    Idle,
+    Joining,
+    Connected,
+    Failed,
+    Left,
+}
 
 /** Native events arrive on Main. Token requests and retirement can come from other threads. */
 internal class PiccoloEvents(
@@ -278,20 +292,20 @@ internal class PiccoloEvents(
     var edge: String? = null
 
     @Volatile
-    var phase: SfuConnection = SfuConnection.Idle
+    var phase: PiccoloPhase = PiccoloPhase.Idle
         private set
 
     val isConnected: Boolean
-        get() = phase == SfuConnection.Connected
+        get() = phase == PiccoloPhase.Connected
 
     val isActive: Boolean
         get() = phase.isActive
 
     @Synchronized
     fun begin(): Boolean {
-        val idle = phase == SfuConnection.Idle
+        val idle = phase == PiccoloPhase.Idle
         if (idle) {
-            phase = SfuConnection.Joining
+            phase = PiccoloPhase.Joining
         }
         return idle
     }
@@ -302,7 +316,7 @@ internal class PiccoloEvents(
                 deadline?.cancel()
                 deadline = null
                 if (mediaCapable && isActive) {
-                    phase = SfuConnection.Connected
+                    phase = PiccoloPhase.Connected
                     true
                 } else {
                     false
@@ -325,8 +339,8 @@ internal class PiccoloEvents(
                 work
                     .launch(start = CoroutineStart.LAZY) {
                         // Until the next attachment: the network can also go once this has begun.
-                        while (network.awaitOnline(SfuCall.OFFLINE_LIMIT_MS)) {
-                            delay(NETWORK_POLL_MS)
+                        while (network.awaitOnline(VoiceCall.OFFLINE_LIMIT_MS)) {
+                            delay(NetworkSignal.POLL_MS)
                         }
                         val self = coroutineContext[Job]
                         val expired =
@@ -394,7 +408,7 @@ internal class PiccoloEvents(
         if (!normal && previous.isActive) {
             Log.w(TAG, "Piccolo call refused: code=$code, transport=${transport() ?: "none"}")
         }
-        if (previous == SfuConnection.Connected) {
+        if (previous == PiccoloPhase.Connected) {
             end.trySend(cause.takeIf { !normal })
         }
     }
@@ -402,29 +416,29 @@ internal class PiccoloEvents(
     fun lost(
         code: String,
         migratingFrom: String? = null,
-        networkWaitMs: Long = SfuCall.OFFLINE_LIMIT_MS,
+        networkWaitMs: Long = VoiceCall.OFFLINE_LIMIT_MS,
     ) {
         val cause = IOException("The call lost its connection ($code)")
         val previous =
             synchronized(this) {
                 val failure =
-                    if (phase == SfuConnection.Joining && migratingFrom != null) {
+                    if (phase == PiccoloPhase.Joining && migratingFrom != null) {
                         DrainingEdgeException(migratingFrom, cause)
                     } else {
                         cause
                     }
-                retire(failure, SfuConnection.Failed(cause))
+                retire(failure, PiccoloPhase.Failed)
             }
         if (previous.isActive) {
             Log.w(TAG, "Piccolo connection lost: code=$code, transport=${transport() ?: "none"}")
         }
-        if (previous == SfuConnection.Connected) {
+        if (previous == PiccoloPhase.Connected) {
             rejoin.trySend(
                 RejoinSignal(
                     cause = cause,
                     migratingFrom = migratingFrom,
                     networkWaitMs = networkWaitMs,
-                    networkFailure =
+                    dropConnections =
                         code == "offline" || code == "transport_failed" || code == "unavailable",
                 )
             )
@@ -432,7 +446,7 @@ internal class PiccoloEvents(
     }
 
     @Synchronized
-    fun retire(cause: IOException? = null, end: SfuConnection = SfuConnection.Left): SfuConnection {
+    fun retire(cause: IOException? = null, end: PiccoloPhase = PiccoloPhase.Left): PiccoloPhase {
         val previous = phase
         if (cause == null || isActive) {
             phase = end
@@ -440,7 +454,7 @@ internal class PiccoloEvents(
         deadline?.cancel()
         deadline = null
         talking.value = NOBODY
-        if (previous == SfuConnection.Joining && cause != null) {
+        if (previous == PiccoloPhase.Joining && cause != null) {
             attachment.completeExceptionally(cause)
         }
         return previous
@@ -469,8 +483,8 @@ internal class PiccoloEvents(
     }
 }
 
-private val SfuConnection.isActive: Boolean
-    get() = this == SfuConnection.Connected || this == SfuConnection.Joining
+private val PiccoloPhase.isActive: Boolean
+    get() = this == PiccoloPhase.Connected || this == PiccoloPhase.Joining
 
 /** The native client is constructed only for a real connection. */
 internal interface PiccoloConnection {

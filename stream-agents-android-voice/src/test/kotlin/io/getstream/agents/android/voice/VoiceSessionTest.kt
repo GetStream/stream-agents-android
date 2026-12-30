@@ -19,7 +19,6 @@
 package io.getstream.agents.android.voice
 
 import android.content.ContextWrapper
-import android.content.pm.PackageManager
 import io.getstream.agents.android.core.AgentSession
 import io.getstream.agents.android.core.AgentsException
 import io.getstream.agents.android.core.InternalAgentsApi
@@ -27,19 +26,8 @@ import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.StreamAgents
 import io.getstream.agents.android.core.TokenProvider
 import io.getstream.agents.android.core.User
-import io.getstream.agents.android.voice.internal.sfu.FakeSfu
-import io.getstream.agents.android.voice.internal.sfu.NetworkSignal
-import io.getstream.agents.android.voice.internal.sfu.NoNetworkSignal
-import io.getstream.agents.android.voice.internal.sfu.PiccoloLink
-import io.getstream.agents.android.voice.internal.sfu.SfuDependencies
-import io.getstream.agents.android.voice.internal.sfu.TestConnection
-import io.getstream.agents.android.voice.internal.sfu.TestCoordinator
-import io.getstream.agents.android.voice.internal.sfu.VoiceCall
-import io.getstream.agents.android.voice.internal.sfu.audio.AudioRouting
-import io.getstream.agents.android.voice.internal.sfu.coordinator.CoordinatorJoin
-import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
-import io.getstream.agents.android.voice.internal.sfu.rtc.ScriptedPeerFactory
-import java.io.IOException
+import io.getstream.agents.android.voice.internal.VoiceTransports
+import io.getstream.agents.android.voice.transport.VoiceTransport
 import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -54,18 +42,14 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val VOICE_SESSION =
@@ -97,143 +81,46 @@ class VoiceSessionTest {
     }
 
     @Test
-    fun `voice factories keep the selected signaling without loading the audio client`() {
+    fun `voice factories build a session without making a call`() {
         runBlocking {
+            val made = FakeTransport.calls.get()
             val context = ContextWrapper(null)
-            val resumed =
-                VoiceSession.resume(
-                    context = context,
-                    agents = agents,
-                    sessionId = "s1",
-                    signaling = VoiceSignaling.Piccolo,
-                )
-            assertEquals(VoiceSignaling.Piccolo, resumed.signaling)
+            val resumed = VoiceSession.resume(context, agents, "s1")
             val chat = resumed.session
-            val default = VoiceSession.of(context, chat)
-            assertEquals(VoiceSignaling.WebRtc, default.signaling)
-            default.leave()
-            val handed = VoiceSession.of(context, chat, VoiceSignaling.Piccolo)
-            assertEquals(VoiceSignaling.Piccolo, handed.signaling)
+            VoiceSession.of(context, chat).leave()
+            val handed = VoiceSession.of(context, chat)
             assertNull(handed.agentLevel())
             assertNull(handed.personLevel())
             handed.leave()
             resumed.leave()
 
-            val started = VoiceSession.start(context, agents, signaling = VoiceSignaling.Piccolo)
-            assertEquals(VoiceSignaling.Piccolo, started.signaling)
-            started.leave()
+            VoiceSession.start(context, agents).leave()
+            assertEquals(made, FakeTransport.calls.get())
         }
     }
 
     @Test
-    fun `unavailable Piccolo reports the native failure and releases the device for retry`() =
-        runBlocking {
-            val missing = TestConnection { throw UnsatisfiedLinkError() }
-            val device = TestVoiceDevice(missing, TestConnection())
-            val voice = onDevice(device)
-            try {
-                voice.join()
-                val failure = assertIs<SfuJoinException>(voice.failure.value?.cause)
-                assertFalse(failure.isRetryable)
-                assertEquals("Piccolo is unavailable", failure.message)
-                assertTrue(missing.isClosed)
-                assertFalse(device.running)
-                voice.join()
-                assertNull(voice.failure.value)
-                assertTrue(device.running)
-            } finally {
-                voice.leave()
-            }
-            assertFalse(device.running)
-        }
-
-    @Test
-    fun `a replacement ignores the old link and uses the latest draining edge`() = runBlocking {
-        val first = TestConnection()
-        val draining = TestConnection { it.closed("drain") }
-        val next = TestConnection()
-        val device = TestVoiceDevice(first, draining, next)
-        val voice = onDevice(device)
-        try {
-            voice.join()
-            first.events.error("transport_failed")
-            until { device.links.size == 3 && !next.isMuted }
-            assertTrue(first.isClosed && draining.isClosed)
-            assertEquals(listOf(null, null, "edge-a"), device.hints)
-            first.events.closed("kicked")
-            device.links.first().onRemoteMute()
-            assertFalse(voice.isMuted.value)
-            assertNull(voice.failure.value)
-            next.events.muted(1)
-            assertTrue(voice.isMuted.value)
-            next.events.closed("forbidden")
-            until { !device.running }
-            val refusal = assertIs<SfuJoinException>(voice.failure.value?.cause)
-            assertFalse(refusal.isRetryable)
-            assertEquals("The call ended (forbidden)", refusal.message)
-        } finally {
-            voice.leave()
-        }
-    }
-
-    @Test
-    fun `leaves during join wait for audio and service cleanup`() = runBlocking {
-        val entered = CompletableDeferred<Unit>()
-        val gate = CompletableDeferred<Unit>()
-        val audio = TestConnection {
-            entered.complete(Unit)
-            withContext(NonCancellable) { gate.await() }
-        }
-        val device = TestVoiceDevice(audio)
-        val voice = onDevice(device)
-        val joining = launch { voice.join() }
-        try {
-            withTimeout(5.seconds) { entered.await() }
-            val leave = launch(start = CoroutineStart.UNDISPATCHED) { voice.leave() }
-            val end = launch(start = CoroutineStart.UNDISPATCHED) { voice.end() }
-            assertTrue(leave.isActive && end.isActive)
-            assertTrue(device.running)
-            voice.setMuted(false)
-            gate.complete(Unit)
-            withTimeout(5.seconds) {
-                leave.join()
-                end.join()
-                joining.join()
-            }
-        } finally {
-            gate.complete(Unit)
-        }
-        assertTrue(audio.isClosed)
-        assertFalse(device.running)
-        assertNull(voice.failure.value)
-    }
-
-    @Test
-    fun `Piccolo requires exclusive capture and WebRTC calls may share it`() = runBlocking {
+    fun `a transport that needs the microphone alone shares it with no other call`() = runBlocking {
         agents.setUser(User("john"), "token")
         val chat = agents.sessions.resume("s1")
-        for (first in VoiceSignaling.entries) {
-            for (second in VoiceSignaling.entries) {
+        for (first in listOf(true, false)) {
+            for (second in listOf(true, false)) {
                 checkCapture(chat, first, second)
             }
         }
         chat.close()
     }
 
-    private suspend fun checkCapture(
-        chat: AgentSession,
-        first: VoiceSignaling,
-        second: VoiceSignaling,
-    ) {
-        val one = TestVoiceDevice(TestConnection())
-        val two = TestVoiceDevice(TestConnection())
-        val owner = one.voice(chat, first)
-        val other = two.voice(chat, second)
+    private suspend fun checkCapture(chat: AgentSession, first: Boolean, second: Boolean) {
+        val one = TestVoiceDevice(FakeTransport(needsMicrophoneAlone = first))
+        val two = TestVoiceDevice(FakeTransport(needsMicrophoneAlone = second))
+        val owner = one.voice(chat)
+        val other = two.voice(chat)
         try {
             owner.join()
             assertNull(owner.failure.value)
             other.join()
-            if (first == VoiceSignaling.Piccolo || second == VoiceSignaling.Piccolo) {
+            if (first || second) {
                 val failure = assertIs<AgentsException.Configuration>(other.failure.value)
                 assertTrue(failure.message.orEmpty().contains("microphone to itself"))
                 assertFalse(two.running)
@@ -250,71 +137,21 @@ class VoiceSessionTest {
     }
 
     @Test
-    fun `a failed session drops a lost offline link without waiting for the network`() =
-        runBlocking {
-            val audio = TestConnection()
-            val device = TestVoiceDevice(audio)
-            val voice = onDevice(device)
-            try {
-                voice.join()
-                router.script.send(Script.Close(1012, "restart"))
-                until { voice.session.failure.value != null }
-                device.online = false
-                audio.events.closed("unavailable")
-                until { !device.running }
-                assertTrue(audio.isClosed)
-                assertEquals(1, device.links.size)
-            } finally {
-                voice.leave()
-            }
-        }
-
-    @Test
-    fun `a recorder that failed to close prevents a replacement`() = runBlocking {
-        val failure = IOException("close failed")
-        val audio = TestConnection().apply { closeFailure = failure }
-        val device = TestVoiceDevice(audio)
-        val voice = onDevice(device)
-        try {
-            voice.join()
-            audio.events.closed("unavailable")
-            until { !device.running }
-            val closeFailure = assertIs<IOException>(voice.failure.value?.cause?.cause)
-            assertEquals(failure.message, closeFailure.message)
-            assertEquals(1, device.links.size)
-        } finally {
-            voice.leave()
-        }
-    }
-
-    @Test
-    fun `voice stopping during a replacement releases both links`() = runBlocking {
-        val first = TestConnection()
-        val entered = CompletableDeferred<Unit>()
-        val next = TestConnection { entered.complete(Unit) }
-        val device = TestVoiceDevice(first, next)
-        val voice = onDevice(device)
-        try {
-            voice.join()
-            first.events.closed("drain")
-            withTimeout(5.seconds) { entered.await() }
-            router.script.send(
-                Script.Send("""{"type":"joined","at":"2026-10-02T17:00:00Z","on_call":false}""")
-            )
-            until { !voice.session.isOnCall }
-            next.events.attached(true)
-            until { !device.running }
-            assertTrue(next.isClosed && first.isClosed)
-            assertFalse(next.changes.contains(false))
-            assertIs<AgentsException.Transport>(voice.failure.value)
-        } finally {
-            voice.leave()
-        }
-    }
-
-    private suspend fun onDevice(device: TestVoiceDevice): VoiceSession {
+    fun `a join without a transport says so and starts nothing`() = runBlocking {
         agents.setUser(User("john"), "token")
-        return device.voice(agents.sessions.resume("s1"))
+        val device =
+            object : TestVoiceDevice(FakeTransport()) {
+                override val transport: VoiceTransport
+                    get() = VoiceTransports.load(object : ClassLoader(null) {})
+            }
+        val voice = device.voice(agents.sessions.resume("s1"))
+
+        voice.join()
+
+        val failure = assertIs<AgentsException.Configuration>(voice.failure.value)
+        assertTrue(failure.message.orEmpty().contains("stream-agents-android-voice-webrtc"))
+        assertFalse(device.running)
+        voice.leave()
     }
 
     @Test
@@ -625,87 +462,3 @@ private class TokenGate : TokenProvider {
 }
 
 private class Refused : Exception("refused")
-
-private val grantedContext =
-    object : ContextWrapper(null) {
-        override fun checkSelfPermission(permission: String) = PackageManager.PERMISSION_GRANTED
-    }
-
-internal class TestVoiceDevice(vararg audio: TestConnection) :
-    VoiceDevice(grantedContext), AudioRouting {
-    private val connections = audio.iterator()
-    private var sfu: FakeSfu? = null
-    val links = CopyOnWriteArrayList<PiccoloLink>()
-    val hints = CopyOnWriteArrayList<String?>()
-
-    @Volatile var online = true
-
-    @Volatile private var service = false
-
-    @Volatile private var routing = false
-    val running: Boolean
-        get() = service || routing
-
-    override val network =
-        object : NetworkSignal by NoNetworkSignal {
-            override fun isOnline() = online
-        }
-
-    fun voice(
-        chat: AgentSession,
-        signaling: VoiceSignaling = VoiceSignaling.Piccolo,
-    ): VoiceSession = VoiceSession.of(grantedContext, chat, signaling).also { it.device = this }
-
-    override fun startService() {
-        service = true
-    }
-
-    override fun stopService() {
-        sfu?.close()
-        service = false
-    }
-
-    override fun routing(): AudioRouting = this
-
-    override fun start(preferSpeaker: Boolean) {
-        routing = true
-    }
-
-    override fun stop() {
-        routing = false
-    }
-
-    override fun piccolo(coordinator: CoordinatorJoin, connectionId: String?): PiccoloLink {
-        val link =
-            PiccoloLink(
-                coordinator = TestCoordinator { hints.add(it) },
-                connectionId = connectionId,
-                mainDispatcher = Dispatchers.Default,
-                network = network,
-            ) { _, _, _ ->
-                connections.next()
-            }
-        links += link
-        return link
-    }
-
-    override fun webRtc(
-        scope: CoroutineScope,
-        dependencies: SfuDependencies,
-        meter: VoiceMeter,
-    ): VoiceCall {
-        val server = FakeSfu()
-        sfu = server
-        val local =
-            SfuDependencies(
-                http = dependencies.http,
-                join = server.coordinator,
-                link = dependencies.link,
-                peers = ScriptedPeerFactory(),
-                audio = this,
-                clientHeaderLong = dependencies.clientHeaderLong,
-                clientHeaderShort = dependencies.clientHeaderShort,
-            )
-        return super.webRtc(scope, local, meter)
-    }
-}

@@ -40,7 +40,7 @@ internal object JoinRequests {
             unified_session_id = unifiedSessionId,
             subscriber_sdp = subscriberSdp,
             publisher_sdp = publisherSdp,
-            client_details = SfuClientInfo.clientDetails(),
+            client_details = SfuClientDetails.clientDetails(),
         )
 
     /**

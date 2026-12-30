@@ -14,10 +14,15 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice.internal.sfu.coordinator
 
+import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.voice.Arrived
 import io.getstream.agents.android.voice.Reply
+import io.getstream.agents.android.voice.transport.IceServerDto
+import io.getstream.agents.android.voice.transport.SfuJoinException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList

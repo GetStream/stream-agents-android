@@ -32,7 +32,8 @@ import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.ToolApprovalRequest
 import io.getstream.agents.android.core.Turn
-import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
+import io.getstream.agents.android.voice.internal.VoiceTransports
+import io.getstream.agents.android.voice.transport.SfuJoinException
 import java.io.IOException
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
@@ -254,15 +255,13 @@ internal constructor(
          * and voice share one conversation.
          *
          * When [start] is called, it waits for [session] to become non-null, calls
-         * [AgentSession.startVoice] if not already on a call, and joins via [VoiceSession.of] using
-         * [signaling]. Leaving the call calls [AgentSession.stopVoice] while keeping the text
-         * session open.
+         * [AgentSession.startVoice] if not already on a call, and joins via [VoiceSession.of].
+         * Leaving the call calls [AgentSession.stopVoice] while keeping the text session open.
          */
         public fun forSession(
             scope: CoroutineScope,
             session: StateFlow<AgentSession?>,
             context: Context? = null,
-            signaling: VoiceSignaling = VoiceSignaling.Default,
         ): VoiceState {
             val explicitContext = context?.applicationContext ?: context
             val controller =
@@ -292,6 +291,8 @@ internal constructor(
                                 "VoiceState needs an Android Context: pass context = applicationContext " +
                                     "when creating StreamAgents, or pass context to VoiceState.forSession()."
                             )
+                    // Checked before the agent is put on a call this device could not join.
+                    VoiceTransports.installed()
                     if (
                         activeSession.session.callId.isEmpty() ||
                             !activeSession.socketState.value.isOnCall
@@ -300,24 +301,10 @@ internal constructor(
                         withContext(NonCancellable) { activeSession.startVoice() }
                         currentCoroutineContext().ensureActive()
                     }
-                    VoiceSession.of(resolvedContext, activeSession, signaling)
+                    VoiceSession.of(resolvedContext, activeSession)
                 }
             return controller.toPublicState()
         }
-
-        /** Upgrades a chat with the default signaling. */
-        @Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
-        public fun forSession(
-            scope: CoroutineScope,
-            session: StateFlow<AgentSession?>,
-            context: Context? = null,
-        ): VoiceState =
-            forSession(
-                scope = scope,
-                session = session,
-                context = context,
-                signaling = VoiceSignaling.Default,
-            )
 
         /**
          * [conversation] is the session a start that never made a voice session is recorded on, as

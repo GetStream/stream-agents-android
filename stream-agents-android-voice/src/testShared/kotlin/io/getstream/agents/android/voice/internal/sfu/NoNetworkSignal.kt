@@ -14,22 +14,22 @@
  * limitations under the License.
  */
 
-package io.getstream.agents.android.voice
+@file:OptIn(InternalAgentsApi::class)
 
-/** How this device connects to the voice call. */
-public enum class VoiceSignaling {
-    /** Use WebRTC for signaling and audio. */
-    WebRtc,
+package io.getstream.agents.android.voice.internal.sfu
 
-    /**
-     * Use Piccolo for signaling and audio. Add `io.getstream.piccolo:piccolo-rtc-android:2.1.5`
-     * from `https://stream-io-repo.com`. The default WebRTC transport needs no extra dependency.
-     */
-    Piccolo;
+import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.voice.transport.NetworkSignal
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
-    /** Defaults for voice calls. */
-    public companion object {
-        /** Use WebRTC unless the caller selects another transport. */
-        public val Default: VoiceSignaling = WebRtc
-    }
+/** No network changes are heard, and the device counts as online. */
+internal object NoNetworkSignal : NetworkSignal {
+    override val changes: Flow<Unit> = emptyFlow()
+
+    override fun current(): Any? = null
+
+    override fun isGone(network: Any): Boolean = true
+
+    override fun isOnline(): Boolean = true
 }

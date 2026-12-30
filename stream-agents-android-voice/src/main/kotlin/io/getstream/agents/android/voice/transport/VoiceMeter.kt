@@ -17,31 +17,26 @@
 package io.getstream.agents.android.voice.transport
 
 import android.os.SystemClock
+import io.getstream.agents.android.core.InternalAgentsApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.min
 import kotlin.math.sqrt
-import org.webrtc.AudioTrackSink
-
-internal const val AGENT_AUDIBLE = 0.04f
-internal const val PERSON_AUDIBLE = 0.02f
 
 /**
- * Measures 10ms RMS audio levels, from the agent's audio track ([sink]) or from what the microphone
- * records ([measure]), so [VoiceGlow] and [VoiceWave] react smoothly to each syllable rather than
- * waiting for coarse server-side speaker events.
+ * Measures 10ms RMS audio levels from 16-bit PCM, of the agent or of what the microphone records,
+ * so the voice UI reacts smoothly to each syllable rather than waiting for coarse server-side
+ * speaker events.
  */
-internal class VoiceMeter(private val audible: Float) {
+@InternalAgentsApi
+public class VoiceMeter(private val audible: Float) {
     private val lock = Any()
     private var sumOfSquares = 0f
     private var samples = 0
     private var lastAudible = Long.MIN_VALUE / 2
 
-    val sink = AudioTrackSink { audio, bitsPerSample, _, _, _, _ ->
-        if (bitsPerSample == 16) measure(audio)
-    }
-
-    fun read(): Float? {
+    /** The level since the last read, or null once nothing was audible for a moment. */
+    public fun read(): Float? {
         val now = SystemClock.elapsedRealtime()
         synchronized(lock) {
             try {
@@ -56,7 +51,7 @@ internal class VoiceMeter(private val audible: Float) {
     }
 
     /** Adds one buffer of 16-bit PCM in the device's byte order. */
-    fun measure(audio: ByteBuffer) {
+    public fun measure(audio: ByteBuffer) {
         val pcm = audio.duplicate().order(ByteOrder.nativeOrder()).asShortBuffer()
         val count = pcm.remaining()
         if (count == 0) return

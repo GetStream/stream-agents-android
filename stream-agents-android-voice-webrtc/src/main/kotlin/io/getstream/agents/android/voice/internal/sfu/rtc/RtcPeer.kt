@@ -14,10 +14,13 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice.internal.sfu.rtc
 
 import android.util.Log
-import io.getstream.agents.android.voice.internal.sfu.coordinator.IceServerDto
+import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.voice.transport.IceServerDto
 import java.nio.ByteBuffer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow

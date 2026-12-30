@@ -14,12 +14,16 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice.internal.sfu
 
-import io.getstream.agents.android.voice.internal.sfu.audio.AudioRouting
-import io.getstream.agents.android.voice.internal.sfu.coordinator.CoordinatorJoin
+import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.voice.internal.sfu.coordinator.CoordinatorLink
 import io.getstream.agents.android.voice.internal.sfu.rtc.PeerFactory
+import io.getstream.agents.android.voice.transport.CoordinatorJoin
+import io.getstream.agents.android.voice.transport.NetworkSignal
+import io.getstream.agents.android.voice.transport.VoiceCall
 import okhttp3.OkHttpClient
 
 /**
@@ -30,8 +34,6 @@ import okhttp3.OkHttpClient
  * @param link the coordinator socket's connection id and the call's end, when there is one.
  * @param peers the call's WebRTC, which [SfuCall.leave] disposes: a call joined again needs a new
  *   one.
- * @param audio where the call's audio is routed. The call never starts or stops it itself; whoever
- *   joins does, around [SfuCall.join] and [SfuCall.leave].
  * @param clientHeaderLong the long `X-Stream-Client`, for the SFU socket.
  * @param clientHeaderShort the short one, for the SFU's signalling calls.
  * @param network the device's default network: a change of it reconnects the call, and a reconnect
@@ -46,11 +48,10 @@ internal class SfuDependencies(
     val join: CoordinatorJoin,
     val link: CoordinatorLink,
     val peers: PeerFactory,
-    val audio: AudioRouting,
     val clientHeaderLong: String,
     val clientHeaderShort: String,
-    val network: NetworkSignal = NoNetworkSignal,
-    val offlineLimitMs: Long = SfuCall.OFFLINE_LIMIT_MS,
+    val network: NetworkSignal,
+    val offlineLimitMs: Long = VoiceCall.OFFLINE_LIMIT_MS,
     val reconnectAnswerMs: Long = SfuCall.RECONNECT_ANSWER_MS,
     val joinLimitMs: Long = SfuCall.JOIN_LIMIT_MS,
 )

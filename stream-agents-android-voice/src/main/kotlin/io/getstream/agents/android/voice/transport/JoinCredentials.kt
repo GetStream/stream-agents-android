@@ -16,16 +16,18 @@
 
 package io.getstream.agents.android.voice.transport
 
+import io.getstream.agents.android.core.InternalAgentsApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** A STUN or TURN server the coordinator hands out with a join. */
-internal data class IceServerDto(
-    val urls: List<String>,
-    val username: String,
-    val password: String,
+@InternalAgentsApi
+public data class IceServerDto(
+    public val urls: List<String>,
+    public val username: String,
+    public val password: String,
 ) {
     /** The URLs and the user name, never the password: it is a credential for the TURN server. */
     override fun toString(): String =
@@ -36,19 +38,20 @@ internal data class IceServerDto(
  * What the coordinator's join answers with: the SFU to connect to, its token and the ICE servers.
  * Everything else in the answer (the call, its members, its settings) is left unread.
  */
-internal class JoinCredentials(
-    val sfuUrl: String,
-    val wsEndpoint: String,
-    val edgeName: String,
-    val token: String,
-    val iceServers: List<IceServerDto>,
+@InternalAgentsApi
+public class JoinCredentials(
+    public val sfuUrl: String,
+    public val wsEndpoint: String,
+    public val edgeName: String,
+    public val token: String,
+    public val iceServers: List<IceServerDto>,
 ) {
     /** Every field but the token, which is shown as `[redacted]`. */
     override fun toString(): String =
         "JoinCredentials(sfuUrl=$sfuUrl, wsEndpoint=$wsEndpoint, edgeName=$edgeName, " +
             "token=$REDACTED, iceServers=$iceServers)"
 
-    companion object {
+    internal companion object {
         private val json = Json { ignoreUnknownKeys = true }
 
         /**

@@ -14,12 +14,19 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice.internal.sfu
 
 import android.util.Log
-import io.getstream.agents.android.voice.internal.sfu.coordinator.CoordinatorJoin
-import io.getstream.agents.android.voice.internal.sfu.coordinator.JoinCredentials
-import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
+import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.voice.transport.CoordinatorJoin
+import io.getstream.agents.android.voice.transport.DrainingEdgeException
+import io.getstream.agents.android.voice.transport.JoinCredentials
+import io.getstream.agents.android.voice.transport.NetworkSignal
+import io.getstream.agents.android.voice.transport.RejoinSignal
+import io.getstream.agents.android.voice.transport.SfuJoinException
+import io.getstream.agents.android.voice.transport.VoiceCall
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
@@ -96,12 +103,12 @@ class PiccoloLinkTest {
         runCurrent()
         assertTrue(audio.isMuted)
         assertTrue(joining.isActive)
-        assertEquals(SfuConnection.Joining, audio.events.phase)
+        assertEquals(PiccoloPhase.Joining, audio.events.phase)
         assertEquals("credential", audio.token())
         val events = audio.events
         events.attached(mediaCapable = true)
         joining.join()
-        assertEquals(SfuConnection.Connected, audio.events.phase)
+        assertEquals(PiccoloPhase.Connected, audio.events.phase)
         link.leave()
         assertEquals("", audio.token())
         assertTrue(audio.isClosed)
@@ -143,7 +150,7 @@ class PiccoloLinkTest {
             assertEquals(0L, currentTime)
             val events = audio.events
             events.attached(mediaCapable = true)
-            assertEquals(SfuConnection.Left, audio.events.phase)
+            assertEquals(PiccoloPhase.Left, audio.events.phase)
             link.leave()
         }
     }
@@ -152,7 +159,10 @@ class PiccoloLinkTest {
     fun `a constructor failure cannot leave a client running`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val link =
-            PiccoloLink(TestCoordinator(), "socket", dispatcher) { _, _, _ ->
+            PiccoloLink(TestCoordinator(), "socket", dispatcher, network = NoNetworkSignal) {
+                _,
+                _,
+                _ ->
                 throw UnsatisfiedLinkError("missing native library")
             }
         val failure = assertFailsWith<SfuJoinException> { link.start() }
@@ -390,7 +400,7 @@ class PiccoloLinkTest {
         val signal = assertNotNull(withTimeoutOrNull(60_000) { link.awaitRejoin() })
         assertEquals(50_000L, currentTime)
         assertEquals(0L, signal.networkWaitMs)
-        assertTrue(signal.networkFailure)
+        assertTrue(signal.dropConnections)
         link.assertDrained()
         link.leave()
     }
@@ -435,6 +445,7 @@ class PiccoloLinkTest {
                 connectionId = null,
                 dispatcher = testDispatcher,
                 mainDispatcher = testDispatcher,
+                network = NoNetworkSignal,
             ) { _, _, _ ->
                 error("connected after abandon")
             }
@@ -457,6 +468,7 @@ class PiccoloLinkTest {
                 connectionId = null,
                 dispatcher = Dispatchers.IO,
                 mainDispatcher = Dispatchers.IO,
+                network = NoNetworkSignal,
             ) { _, _, _ ->
                 entered.complete(Unit)
                 check(gate.await(5, TimeUnit.SECONDS))
@@ -540,7 +552,7 @@ class PiccoloLinkTest {
             val link = link(audio)
             link.start()
             audio.events.closed("unavailable")
-            assertTrue(link.awaitRejoin().networkFailure)
+            assertTrue(link.awaitRejoin().dropConnections)
             link.leave()
 
             val failing = TestConnection {}.apply { closeFailure = IOException("close failed") }
@@ -624,7 +636,7 @@ class PiccoloLinkTest {
                 runTogether(executor, { link.abandon() }, { audio.events.closed("drain") })
                 joining.join()
                 val warnings = Log.logged.drop(before).count { it.isPiccoloWarning() }
-                assertEquals(SfuConnection.Left, audio.events.phase)
+                assertEquals(PiccoloPhase.Left, audio.events.phase)
                 if (audio.events.attachment.isCompleted) {
                     assertEquals(1, warnings)
                     val failure = runCatching { audio.events.attachment.await() }.exceptionOrNull()
@@ -647,7 +659,7 @@ class PiccoloLinkTest {
         val network =
             object : NetworkSignal by NoNetworkSignal {
                 override fun isOnline(): Boolean {
-                    if (!attachedOnLimit && currentTime >= SfuCall.OFFLINE_LIMIT_MS) {
+                    if (!attachedOnLimit && currentTime >= VoiceCall.OFFLINE_LIMIT_MS) {
                         attachedOnLimit = true
                         audio.events.attached(true)
                         // A second reconnect installs a newer deadline that must not be killed.
@@ -661,10 +673,10 @@ class PiccoloLinkTest {
         link.start()
         val before = Log.logged.size
         audio.events.stateChanged("reconnecting")
-        advanceTimeBy(SfuCall.OFFLINE_LIMIT_MS)
+        advanceTimeBy(VoiceCall.OFFLINE_LIMIT_MS)
         runCurrent()
         assertTrue(attachedOnLimit)
-        assertEquals(SfuConnection.Connected, audio.events.phase)
+        assertEquals(PiccoloPhase.Connected, audio.events.phase)
         assertTrue(Log.logged.drop(before).none { it.isPiccoloWarning() })
         link.assertDrained()
         link.leave()

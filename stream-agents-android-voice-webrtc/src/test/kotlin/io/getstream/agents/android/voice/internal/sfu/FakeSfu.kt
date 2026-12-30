@@ -14,11 +14,12 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice.internal.sfu
 
 import com.squareup.wire.Message
-import io.getstream.agents.android.voice.internal.sfu.coordinator.CoordinatorJoin
-import io.getstream.agents.android.voice.internal.sfu.coordinator.JoinCredentials
+import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.voice.internal.sfu.proto.event.Error as SfuErrorEvent
 import io.getstream.agents.android.voice.internal.sfu.proto.event.HealthCheckResponse
 import io.getstream.agents.android.voice.internal.sfu.proto.event.JoinRequest
@@ -42,6 +43,8 @@ import io.getstream.agents.android.voice.internal.sfu.proto.signal.SetPublisherR
 import io.getstream.agents.android.voice.internal.sfu.proto.signal.UpdateMuteStatesRequest
 import io.getstream.agents.android.voice.internal.sfu.proto.signal.UpdateMuteStatesResponse
 import io.getstream.agents.android.voice.internal.sfu.rtc.FakeSignalClient
+import io.getstream.agents.android.voice.transport.CoordinatorJoin
+import io.getstream.agents.android.voice.transport.JoinCredentials
 import io.getstream.agents.android.voice.until
 import io.ktor.http.ContentType
 import io.ktor.server.application.install

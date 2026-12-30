@@ -16,8 +16,6 @@
 
 package io.getstream.agents.android.voice.internal.sfu.coordinator
 
-import io.getstream.agents.android.core.Backend
-import io.getstream.agents.android.core.InternalAgentsApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,14 +23,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 
 /**
- * The app's Stream Chat socket, when [backend] has one connected for video, as [Backend.calls] has
- * it. Read once, as the call is joined: a join never waits for a socket, and one opened later is
- * not followed. The call's end is heard from the SFU.
+ * The app's Stream Chat socket, by its [connectionId] when it is connected for video. Read once, as
+ * the call is joined: a join never waits for a socket, and one opened later is not followed. The
+ * call's end is heard from the SFU.
  */
-@OptIn(InternalAgentsApi::class)
-internal class CoreCoordinatorLink(backend: Backend) : CoordinatorLink {
-    override val connectionId: StateFlow<String?> =
-        MutableStateFlow(backend.coordinatorConnectionId()).asStateFlow()
+internal class CoreCoordinatorLink(connectionId: String?) : CoordinatorLink {
+    override val connectionId: StateFlow<String?> = MutableStateFlow(connectionId).asStateFlow()
 
     override val callEnded: Flow<Unit> = emptyFlow()
 }

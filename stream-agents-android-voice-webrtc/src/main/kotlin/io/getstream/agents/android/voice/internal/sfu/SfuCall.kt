@@ -14,10 +14,11 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice.internal.sfu
 
-import io.getstream.agents.android.voice.internal.sfu.coordinator.JoinCredentials
-import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
+import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.voice.internal.sfu.proto.event.JoinRequest
 import io.getstream.agents.android.voice.internal.sfu.proto.event.SfuEvent
 import io.getstream.agents.android.voice.internal.sfu.proto.models.ICETrickle
@@ -42,7 +43,14 @@ import io.getstream.agents.android.voice.internal.sfu.socket.described
 import io.getstream.agents.android.voice.internal.sfu.twirp.SfuSignalException
 import io.getstream.agents.android.voice.internal.sfu.twirp.SignalClient
 import io.getstream.agents.android.voice.internal.sfu.twirp.TwirpSignalClient
-import java.nio.ByteBuffer
+import io.getstream.agents.android.voice.transport.JoinCredentials
+import io.getstream.agents.android.voice.transport.NetworkSignal
+import io.getstream.agents.android.voice.transport.RejoinSignal
+import io.getstream.agents.android.voice.transport.SfuJoinException
+import io.getstream.agents.android.voice.transport.VoiceCall
+import io.getstream.agents.android.voice.transport.VoiceMeter
+import io.getstream.agents.android.voice.transport.awaitOnline
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -73,6 +81,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.webrtc.AudioTrack
+import org.webrtc.AudioTrackSink
 
 /**
  * One device on one audio call through Stream's SFU: asks the coordinator for an SFU, joins it as a
@@ -111,6 +120,15 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
 
     /** The audio each other participant sends, by their session id, while it plays. */
     val remoteAudio: StateFlow<Map<String, AudioTrack>> = _remoteAudio.asStateFlow()
+
+    /** The level of what the agent says, from the call's remote audio. */
+    private val agentMeter = VoiceMeter(audible = VoiceCall.AGENT_AUDIBLE)
+    private val agentSink = AudioTrackSink { audio, bitsPerSample, _, _, _, _ ->
+        if (bitsPerSample == 16) agentMeter.measure(audio)
+    }
+
+    /** The level of what this device's microphone records. */
+    private val personMeter = VoiceMeter(audible = VoiceCall.PERSON_AUDIBLE)
 
     private val rejoin = Channel<RejoinSignal>(Channel.UNLIMITED)
 
@@ -185,6 +203,10 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
 
     /** Remote audio by media stream id. Read and written on [work] only. */
     private val streams = LinkedHashMap<String, AudioTrack>()
+
+    init {
+        deps.peers.onMicSamples { samples, _, _ -> personMeter.measure(samples) }
+    }
 
     /**
      * Joins [callType]:[callId], creating it first when [create], with the microphone [muted] or
@@ -345,9 +367,31 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         muteStates.trySend(muted)
     }
 
-    /** What the microphone records, as 16-bit PCM, or null to stop listening. */
-    fun onMicSamples(listener: ((ByteBuffer, Int, Int) -> Unit)?) {
-        deps.peers.onMicSamples(listener)
+    /** Meters the agent from here on: a call that never becomes the session's has no listener. */
+    override fun commit() {
+        work.launch { meterAgent() }
+    }
+
+    override fun agentLevel(): Float? = agentMeter.read()
+
+    override fun personLevel(): Float? = personMeter.read()
+
+    /** Keeps [agentMeter] on the call's remote audio until the call is left. */
+    private suspend fun meterAgent() {
+        val metered = HashSet<AudioTrack>()
+        try {
+            remoteAudio.collect { tracks ->
+                val now = tracks.values.toSet()
+                for (gone in metered - now) runCatching { gone.removeSink(agentSink) }
+                for (added in now - metered) runCatching { added.addSink(agentSink) }
+                metered.retainAll(now)
+                metered.addAll(now)
+            }
+        } finally {
+            // Before leaving frees the tracks: it waits for this to finish.
+            for (track in metered) runCatching { track.removeSink(agentSink) }
+            metered.clear()
+        }
     }
 
     /**
@@ -480,8 +524,8 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
             if (waited >= limitMs) return false
             if (!said) rtcWarn("No network: the join waits for one.")
             said = true
-            delay(NETWORK_POLL_MS)
-            waited += NETWORK_POLL_MS
+            delay(NetworkSignal.POLL_MS)
+            waited += NetworkSignal.POLL_MS
         }
         return false
     }
@@ -767,7 +811,8 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         rtcWarn("The SFU session cannot go on: ${cause.javaClass.simpleName}.")
         _state.update { it.copy(connection = SfuConnection.Failed(cause)) }
         socket?.close()
-        rejoin.trySend(RejoinSignal(cause))
+        // A rejoin mostly follows a change of network, and connections kept from before are dead.
+        rejoin.trySend(RejoinSignal(cause, dropConnections = true))
     }
 
     /** Ends the call for this device for [cause], with no rejoin asked for. On [work]. */
@@ -835,12 +880,6 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         /** How long ICE may stay failed or disconnected before the call reconnects. */
         const val ICE_GRACE_MS: Long = 3_000
 
-        /**
-         * How long a call that lost the SFU waits for a network before it gives up, as Stream Video
-         * leaves a call after 30 s disconnected.
-         */
-        const val OFFLINE_LIMIT_MS: Long = 30_000
-
         /** How long a first join waits for the SFU's answer on an open socket, as Stream Video. */
         const val JOIN_ANSWER_MS: Long = 10_000
 
@@ -864,3 +903,6 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         const val FAST_DEADLINE_MS: Long = 10_000
     }
 }
+
+/** The call lost the SFU for longer than it can come back from by the way it was trying. */
+internal class SfuLostTooLong(message: String) : IOException(message)

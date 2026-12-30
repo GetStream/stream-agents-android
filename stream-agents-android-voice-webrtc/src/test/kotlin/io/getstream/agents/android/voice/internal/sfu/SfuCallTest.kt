@@ -14,13 +14,12 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice.internal.sfu
 
-import io.getstream.agents.android.voice.internal.sfu.audio.AudioRouting
-import io.getstream.agents.android.voice.internal.sfu.coordinator.CoordinatorJoin
-import io.getstream.agents.android.voice.internal.sfu.coordinator.JoinCredentials
+import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.voice.internal.sfu.coordinator.NoCoordinatorLink
-import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
 import io.getstream.agents.android.voice.internal.sfu.proto.event.AudioLevel
 import io.getstream.agents.android.voice.internal.sfu.proto.event.AudioLevelChanged
 import io.getstream.agents.android.voice.internal.sfu.proto.event.CallEnded
@@ -47,9 +46,15 @@ import io.getstream.agents.android.voice.internal.sfu.rtc.ScriptedPeerFactory
 import io.getstream.agents.android.voice.internal.sfu.rtc.SdpKind
 import io.getstream.agents.android.voice.internal.sfu.socket.SfuDisconnect
 import io.getstream.agents.android.voice.internal.sfu.socket.SfuSocketClosed
+import io.getstream.agents.android.voice.transport.CoordinatorJoin
+import io.getstream.agents.android.voice.transport.JoinCredentials
+import io.getstream.agents.android.voice.transport.NetworkSignal
+import io.getstream.agents.android.voice.transport.SfuJoinException
+import io.getstream.agents.android.voice.transport.VoiceCall
 import io.getstream.agents.android.voice.until
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -63,7 +68,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
@@ -447,12 +451,15 @@ class SfuCallTest {
         }
 
     @Test
-    fun `microphone samples are listened to through the call's WebRTC`() {
-        val listener: (ByteBuffer, Int, Int) -> Unit = { _, _, _ -> }
+    fun `microphone samples of the call's WebRTC are the person's level`() {
+        assertNull(call.personLevel())
+        val samples = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder())
+        samples.putShort(3_276).putShort(3_276).flip()
 
-        call.onMicSamples(listener)
+        checkNotNull(peers.micSamples)(samples, 48_000, 1)
 
-        assertSame(listener, peers.micSamples)
+        assertEquals(0.42f, assertNotNull(call.personLevel()), absoluteTolerance = 0.001f)
+        assertNull(call.agentLevel())
     }
 
     @Test
@@ -1139,7 +1146,6 @@ class SfuCallTest {
                             },
                         link = NoCoordinatorLink,
                         peers = freshPeers,
-                        audio = NoRouting,
                         clientHeaderLong = "test-long",
                         clientHeaderShort = "test-short",
                         network = network,
@@ -1208,7 +1214,7 @@ class SfuCallTest {
 
     private fun dependencies(
         join: CoordinatorJoin,
-        offlineLimitMs: Long = SfuCall.OFFLINE_LIMIT_MS,
+        offlineLimitMs: Long = VoiceCall.OFFLINE_LIMIT_MS,
         reconnectAnswerMs: Long = SfuCall.RECONNECT_ANSWER_MS,
         joinLimitMs: Long = SfuCall.JOIN_LIMIT_MS,
     ) =
@@ -1217,7 +1223,6 @@ class SfuCallTest {
             join = join,
             link = NoCoordinatorLink,
             peers = peers,
-            audio = NoRouting,
             clientHeaderLong =
                 "stream-agents-android-v0|os=Android 14|api_version=34|device_model=test",
             clientHeaderShort = "stream-agents-android-v0",
@@ -1278,12 +1283,6 @@ class SfuCallTest {
                 )
             }
         }
-    }
-
-    private object NoRouting : AudioRouting {
-        override fun start(preferSpeaker: Boolean) = Unit
-
-        override fun stop() = Unit
     }
 
     private companion object {

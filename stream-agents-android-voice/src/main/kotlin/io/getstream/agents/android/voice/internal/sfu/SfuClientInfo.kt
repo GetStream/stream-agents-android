@@ -21,18 +21,12 @@ package io.getstream.agents.android.voice.internal.sfu
 import android.os.Build
 import io.getstream.agents.android.core.AGENTS_SDK_VERSION
 import io.getstream.agents.android.core.InternalAgentsApi
-import io.getstream.agents.android.voice.internal.sfu.proto.models.ClientDetails
-import io.getstream.agents.android.voice.internal.sfu.proto.models.Device
-import io.getstream.agents.android.voice.internal.sfu.proto.models.OS
-import io.getstream.agents.android.voice.internal.sfu.proto.models.Sdk
-import io.getstream.agents.android.voice.internal.sfu.proto.models.SdkType
 
 /**
  * Who this SDK says it is to Stream Video's servers: `stream-agents-android` and its release.
  *
  * Twirp requests carry the short [twirpHeader]; the SFU socket and the coordinator's REST carry
- * [longHeader], which adds the device. The SFU's `ClientDetails` names no SDK type
- * (`SDK_TYPE_UNSPECIFIED`): the version and the headers say who it is.
+ * [longHeader], which adds the device.
  */
 internal object SfuClientInfo {
     const val PRODUCT: String = "stream-agents-android"
@@ -60,38 +54,6 @@ internal object SfuClientInfo {
             apiLevel +
             "|device_model=" +
             field(deviceModel)
-
-    /** The `client_details` of a `JoinRequest`, with the WebRTC release this module is built on. */
-    fun clientDetails(webrtcVersion: String = WEBRTC_VERSION): ClientDetails {
-        val (major, minor, patch) = versionParts(AGENTS_SDK_VERSION)
-        return ClientDetails(
-            sdk =
-                Sdk(
-                    type = SdkType.SDK_TYPE_UNSPECIFIED,
-                    major = major,
-                    minor = minor,
-                    patch = patch,
-                ),
-            os = OS(name = "Android", version = Build.VERSION.SDK_INT.toString()),
-            device =
-                Device(name = "${Build.MANUFACTURER.orEmpty()} : ${Build.MODEL.orEmpty()}".trim()),
-            webrtc_version = webrtcVersion,
-        )
-    }
-
-    /**
-     * The major, minor and patch numbers of [version], such as `0.9.3` or `0.9.4-SNAPSHOT`, with
-     * anything after a number's digits left out and a missing number as `0`.
-     */
-    fun versionParts(version: String): Triple<String, String, String> {
-        val parts =
-            version.split('.').map { part -> part.takeWhile { it.isDigit() }.ifEmpty { "0" } }
-        return Triple(
-            parts.getOrElse(0) { "0" },
-            parts.getOrElse(1) { "0" },
-            parts.getOrElse(2) { "0" },
-        )
-    }
 
     private fun field(raw: String): String =
         raw.map { if (it in ' '..'~' && it != '|') it else '_' }

@@ -14,8 +14,11 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice.internal.sfu
 
+import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.voice.internal.sfu.coordinator.LocationHint
 import io.getstream.agents.android.voice.internal.sfu.coordinator.RestCoordinatorJoin
 import io.getstream.agents.android.voice.internal.sfu.proto.event.JoinRequest
@@ -89,7 +92,7 @@ class HelloSfuLiveTest {
                                     unified_session_id = UUID.randomUUID().toString(),
                                     subscriber_sdp = SUBSCRIBER_OFFER,
                                     publisher_sdp = PUBLISHER_OFFER,
-                                    client_details = SfuClientInfo.clientDetails(),
+                                    client_details = SfuClientDetails.clientDetails(),
                                 )
                             )
                         }

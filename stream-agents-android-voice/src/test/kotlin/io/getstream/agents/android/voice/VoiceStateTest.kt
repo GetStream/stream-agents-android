@@ -28,10 +28,7 @@ import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.StreamAgents
 import io.getstream.agents.android.core.Turn
 import io.getstream.agents.android.core.TurnStep
-import io.getstream.agents.android.core.User
 import io.getstream.agents.android.core.VoiceCallRecord
-import io.getstream.agents.android.voice.internal.sfu.TestConnection
-import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -41,7 +38,6 @@ import kotlin.coroutines.suspendCoroutine
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
@@ -58,7 +54,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
@@ -539,99 +534,6 @@ class VoiceStateTest {
     }
 
     @Test
-    fun `a permanent audio refusal reports start failure with its cause`() = runBlocking {
-        val router = TestRouter().apply { answer = { Reply(200, CALL_SESSION) } }
-        val agents = StreamAgents(url = router.url, customerId = "acme", apiKey = "key")
-        agents.setUser(User("john"), "token")
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val device = TestVoiceDevice(TestConnection { it.error("audio_start_failed") })
-            val voice = device.voice(agents.sessions.resume("s1"))
-            val state = VoiceState.create(scope) { voice }
-            state.start()
-            until { state.phase.value == CallConnectionState.Failed }
-            assertEquals(VoiceTrouble.StartFailed, state.error.value)
-            val failure = assertIs<SfuJoinException>(voice.failure.value?.cause)
-            assertFalse(failure.isRetryable)
-            state.close()
-        } finally {
-            scope.cancel()
-            agents.close()
-            router.close()
-        }
-    }
-
-    @Test
-    fun `a mid-call Piccolo close reports the server reason instead of start failure`() =
-        runBlocking {
-            val router = TestRouter().apply { answer = { Reply(200, CALL_SESSION) } }
-            val agents = StreamAgents(url = router.url, customerId = "acme", apiKey = "key")
-            agents.setUser(User("john"), "token")
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            try {
-                val connection = TestConnection()
-                val device = TestVoiceDevice(connection)
-                val voice = device.voice(agents.sessions.resume("s1"))
-                val state = VoiceState.create(scope) { voice }
-                state.start()
-                until { state.phase.value == CallConnectionState.Ready }
-                connection.events.closed("kicked")
-                until { state.phase.value == CallConnectionState.Failed }
-                assertEquals(VoiceTrouble.Custom("The call ended (kicked)"), state.error.value)
-                state.close()
-            } finally {
-                scope.cancel()
-                agents.close()
-                router.close()
-            }
-        }
-
-    @Test
-    fun `retry followed immediately by hang up leaves previous session and frees capture`() =
-        runBlocking {
-            val router = TestRouter().apply { answer = { Reply(200, CALL_SESSION) } }
-            val agents = StreamAgents(url = router.url, customerId = "acme", apiKey = "key")
-            agents.setUser(User("john"), "token")
-            val paused = StandardTestDispatcher()
-            val scope = CoroutineScope(SupervisorJob() + paused)
-            try {
-                val first = TestConnection()
-                val device = TestVoiceDevice(first, TestConnection())
-                val chat = agents.sessions.resume("s1")
-                val voice = device.voice(chat)
-                val state = VoiceState.create(scope) { voice }
-                state.start()
-                paused.scheduler.runCurrent()
-                until {
-                    paused.scheduler.runCurrent()
-                    state.phase.value == CallConnectionState.Ready
-                }
-                // Router restart fails the session while the Piccolo audio link stays active.
-                router.script.send(Script.Close(1012, "restart"))
-                until {
-                    paused.scheduler.runCurrent()
-                    state.phase.value == CallConnectionState.Failed
-                }
-
-                // Do not advance paused: the lazy replacement job cannot start before hangUp.
-                state.start()
-                state.hangUp()
-                until { !device.running && first.isClosed }
-
-                val second = device.voice(agents.sessions.resume("s1"))
-                second.join()
-                assertTrue(device.running)
-                second.leave()
-                until { !device.running }
-                state.close()
-            } finally {
-                scope.cancel()
-                agents.close()
-                router.close()
-            }
-        }
-
-    @Test
     fun `a call that fails to join is recorded on its session as failed and never attached`() =
         onRouter { _, agents, scope ->
             val made = CopyOnWriteArrayList<VoiceSession>()
@@ -786,7 +688,6 @@ class VoiceStateTest {
                     scope = scope,
                     session = sessions,
                     context = ContextWrapper(null),
-                    signaling = VoiceSignaling.Piccolo,
                 )
             state.start()
             val phase = state.phase

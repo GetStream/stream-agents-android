@@ -14,10 +14,15 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice.internal.sfu.coordinator
 
+import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.voice.transport.CoordinatorJoin
+import io.getstream.agents.android.voice.transport.JoinCredentials
+import io.getstream.agents.android.voice.transport.SfuJoinException
 import java.io.IOException
-import java.net.HttpURLConnection.HTTP_INTERNAL_ERROR
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
@@ -35,36 +40,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-
-/** Asks Stream Video's coordinator for an SFU to join a call on. */
-internal interface CoordinatorJoin {
-    /**
-     * Joins [callType]:[callId], creating it first when [create], as the coordinator socket's
-     * [connectionId] when there is one. Avoid [migratingFrom] when changing edges.
-     *
-     * @throws SfuJoinException when the coordinator refused or could not be reached.
-     */
-    suspend fun join(
-        callType: String,
-        callId: String,
-        create: Boolean,
-        connectionId: String?,
-        migratingFrom: String? = null,
-    ): JoinCredentials
-}
-
-/**
- * A join the coordinator refused ([httpStatus], and Stream's error [code] when the answer carried
- * one), an answer that could not be read, or no answer at all ([cause]). The message names no host,
- * URL or token.
- */
-internal class SfuJoinException(
-    val httpStatus: Int?,
-    val code: Int?,
-    message: String,
-    cause: Throwable? = null,
-    val isRetryable: Boolean = httpStatus == null || httpStatus >= HTTP_INTERNAL_ERROR,
-) : IOException(message, cause)
 
 /**
  * [CoordinatorJoin] over REST: `POST {baseUrl}/video/call/{type}/{id}/join` with `{create,

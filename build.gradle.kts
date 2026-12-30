@@ -28,6 +28,8 @@ streamProject {
                 "stream-agents-android-core",
                 "stream-agents-android-ui",
                 "stream-agents-android-voice",
+                "stream-agents-android-voice-webrtc",
+                "stream-agents-android-voice-piccolo",
                 "stream-agents-android-openui",
                 "stream-agents-android-a2ui",
             )
@@ -57,7 +59,7 @@ apiValidation {
     ignoredPackages +=
         listOf(
             "io.getstream.agents.android.ui.internal",
-            // The SFU client, its generated protos, the camera and the call service.
+            // The transports with their generated protos, the camera and the call service.
             "io.getstream.agents.android.voice.internal",
         )
 }
