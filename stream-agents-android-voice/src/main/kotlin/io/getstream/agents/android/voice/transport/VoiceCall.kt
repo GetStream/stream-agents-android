@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package io.getstream.agents.android.voice.internal.sfu
+package io.getstream.agents.android.voice.transport
 
 import kotlinx.coroutines.flow.Flow
 

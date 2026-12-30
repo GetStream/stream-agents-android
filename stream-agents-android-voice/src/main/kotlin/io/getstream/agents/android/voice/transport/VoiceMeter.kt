@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package io.getstream.agents.android.voice
+package io.getstream.agents.android.voice.transport
 
 import android.os.SystemClock
 import java.nio.ByteBuffer

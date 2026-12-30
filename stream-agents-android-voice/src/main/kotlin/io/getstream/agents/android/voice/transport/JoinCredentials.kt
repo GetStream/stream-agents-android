@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package io.getstream.agents.android.voice.internal.sfu.coordinator
+package io.getstream.agents.android.voice.transport
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
