@@ -18,10 +18,12 @@ Assume Kotlin 2.2, JVM 11 bytecode, AGP 8 with `kotlin-android`, Gradle with the
 ```
 core   io.getstream:stream-agents-android-core   io.getstream.agents.android.core   Headless Android library: HTTP, socket, state, Stream Chat (no Compose, no WebRTC)
 ui     io.getstream:stream-agents-android-ui     io.getstream.agents.android.ui     Jetpack Compose chat UI & AgentSessionState (depends on :core; no WebRTC)
-voice  io.getstream:stream-agents-android-voice  io.getstream.agents.android.voice  Audio-only SFU voice (`VoiceSession`) + Camera2 vision + Compose voice UI (`VoiceState`, `VoiceScreen`, `VoiceGlow`, `VoiceWave`, `VoiceCameraPreview`) (depends on :core, :ui for its design tokens and call time, the audio-only WebRTC; declares RECORD_AUDIO)
+voice  io.getstream:stream-agents-android-voice  io.getstream.agents.android.voice  Audio-only SFU voice (`VoiceSession`) + Camera2 vision + Compose voice UI (`VoiceState`, `VoiceScreen`, `VoiceGlow`, `VoiceWave`, `VoiceCameraPreview`) (depends on :core, :ui for its design tokens and call time; declares RECORD_AUDIO)
+voice-webrtc   io.getstream:stream-agents-android-voice-webrtc   (no public API)  Voice transport over the audio-only WebRTC (depends on :voice)
+voice-piccolo  io.getstream:stream-agents-android-voice-piccolo  (no public API)  Voice transport over Piccolo (depends on :voice)
 ```
 
-Three Android library modules, mirroring Swift's split between `StreamAgents` and `StreamAgentsVoice`
+Three Android library modules and two voice transports, mirroring Swift's split between `StreamAgents` and `StreamAgentsVoice`
 so text-only apps never pull in WebRTC (`libjingle_peerconnection_so.so`) or
 `RECORD_AUDIO`. The artifacts follow Stream's Android names: group `io.getstream`, kebab-case
 artifact IDs, reverse-DNS lower-case Kotlin packages.
@@ -39,15 +41,19 @@ artifact IDs, reverse-DNS lower-case Kotlin packages.
 - `ui` depends on `:core` + Compose + Markdown and ships `AgentSessionState`, `SessionScreen`,
   `MessageList`, `MessageInput`, `MarkdownLatex`, `ToolCalls`, `Suggestions`, and `StreamAITheme`.
   It has **no** dependency on `:voice`, WebRTC, or `RECORD_AUDIO`.
-- `voice` depends on `:core` + the audio-only WebRTC (`stream-video-webrtc-android-audioonly`,
-  `implementation`) + `:ui` (`implementation`, for its design tokens and call time only) + Compose UI
+- `voice` depends on `:core` + `:ui` (`implementation`, for its design tokens and call time only) + Compose UI
   (without `stream-chat-android-ai-compose`) and ships
   `VoiceSession`, `VoiceAgentState`, `VoiceState`, `VoiceScreen`, `VoiceGlow`, `VoiceWave`,
   `VoiceIndicator`, `VoiceCaptions`, `VoiceControls`, `VoiceCameraPreview` and
-  `rememberVoiceState`. Its SFU client (`voice.internal.sfu`), Camera2 vision
+  `rememberVoiceState`. Its coordinator join (`voice.internal.sfu`), Camera2 vision
   (`voice.internal.camera`) and microphone foreground service (`voice.internal.service`) are
-  internal. It is the only module with WebRTC or `RECORD_AUDIO`. Pass `AgentSessionState.session` to `rememberVoiceState(session = ...)`
+  internal. It has no WebRTC, and is the only module with `RECORD_AUDIO`. Pass `AgentSessionState.session` to `rememberVoiceState(session = ...)`
   or `VoiceState.forSession(...)` to upgrade a chat session onto a voice call.
+- `voice-webrtc` (`SfuCall`, the SFU's socket, Twirp and protos, on
+  `stream-video-webrtc-android-audioonly`) and `voice-piccolo` (`PiccoloLink`) carry the call. An
+  app ships exactly one: `ServiceLoader` finds its `VoiceTransport`, and none or both is an
+  `AgentsException.Configuration`. What they share with `voice` is `voice.transport`, all of it
+  `@InternalAgentsApi`; keep it small, and free of WebRTC, Wire and Piccolo types.
 - `stream-android-core` comes from `https://stream-io-repo.com`, not Maven Central;
   `settings.gradle.kts` lists it for `io.getstream` only.
 - Apply `io.getstream.android.library` with `org.jetbrains.kotlin.android`, as the other Stream
@@ -359,7 +365,7 @@ Stream License headers) before pushing; `generated/` is left as `generate.py` wr
 Reject it if it:
 
 - exposes a generated type, or any Stream type in `:core` (a `stream-android-core` type nowhere, ever), or in `:voice` at all;
-- pulls Stream Video, Wire, WebRTC, Compose, or `RECORD_AUDIO` into `:core`, or WebRTC / `RECORD_AUDIO` into `:ui`; any WebRTC other than the audio-only build into `:voice`; `androidx.camera` or `org.webrtc` video types anywhere;
+- pulls Stream Video, Wire, WebRTC, Compose, or `RECORD_AUDIO` into `:core`, or WebRTC / `RECORD_AUDIO` into `:ui`; WebRTC, Wire or Piccolo into `:voice`; any WebRTC other than the audio-only build into `:voice-webrtc`; `androidx.camera` or `org.webrtc` video types anywhere;
 - sends a schema default the caller did not set;
 - answers tools from a collector, starts a second read loop, or replays `respond`/`tool_result`;
 - treats an unknown frame or enum value as fatal;

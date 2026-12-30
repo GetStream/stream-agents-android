@@ -12,7 +12,9 @@
 
 ![stream-agents-android-core](https://img.shields.io/badge/stream--agents--android--core-0.50%20MB-lightgreen)
 ![stream-agents-android-ui](https://img.shields.io/badge/stream--agents--android--ui-1.47%20MB-lightgreen)
-![stream-agents-android-voice](https://img.shields.io/badge/stream--agents--android--voice-6.15%20MB-lightgreen)
+![stream-agents-android-voice](https://img.shields.io/badge/stream--agents--android--voice-0.98%20MB-lightgreen)
+![stream-agents-android-voice-webrtc](https://img.shields.io/badge/stream--agents--android--voice--webrtc-5.17%20MB-lightgreen)
+![stream-agents-android-voice-piccolo](https://img.shields.io/badge/stream--agents--android--voice--piccolo-4.86%20MB-lightgreen)
 ![stream-agents-android-openui](https://img.shields.io/badge/stream--agents--android--openui-0.76%20MB-lightgreen)
 ![stream-agents-android-a2ui](https://img.shields.io/badge/stream--agents--android--a2ui-0.48%20MB-lightgreen)
 
@@ -135,6 +137,7 @@ Add only the modules your app needs. An app that only chats never pulls in WebRT
 | Core | `stream-agents-android-core` | The client (`StreamAgents`), sessions (`AgentSession`), responses, tools (`AgentTool`), guests and scheduled tasks. No Compose, no WebRTC. |
 | UI | `stream-agents-android-ui` | Drop-in Compose chat: `AgentSessionScreen`, `MessageList`, `MessageComposer`, reasoning, tool call and approval cards, and `StreamAITheme`. Depends on core. |
 | Voice | `stream-agents-android-voice` | Real-time voice over Stream's SFU, and camera vision: `VoiceSession`, `VoiceState`, `VoiceScreen`, `VoiceControls`, `VoiceGlow`, `VoiceWave`. Depends on core and UI. Declares `RECORD_AUDIO`. |
+| Voice transport | `stream-agents-android-voice-webrtc` or `-voice-piccolo` | How the call's audio travels, over WebRTC or Piccolo. Add exactly one; there is nothing to call. |
 | OpenUI, A2UI | `stream-agents-android-openui`, `-a2ui` | Render the interactive UI an agent writes, in OpenUI or A2UI. |
 
 ## Installation
@@ -162,6 +165,7 @@ dependencies {
     implementation("io.getstream:stream-agents-android-ui:0.9.3")
     // Only for real-time voice
     implementation("io.getstream:stream-agents-android-voice:0.9.3")
+    implementation("io.getstream:stream-agents-android-voice-webrtc:0.9.3")
     // For the snippets below: setContent, BackHandler and the mic icon
     implementation(platform("androidx.compose:compose-bom:2026.06.01"))
     implementation("androidx.activity:activity-compose:1.10.1")
@@ -171,18 +175,9 @@ dependencies {
 
 The UI and voice modules bring Material 3 and the rest of Compose. The app declares `INTERNET` in its manifest. For voice it also declares, and asks for at runtime, `POST_NOTIFICATIONS` (without it the call's notification is not shown on Android 13 and later), `BLUETOOTH_CONNECT` (without it a Bluetooth headset is not used on Android 12 and later) and, to show the agent the camera, `CAMERA`; `VoiceScreen` asks for the microphone itself.
 
-Default WebRTC calls need no extra dependency. To opt in to `VoiceSignaling.Piccolo`, add
-`implementation("io.getstream.piccolo:piccolo-rtc-android:2.1.5")` to your app and its group to
-the Stream repository above:
+A voice call needs one transport beside `stream-agents-android-voice`: `stream-agents-android-voice-webrtc` or `stream-agents-android-voice-piccolo`, never both. With none or both, starting a call throws `AgentsException.Configuration`. For Piccolo, also add `includeGroup("io.getstream.piccolo")` to the Stream repository above.
 
-```kotlin
-maven("https://stream-io-repo.com") {
-    content {
-        includeGroup("io.getstream")
-        includeGroup("io.getstream.piccolo")
-    }
-}
-```
+**Upgrading from 0.9.x:** add `stream-agents-android-voice-webrtc` to keep voice as it was.
 
 ## Quickstart
 

@@ -48,8 +48,10 @@ That works the same on a device and an emulator:
 ```bash
 adb reverse tcp:8080 tcp:8080
 adb reverse tcp:8098 tcp:8098
-./gradlew :stream-agents-android-sample:installDebug
+./gradlew :stream-agents-android-sample:installWebrtcDebug
 ```
+
+`installPiccoloDebug` installs the app with its voice calls over Piccolo instead.
 
 Run `adb reverse` again whenever the phone reconnects.
 
