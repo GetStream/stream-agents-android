@@ -49,8 +49,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -247,6 +249,58 @@ class VoiceSessionTest {
             other.leave()
         }
         assertFalse(one.running || two.running)
+    }
+
+    @Test
+    fun `a first Piccolo join without an answer is tried again on a new link`() = runBlocking {
+        val failed = TestConnection { it.closed("unavailable") }
+        val draining = TestConnection { it.closed("drain") }
+        val device = TestVoiceDevice(failed, draining, TestConnection())
+        val voice = onDevice(device)
+        try {
+            voice.setMuted(true)
+            voice.join()
+            assertNull(voice.failure.value)
+            until { voice.isJoined.value }
+            assertTrue(failed.isClosed && draining.isClosed)
+            assertEquals(listOf(null, null, "edge-a"), device.hints)
+            assertTrue(voice.isMuted.value)
+        } finally {
+            voice.leave()
+        }
+    }
+
+    @Test
+    fun `a first Piccolo join that was refused or could not close is not tried again`() =
+        runBlocking {
+            val refused = TestConnection { it.closed("forbidden") }
+            val stuck =
+                TestConnection { it.closed("unavailable") }
+                    .apply { closeFailure = IOException("close failed") }
+            for (audio in listOf(refused, stuck)) {
+                val device = TestVoiceDevice(audio, TestConnection())
+                val voice = onDevice(device)
+                voice.join()
+                assertNotNull(voice.failure.value)
+                assertEquals(1, device.links.size)
+                assertFalse(device.running)
+                voice.leave()
+            }
+        }
+
+    @Test
+    fun `leaving between two tries of a first Piccolo join starts no other`() = runBlocking {
+        val failed = TestConnection { it.closed("unavailable") }
+        val device = TestVoiceDevice(failed, TestConnection())
+        val voice = onDevice(device)
+        val joining = joins.launch { voice.join() }
+        until { failed.isClosed }
+        assertTrue(joining.isActive)
+        withTimeout(400.milliseconds) { voice.leave() }
+        withTimeout(1.seconds) { joining.join() }
+        assertEquals(1, device.links.size)
+        assertNull(voice.failure.value)
+        assertFalse(device.running)
     }
 
     @Test

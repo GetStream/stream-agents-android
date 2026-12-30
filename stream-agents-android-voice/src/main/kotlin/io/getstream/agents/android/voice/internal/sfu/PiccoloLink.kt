@@ -73,6 +73,7 @@ internal class PiccoloLink(
     private val connect: (String, String, () -> String) -> PiccoloConnection,
 ) : VoiceCall {
     private val job = SupervisorJob()
+    override val joinsOnce = true
     private val work = CoroutineScope(job + dispatcher)
     private val closing = Mutex()
     private val main = CoroutineScope(job + mainDispatcher)

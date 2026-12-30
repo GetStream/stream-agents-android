@@ -20,6 +20,10 @@ import kotlinx.coroutines.flow.Flow
 
 /** One connection to a voice call, from the coordinator join through teardown. */
 internal interface VoiceCall : VoiceCallEvents {
+    /** Whether [join] is a single try, so that the session tries a first join again itself. */
+    val joinsOnce: Boolean
+        get() = false
+
     suspend fun join(
         callType: String,
         callId: String,

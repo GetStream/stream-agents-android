@@ -58,6 +58,7 @@ import io.getstream.agents.android.voice.internal.sfu.coordinator.LocationHint
 import io.getstream.agents.android.voice.internal.sfu.coordinator.RestCoordinatorJoin
 import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
 import io.getstream.agents.android.voice.internal.sfu.piccoloLink
+import io.getstream.agents.android.voice.internal.sfu.retryFirstJoin
 import io.getstream.agents.android.voice.internal.sfu.rtc.RtcFactory
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
@@ -378,9 +379,7 @@ private constructor(
             val audio = device.routing()
             owner.routing = audio
             audio.start(preferSpeaker = true)
-            val call = newCall(credentials, audio)
-            joining = call
-            call.joinSession(generation)
+            val call = joinFirst(generation, credentials, audio) { joining = it }
             synchronized(lock) {
                 val on = phase.joined(generation) ?: return
                 keep(call)
@@ -541,6 +540,27 @@ private constructor(
         joined.value = call
         watching?.cancel()
         watching = watch.launch { follow(call) }
+    }
+
+    /** Joins a new call, handing each one it makes to [made] before joining it. */
+    private suspend fun joinFirst(
+        generation: Int,
+        credentials: StreamCredentials,
+        audio: AudioRouting,
+        made: (VoiceCall) -> Unit,
+    ): VoiceCall {
+        var call = newCall(credentials, audio).also(made)
+        if (!call.joinsOnce) {
+            call.joinSession(generation)
+            return call
+        }
+        var isUsed = false
+        retryFirstJoin(device.network, stopped = left) { migratingFrom ->
+            if (isUsed) call = newCall(credentials, audio).also(made)
+            isUsed = true
+            call.joinSession(generation, migratingFrom)
+        }
+        return call
     }
 
     private fun granted(permission: String): Boolean =
