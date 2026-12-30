@@ -36,6 +36,12 @@ tasks.withType<KotlinCompile>().configureEach {
     }
 }
 
+// The Android plugin's documentation tool can't read Piccolo's Java 17 classes and fails the publish,
+// so this module's javadoc jar is empty. Its public API is the voice module's.
+tasks.configureEach {
+    if (name == "javaDocReleaseGeneration") enabled = false
+}
+
 dependencies {
     api(project(":stream-agents-android-voice"))
     // Never `api`: no Piccolo type is part of this SDK's API.
