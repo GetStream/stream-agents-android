@@ -54,8 +54,8 @@ artifact IDs, reverse-DNS lower-case Kotlin packages.
   app ships exactly one: `ServiceLoader` finds its `VoiceTransport`, and none or both is an
   `AgentsException.Configuration`. What they share with `voice` is `voice.transport`, all of it
   `@InternalAgentsApi`; keep it small, and free of WebRTC, Wire and Piccolo types.
-- `stream-android-core` comes from `https://stream-io-repo.com`, not Maven Central;
-  `settings.gradle.kts` lists it for `io.getstream` only.
+- `stream-android-core` and Piccolo come from `https://stream-io-repo.com`, not Maven Central;
+  `settings.gradle.kts` lists it for `io.getstream` and `io.getstream.piccolo` only.
 - Apply `io.getstream.android.library` with `org.jetbrains.kotlin.android`, as the other Stream
   Android SDKs do.
 - compileSdk 35 and the dependency versions match the other Stream Android SDKs, so an app on
