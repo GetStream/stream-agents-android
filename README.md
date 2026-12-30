@@ -175,7 +175,7 @@ dependencies {
 
 The UI and voice modules bring Material 3 and the rest of Compose. The app declares `INTERNET` in its manifest. For voice it also declares, and asks for at runtime, `POST_NOTIFICATIONS` (without it the call's notification is not shown on Android 13 and later), `BLUETOOTH_CONNECT` (without it a Bluetooth headset is not used on Android 12 and later) and, to show the agent the camera, `CAMERA`; `VoiceScreen` asks for the microphone itself.
 
-A voice call needs one transport beside `stream-agents-android-voice`: `stream-agents-android-voice-webrtc` or `stream-agents-android-voice-piccolo`, never both. With none or both, starting a call throws `AgentsException.Configuration`. For Piccolo, also add `includeGroup("io.getstream.piccolo")` to the Stream repository above.
+A voice call needs one transport beside `stream-agents-android-voice`: `stream-agents-android-voice-webrtc` or `stream-agents-android-voice-piccolo`, never both. With none or both, a call fails with `AgentsException.Configuration`: `VoiceSession.start` and `resume` throw it, `join` reports it in `failure`, and `VoiceState` goes to `CallConnectionState.Failed`. For Piccolo, also add `includeGroup("io.getstream.piccolo")` to the Stream repository above.
 
 **Upgrading from 0.9.x:** add `stream-agents-android-voice-webrtc` to keep voice as it was.
 
