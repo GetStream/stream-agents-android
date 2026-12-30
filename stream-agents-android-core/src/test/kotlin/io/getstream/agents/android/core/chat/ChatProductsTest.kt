@@ -18,6 +18,7 @@
 
 package io.getstream.agents.android.core.chat
 
+import io.getstream.agents.android.core.AgentsException
 import io.getstream.agents.android.core.Backend
 import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.StreamAgents
@@ -31,7 +32,9 @@ import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import java.net.UnknownHostException
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.channels.Channel
@@ -118,5 +121,24 @@ class ChatProductsTest {
 
         assertEquals(listOf("chat", "video"), products)
         assertEquals("c1", backend.coordinatorConnectionId())
+    }
+
+    @Test
+    fun `an unreachable Stream Chat is a transport failure`() {
+        val offline =
+            OkHttpClient.Builder()
+                .addInterceptor { throw UnknownHostException("chat.stream-io-api.com") }
+                .build()
+        val agents =
+            StreamAgents(
+                Backend(apiKey = "key", okHttpClient = offline),
+                RuntimeEnvironment.getApplication(),
+            )
+        this.agents = agents
+        agents.setUser(User("john"), "token")
+
+        assertFailsWith<AgentsException.Transport> {
+            runBlocking { withTimeout(10.seconds) { agents.connect() } }
+        }
     }
 }
