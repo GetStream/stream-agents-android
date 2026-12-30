@@ -97,8 +97,8 @@ internal const val REDACTED: String = "[redacted]"
  *
  * The key, user and token are the one identity for the router, Stream Chat and Stream Video.
  * Nothing connects when the user is set; each Stream client is built the first time a session asks
- * for it, once per key and user. Signing out, or setting another user, disconnects it, and so does
- * [StreamAgents.disconnect].
+ * for it, or [StreamAgents.connect] does, once per key and user. Signing out, or setting another
+ * user, disconnects it, and so does [StreamAgents.disconnect].
  *
  * Constructing one does no I/O. Pass an [OkHttpClient] to share the app's connection pool, proxy
  * and certificate pinning; [close] releases the HTTP client built around it.
@@ -626,6 +626,7 @@ public class Backend(
         open: suspend (StreamCredentials) -> T,
         disconnect: suspend (T) -> Unit,
     ): T {
+        if (closed) throw closedClient()
         given[kind]?.let {
             return it as T
         }
