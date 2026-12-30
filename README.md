@@ -11,10 +11,10 @@
 <div align="center">
 
 ![stream-agents-android-core](https://img.shields.io/badge/stream--agents--android--core-0.50%20MB-lightgreen)
-![stream-agents-android-ui](https://img.shields.io/badge/stream--agents--android--ui-1.46%20MB-lightgreen)
-![stream-agents-android-voice](https://img.shields.io/badge/stream--agents--android--voice-6.08%20MB-lightgreen)
+![stream-agents-android-ui](https://img.shields.io/badge/stream--agents--android--ui-1.47%20MB-lightgreen)
+![stream-agents-android-voice](https://img.shields.io/badge/stream--agents--android--voice-6.15%20MB-lightgreen)
 ![stream-agents-android-openui](https://img.shields.io/badge/stream--agents--android--openui-0.76%20MB-lightgreen)
-![stream-agents-android-a2ui](https://img.shields.io/badge/stream--agents--android--a2ui-0.47%20MB-lightgreen)
+![stream-agents-android-a2ui](https://img.shields.io/badge/stream--agents--android--a2ui-0.48%20MB-lightgreen)
 
 </div>
 
@@ -134,7 +134,7 @@ Add only the modules your app needs. An app that only chats never pulls in WebRT
 | --- | --- | --- |
 | Core | `stream-agents-android-core` | The client (`StreamAgents`), sessions (`AgentSession`), responses, tools (`AgentTool`), guests and scheduled tasks. No Compose, no WebRTC. |
 | UI | `stream-agents-android-ui` | Drop-in Compose chat: `AgentSessionScreen`, `MessageList`, `MessageComposer`, reasoning, tool call and approval cards, and `StreamAITheme`. Depends on core. |
-| Voice | `stream-agents-android-voice` | Real-time voice over Stream's SFU, and camera vision: `VoiceSession`, `VoiceState`, `VoiceScreen`, `VoiceControls`, `VoiceGlow`, `VoiceWave`. Declares `RECORD_AUDIO`. |
+| Voice | `stream-agents-android-voice` | Real-time voice over Stream's SFU, and camera vision: `VoiceSession`, `VoiceState`, `VoiceScreen`, `VoiceControls`, `VoiceGlow`, `VoiceWave`. Depends on core and UI. Declares `RECORD_AUDIO`. |
 | OpenUI, A2UI | `stream-agents-android-openui`, `-a2ui` | Render the interactive UI an agent writes, in OpenUI or A2UI. |
 
 ## Installation

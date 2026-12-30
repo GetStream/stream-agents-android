@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 /** Themeable corner shapes used by the voice components. */
 @Immutable
 public data class VoiceShapes(
-    public val captionBand: Shape = RoundedCornerShape(10.dp),
+    public val captionBand: Shape = RoundedCornerShape(16.dp),
     public val approvalCard: Shape = RoundedCornerShape(16.dp),
     public val toolCallCard: Shape = RoundedCornerShape(12.dp),
 )

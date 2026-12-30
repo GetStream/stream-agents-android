@@ -31,6 +31,14 @@ class AgentSessionScreenOverloadsTest {
         AgentSessionScreen(state, suggestions = listOf("x"))
         AgentSessionScreen(state, suggestions = listOf(Suggestion(title = "x")))
         AgentSessionScreen(state, suggestions = emptyList<Suggestion>())
+        AgentSessionScreen(state, onReturnToCall = {})
+        AgentSessionScreen(
+            state,
+            suggestions = listOf(Suggestion(title = "x")),
+            onReturnToCall = {},
+        )
+        AgentSessionScreen(state = state, onReturnToCall = null)
+        AgentSessionScreen(state, suggestions = listOf("x"), onReturnToCall = {})
     }
 
     @Test
