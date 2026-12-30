@@ -60,12 +60,14 @@ import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinExcepti
 import io.getstream.agents.android.voice.internal.sfu.piccoloLink
 import io.getstream.agents.android.voice.internal.sfu.retryFirstJoin
 import io.getstream.agents.android.voice.internal.sfu.rtc.RtcFactory
+import io.getstream.agents.android.voice.internal.sfu.unlessTrue
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -89,6 +91,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.webrtc.AudioTrack
 
 private const val TAG = "StreamAgents"
@@ -232,7 +235,7 @@ private constructor(
 
     // Installed after credentials and before touching the device. All concurrent leaves wait
     // for the same owner to finish, including when a join has not committed yet.
-    private var deviceCleanup: Job? = null
+    private var deviceCleanup: Capture? = null
 
     /** Whether this device has joined the call and not left it. */
     internal val isJoined: StateFlow<Boolean> =
@@ -366,12 +369,13 @@ private constructor(
                     "a voice call needs the RECORD_AUDIO permission: ask for it before joining"
                 )
             }
+            awaitMicrophone(generation)
             val owner =
                 synchronized(lock) {
                     if (!phase.isCurrent(generation)) {
                         return
                     }
-                    Capture.reserve(signaling).also { deviceCleanup = it.done }
+                    Capture.reserve(signaling).also { deviceCleanup = it }
                 }
             reserved = owner
             VoiceCallService.whenTaskRemoved += swipedAway
@@ -480,6 +484,14 @@ private constructor(
     }
 
     /**
+     * Says that a [leave] or an [end] is on its way, so a call that needs the microphone waits for
+     * it rather than fails.
+     */
+    internal fun expectLeave() {
+        synchronized(lock) { deviceCleanup?.isLeaving = true }
+    }
+
+    /**
      * Hangs up: leaves the call and ends the agent session, whoever started it. After hanging up,
      * [join] does nothing: another call needs another [VoiceSession].
      */
@@ -529,6 +541,19 @@ private constructor(
             muted = muted.value,
             migratingFrom = migratingFrom,
         )
+    }
+
+    /**
+     * Waits, for [VoiceDevice.handoverLimitMs] at most, while the microphone this call needs is
+     * held only by calls on their way out. One still in use is not waited for: reserving says so.
+     */
+    private suspend fun awaitMicrophone(generation: Int) {
+        withTimeoutOrNull(device.handoverLimitMs) {
+            while (phase.isCurrent(generation)) {
+                val leaving = Capture.leaving(signaling) ?: break
+                left.unlessTrue { leaving.await() }
+            }
+        }
     }
 
     /** Publishes a successful join or rejoin under [lock]. */
@@ -857,7 +882,7 @@ private constructor(
                 val joining = pending
                 pending = null
                 joining?.abandon()
-                cleanup = deviceCleanup
+                cleanup = deviceCleanup?.also { it.isLeaving = true }?.done
                 watched = watching
                 watching?.cancel()
                 watching = null
@@ -896,6 +921,7 @@ private constructor(
         if (owner == null) {
             return
         }
+        owner.isLeaving = true
         try {
             finishing("leave the call") { call?.leave(reason) }
         } finally {
@@ -1060,6 +1086,9 @@ private class Capture private constructor(private val signaling: VoiceSignaling)
     val done = CompletableDeferred<Unit>()
     var routing: AudioRouting? = null
 
+    /** Whether its call is on its way out, so another may wait for [done]. */
+    @Volatile var isLeaving = false
+
     fun release() {
         synchronized(owners) { owners.remove(this) }
         done.complete(Unit)
@@ -1068,14 +1097,22 @@ private class Capture private constructor(private val signaling: VoiceSignaling)
     companion object {
         private val owners = mutableSetOf<Capture>()
 
+        /** The owners a call with [signaling] cannot share the microphone with. */
+        private fun conflicting(signaling: VoiceSignaling): List<Capture> =
+            owners.filter {
+                signaling == VoiceSignaling.Piccolo || it.signaling == VoiceSignaling.Piccolo
+            }
+
+        /** What to wait for before [reserve], or null when it is free or a call is using it. */
+        fun leaving(signaling: VoiceSignaling): Deferred<Unit>? =
+            synchronized(owners) {
+                    conflicting(signaling).takeIf { all -> all.all { it.isLeaving } }?.firstOrNull()
+                }
+                ?.done
+
         fun reserve(signaling: VoiceSignaling): Capture =
             synchronized(owners) {
-                if (
-                    owners.any {
-                        signaling == VoiceSignaling.Piccolo ||
-                            it.signaling == VoiceSignaling.Piccolo
-                    }
-                ) {
+                if (conflicting(signaling).isNotEmpty()) {
                     throw AgentsException.Configuration(
                         "a Piccolo call needs the microphone to itself: leave the other call first"
                     )
@@ -1088,6 +1125,9 @@ private class Capture private constructor(private val signaling: VoiceSignaling)
 /** Android resources and call factories used by a voice session. */
 internal open class VoiceDevice(private val context: Context) {
     open val network: NetworkSignal by lazy { AndroidNetworkSignal(context) }
+
+    /** How long a join waits for a call on its way out to let go of the microphone. */
+    open val handoverLimitMs: Long = 10_000
 
     open fun startService() = VoiceCallService.start(context, title = "")
 

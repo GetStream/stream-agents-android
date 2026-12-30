@@ -936,6 +936,8 @@ private class LiveVoiceController(
                         .also { leaving = it }
                 }
         }
+        // A call started right after this one waits for it, though its leave has yet to begin.
+        joined?.expectLeave()
         // Off the session at once, not after the leave's network round trip.
         if (call != null) joined?.session?.detachCall(call)
         connectedAtFlow.value = null
