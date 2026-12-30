@@ -446,10 +446,10 @@ class PiccoloLinkTest {
         assertNull(link.agentLevel())
         assertNull(link.personLevel())
         audio.play(0.03f)
-        audio.speak(0.01f)
+        audio.speak(0.05f, times = 10)
         advanceTimeBy(101)
         assertEquals(0.126f, assertNotNull(link.agentLevel()), 0.0001f)
-        assertEquals(0.042f, assertNotNull(link.personLevel()), 0.0001f)
+        assertEquals(0.21f, assertNotNull(link.personLevel()), 0.0001f)
         assertEquals(listOf(false, true), link.speakers.value)
         link.setMuted(true)
         advanceTimeBy(101)
@@ -487,7 +487,7 @@ class PiccoloLinkTest {
         link.start()
         advanceTimeBy(1)
         audio.play(0.1f)
-        audio.speak(0.05f)
+        audio.speak(0.05f, times = 10)
         advanceTimeBy(501)
         assertEquals(listOf(false, true), link.speakers.value)
         assertEquals(0.42f, assertNotNull(link.agentLevel()), 0.0001f)
@@ -498,17 +498,33 @@ class PiccoloLinkTest {
     }
 
     @Test
+    fun `a noise shows its level but is not the person speaking`() = runTest {
+        val audio = TestConnection()
+        val link = link(audio)
+        link.start()
+        advanceTimeBy(1)
+        audio.speak(0.2f)
+        advanceTimeBy(101)
+        assertTrue(link.speakers.value.isEmpty())
+        assertEquals(0.84f, assertNotNull(link.personLevel()), 0.0001f)
+        audio.speak(0.1f, times = 10)
+        advanceTimeBy(101)
+        assertEquals(listOf(true), link.speakers.value)
+        link.leave()
+    }
+
+    @Test
     fun `a mute silences the person at once, and what came before it stays forgotten`() = runTest {
         val audio = TestConnection()
         val link = link(audio)
         link.start()
         advanceTimeBy(1)
-        audio.speak(0.05f)
+        audio.speak(0.05f, times = 10)
         link.setMuted(true)
         assertNull(link.personLevel())
         // The driver is not muted yet, so the microphone is still heard.
         assertFalse(audio.isMuted)
-        audio.speak(0.05f)
+        audio.speak(0.05f, times = 10)
         link.setMuted(false)
         assertNull(link.personLevel())
         advanceTimeBy(101)
@@ -873,9 +889,9 @@ internal class TestConnection(
     /** Plays 10 ms of the agent at [rms]. */
     fun play(rms: Float) = tap?.process(true, FloatArray(480) { rms }, 480)
 
-    /** Records 10 ms at [rms], which the driver hands on only while it is not muted. */
-    fun speak(rms: Float) {
-        if (!driverMuted) tap?.process(false, FloatArray(480) { rms }, 480)
+    /** Records 10 ms at [rms], [times] over. The driver hands it on only while it is not muted. */
+    fun speak(rms: Float, times: Int = 1) {
+        repeat(times) { if (!driverMuted) tap?.process(false, FloatArray(480) { rms }, 480) }
     }
 
     lateinit var token: () -> String

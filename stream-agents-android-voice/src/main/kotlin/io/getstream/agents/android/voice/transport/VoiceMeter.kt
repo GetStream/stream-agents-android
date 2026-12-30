@@ -25,6 +25,13 @@ import kotlin.math.sqrt
 
 private const val NEVER = Long.MIN_VALUE / 2
 
+/** Speech near a phone measures 0.4 to 0.9, and a room's noise mostly under this. */
+private const val SPEECH = 0.1f
+
+/** The last 20 buffers of 10ms. */
+private const val RECENT = (1 shl 20) - 1
+private const val SPOKEN_BUFFERS = 10
+
 /**
  * Measures 10ms RMS audio levels from PCM, of the agent or of what the microphone records, so the
  * voice UI reacts smoothly to each syllable rather than waiting for coarse server-side speaker
@@ -36,12 +43,26 @@ public class VoiceMeter(private val audible: Float) {
     private var sumOfSquares = 0f
     private var samples = 0
     private var lastAudible = NEVER
+    private var lastSpoken = NEVER
+
+    // The latest buffers, newest in the lowest bit: 1 for each as loud as speech.
+    private var loud = 0
 
     /** Whether anything was audible a moment ago. Unlike [read] it leaves the level to be read. */
     public val isAudible: Boolean
         get() {
             val now = SystemClock.elapsedRealtime()
             return synchronized(lock) { now - lastAudible < HOLD_MILLIS }
+        }
+
+    /**
+     * Whether someone speaks, or did a moment ago: half of the last 200ms was as loud as speech. A
+     * click or a quiet room is not, though [isAudible] may be true for both.
+     */
+    public val isSpeaking: Boolean
+        get() {
+            val now = SystemClock.elapsedRealtime()
+            return synchronized(lock) { now - lastSpoken < HOLD_MILLIS }
         }
 
     /** The level since the last read, or null once nothing was audible for a moment. */
@@ -92,6 +113,8 @@ public class VoiceMeter(private val audible: Float) {
             sumOfSquares = 0f
             samples = 0
             lastAudible = NEVER
+            lastSpoken = NEVER
+            loud = 0
         }
     }
 
@@ -100,7 +123,10 @@ public class VoiceMeter(private val audible: Float) {
         synchronized(lock) {
             sumOfSquares += sum
             samples += count
-            if (level(sum, count) > audible) lastAudible = now
+            val level = level(sum, count)
+            if (level > audible) lastAudible = now
+            loud = (loud shl 1 or if (level > SPEECH) 1 else 0) and RECENT
+            if (loud.countOneBits() >= SPOKEN_BUFFERS) lastSpoken = now
         }
     }
 

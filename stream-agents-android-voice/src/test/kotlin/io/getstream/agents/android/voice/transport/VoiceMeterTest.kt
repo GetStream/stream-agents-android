@@ -74,4 +74,48 @@ class VoiceMeterTest {
         meter.measure(FloatArray(480) { 0.05f }, 480)
         assertEquals(0.21f, assertNotNull(meter.read()), 0.0001f)
     }
+
+    @Test
+    fun `a click or a quiet room is audible but not speech`() {
+        record(level = 1f)
+        assertTrue(meter.isAudible)
+        assertFalse(meter.isSpeaking)
+        repeat(20) { record(level = 0.05f) }
+        assertTrue(meter.isAudible)
+        assertFalse(meter.isSpeaking)
+        // A click every 40ms.
+        repeat(10) {
+            record(level = 0.8f)
+            repeat(3) { record(level = 0f) }
+        }
+        assertFalse(meter.isSpeaking)
+    }
+
+    @Test
+    fun `speech with gaps between the syllables is speaking until a moment after it`() {
+        repeat(6) {
+            record(level = 0.5f)
+            record(level = 0.5f)
+            record(level = 0.02f)
+        }
+        assertTrue(meter.isSpeaking)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(599))
+        assertTrue(meter.isSpeaking)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(1))
+        assertFalse(meter.isSpeaking)
+    }
+
+    @Test
+    fun `a reset forgets who spoke and what led up to it`() {
+        repeat(10) { record(level = 0.5f) }
+        meter.reset()
+        assertFalse(meter.isSpeaking)
+        repeat(9) { record(level = 0.5f) }
+        assertFalse(meter.isSpeaking)
+        record(level = 0.5f)
+        assertTrue(meter.isSpeaking)
+    }
+
+    /** 10ms at [level], on the meter's scale. */
+    private fun record(level: Float) = meter.measure(FloatArray(480) { level / 4.2f }, 480)
 }

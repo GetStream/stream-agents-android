@@ -705,6 +705,7 @@ public final class io/getstream/agents/android/voice/transport/VoiceMeter {
 	public static final field HOLD_MILLIS J
 	public fun <init> (F)V
 	public final fun isAudible ()Z
+	public final fun isSpeaking ()Z
 	public final fun measure (Ljava/nio/ByteBuffer;)V
 	public final fun measure ([FI)V
 	public final fun read ()Ljava/lang/Float;

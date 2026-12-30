@@ -204,8 +204,8 @@ internal class PiccoloLink(
         work.launch {
             while (events.isConnected) {
                 // Not the levels: reading one takes it from the voice UI.
-                val isPersonAudible = target.value == false && personMeter.isAudible
-                events.updateSpeakers(agentMeter.isAudible, isPersonAudible)
+                val isPersonSpeaking = target.value == false && personMeter.isSpeaking
+                events.updateSpeakers(agentMeter.isAudible, isPersonSpeaking)
                 delay(LEVEL_INTERVAL_MS)
             }
         }
