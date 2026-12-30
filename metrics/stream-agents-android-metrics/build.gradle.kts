@@ -13,6 +13,9 @@ val bases =
         "core" to emptyList<String>(),
         "ui" to listOf("core"),
         "voice" to listOf("core"),
+        // Each transport adds to a voice call that has none.
+        "voice-webrtc" to listOf("core", "voice"),
+        "voice-piccolo" to listOf("core", "voice"),
         "openui" to listOf("core", "ui"),
         "a2ui" to listOf("core", "ui"),
     )

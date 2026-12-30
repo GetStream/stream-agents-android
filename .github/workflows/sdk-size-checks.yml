@@ -15,5 +15,5 @@ jobs:
   compare-sdk-sizes:
     uses: GetStream/stream-build-conventions-android/.github/workflows/sdk-size-checks.yml@f881c15e7995320ec84e055a145321e9e963d4bc # v1.12.0
     with:
-      modules: "stream-agents-android-core stream-agents-android-ui stream-agents-android-voice stream-agents-android-openui stream-agents-android-a2ui"
+      modules: "stream-agents-android-core stream-agents-android-ui stream-agents-android-voice stream-agents-android-voice-webrtc stream-agents-android-voice-piccolo stream-agents-android-openui stream-agents-android-a2ui"
       metrics-project: "stream-agents-android-metrics"
