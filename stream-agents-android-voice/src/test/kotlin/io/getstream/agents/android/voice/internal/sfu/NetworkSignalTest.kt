@@ -14,8 +14,13 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice.internal.sfu
 
+import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.voice.transport.NetworkSignal
+import io.getstream.agents.android.voice.transport.awaitOnline
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -50,7 +55,7 @@ class NetworkSignalTest {
     @Test
     fun `a network that comes back within the limit is waited for`() = runTest {
         assertTrue(Scripted(onlineFrom = 4).awaitOnline(limitMs = 30_000))
-        assertEquals(3 * NETWORK_POLL_MS, currentTime)
+        assertEquals(3 * NetworkSignal.POLL_MS, currentTime)
     }
 
     @Test

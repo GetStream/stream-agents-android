@@ -14,10 +14,15 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice.internal.sfu.coordinator
 
+import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.voice.Arrived
 import io.getstream.agents.android.voice.Reply
+import io.getstream.agents.android.voice.transport.IceServerDto
+import io.getstream.agents.android.voice.transport.SfuJoinException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
@@ -29,12 +34,20 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.OkHttpClient
 
 class CoordinatorJoinTest {
@@ -139,9 +152,20 @@ class CoordinatorJoinTest {
         joinReplies += Reply(401, FakeCoordinator.refused(401, 40, "token is expired"))
 
         val credentials = within {
-            coordinator().join("default", "abc", create = false, connectionId = null)
+            coordinator()
+                .join(
+                    callType = "default",
+                    callId = "abc",
+                    create = false,
+                    connectionId = null,
+                    migratingFrom = "edge-a",
+                )
         }
 
+        for (request in fake.joins()) {
+            val body = Json.parseToJsonElement(request.body).jsonObject
+            assertEquals(JsonPrimitive("edge-a"), body["migrating_from"])
+        }
         assertEquals("sfu-token-1", credentials.token)
         assertEquals(listOf(null, "user-token-1"), asked)
         assertEquals(
@@ -171,6 +195,7 @@ class CoordinatorJoinTest {
             }
 
         assertEquals(401, e.httpStatus)
+        assertFalse(e.isRetryable)
         assertEquals(40, e.code)
         assertEquals(2, fake.joins().size)
         assertEquals(2, asked.size)
@@ -186,6 +211,7 @@ class CoordinatorJoinTest {
             }
 
         assertEquals(503, e.httpStatus)
+        assertTrue(e.isRetryable)
         assertEquals(3, fake.joins().size)
         // A server error is not the token's fault.
         assertEquals(listOf<String?>(null), asked)
@@ -214,6 +240,7 @@ class CoordinatorJoinTest {
             }
 
         assertEquals(403, e.httpStatus)
+        assertFalse(e.isRetryable)
         assertEquals(17, e.code)
         assertEquals(1, fake.joins().size)
         assertTrue("not allowed" in e.message.orEmpty())
@@ -234,6 +261,46 @@ class CoordinatorJoinTest {
     }
 
     @Test
+    fun `cancelling while reading a stalled body closes the connection`() = runBlocking {
+        val reading = CompletableDeferred<Unit>()
+        val listener =
+            object : EventListener() {
+                override fun responseBodyStart(call: Call) {
+                    reading.complete(Unit)
+                }
+            }
+        val http = OkHttpClient.Builder().eventListener(listener).build()
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            server.soTimeout = 5000
+            val base = "http://127.0.0.1:${server.localPort}"
+            val joining = launch {
+                coordinator(http, base).join("agent", "abc", create = false, connectionId = null)
+            }
+            withContext(Dispatchers.IO) {
+                server.accept().use { socket ->
+                    socket.soTimeout = 5000
+                    val input = socket.getInputStream()
+                    val reader = input.bufferedReader()
+                    val headers =
+                        generateSequence { reader.readLine() }.takeWhile { it.isNotEmpty() }
+                    val length =
+                        headers.toList().single {
+                            it.startsWith("Content-Length:", ignoreCase = true)
+                        }
+                    repeat(length.substringAfter(':').trim().toInt()) { reader.read() }
+                    val response =
+                        listOf("HTTP/1.1 200 OK", "Content-Length: 100", "", "{")
+                            .joinToString("\r\n")
+                    socket.getOutputStream().write(response.toByteArray())
+                    withTimeout(3.seconds) { reading.await() }
+                    withTimeout(2.seconds) { joining.cancelAndJoin() }
+                    assertEquals(-1, input.read())
+                }
+            }
+        }
+    }
+
+    @Test
     fun `no answer at all is tried three times and says no host`() {
         val gone = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
 
@@ -247,6 +314,7 @@ class CoordinatorJoinTest {
 
         assertNull(e.httpStatus)
         assertTrue(e.cause is java.io.IOException)
+        assertTrue(e.isRetryable)
         assertFalse("127.0.0.1" in e.message.orEmpty())
         assertFalse("$gone" in e.message.orEmpty())
     }
@@ -327,6 +395,15 @@ class CoordinatorJoinTest {
 
         val body = Json.parseToJsonElement(fake.joins().single().body).jsonObject
         assertEquals("missing-location", body.getValue("location").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `join retryability treats only network failures and 5xx as retryable`() {
+        assertFalse(SfuJoinException(302, null, "redirect").isRetryable)
+        assertFalse(SfuJoinException(200, null, "bad").isRetryable)
+        assertFalse(SfuJoinException(403, 17, "forbidden").isRetryable)
+        assertTrue(SfuJoinException(500, null, "err").isRetryable)
+        assertTrue(SfuJoinException(null, null, "io").isRetryable)
     }
 
     private companion object {

@@ -20,9 +20,6 @@ package io.getstream.agents.android.voice.internal.sfu
 
 import io.getstream.agents.android.core.AGENTS_SDK_VERSION
 import io.getstream.agents.android.core.InternalAgentsApi
-import io.getstream.agents.android.voice.internal.sfu.proto.models.ClientDetails
-import io.getstream.agents.android.voice.internal.sfu.proto.models.SdkType
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -72,43 +69,5 @@ class SfuClientInfoTest {
         assertTrue(header.startsWith(SfuClientInfo.twirpHeader() + "|os="), header)
         assertTrue("|api_version=" in header && "|device_model=" in header, header)
         assertEquals(4, header.split('|').size)
-    }
-
-    @Test
-    fun `client details name no SDK type and carry the release`() {
-        val details = SfuClientInfo.clientDetails()
-        val (major, minor, patch) = SfuClientInfo.versionParts(AGENTS_SDK_VERSION)
-
-        assertEquals(SdkType.SDK_TYPE_UNSPECIFIED, details.sdk?.type)
-        assertEquals(major, details.sdk?.major)
-        assertEquals(minor, details.sdk?.minor)
-        assertEquals(patch, details.sdk?.patch)
-        assertEquals("Android", details.os?.name)
-        assertEquals(pinnedWebRtc(), details.webrtc_version)
-        assertEquals(
-            "157.1.0",
-            SfuClientInfo.clientDetails(webrtcVersion = "157.1.0").webrtc_version,
-        )
-        // What goes on the wire reads back the same.
-        assertEquals(details, ClientDetails.ADAPTER.decode(ClientDetails.ADAPTER.encode(details)))
-    }
-
-    @Test
-    fun `a release splits into its three numbers`() {
-        assertEquals(Triple("0", "9", "3"), SfuClientInfo.versionParts("0.9.3"))
-        assertEquals(Triple("1", "2", "4"), SfuClientInfo.versionParts("1.2.4-SNAPSHOT"))
-        assertEquals(Triple("2", "0", "0"), SfuClientInfo.versionParts("2"))
-        assertEquals(Triple("0", "0", "0"), SfuClientInfo.versionParts("unspecified"))
-    }
-
-    /** The WebRTC release the version catalogue pins, which is the library the module ships. */
-    private fun pinnedWebRtc(): String {
-        val catalogue =
-            generateSequence(File("").absoluteFile) { it.parentFile }
-                .map { File(it, "gradle/libs.versions.toml") }
-                .first { it.isFile }
-        return Regex("""^stream-webrtc-audioonly = "([^"]+)"$""", RegexOption.MULTILINE)
-            .find(catalogue.readText())!!
-            .groupValues[1]
     }
 }

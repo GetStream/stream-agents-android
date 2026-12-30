@@ -26,6 +26,7 @@ wire = "5.5.1"
 wire-runtime = "6.4.7"
 # Audio routing (speaker, wired, Bluetooth) for the voice module's calls.
 audioswitch = "1.2.0"
+piccolo = "2.1.5"
 # The audio-only WebRTC build.
 stream-webrtc-audioonly = "156.0.10"
 # What stream-android-core 5.2.0 brings at runtime, so this adds no version an app does not get.
@@ -85,6 +86,7 @@ stream-android-core = { module = "io.getstream:stream-android-core", version.ref
 stream-android-core-annotations = { module = "io.getstream:stream-android-core-annotations", version.ref = "stream-android-core" }
 wire-runtime = { module = "com.squareup.wire:wire-runtime", version.ref = "wire-runtime" }
 audioswitch = { module = "io.getstream:audioswitch", version.ref = "audioswitch" }
+piccolo = { module = "io.getstream.piccolo:piccolo-rtc-android", version.ref = "piccolo" }
 stream-webrtc-audioonly = { module = "io.getstream:stream-video-webrtc-android-audioonly", version.ref = "stream-webrtc-audioonly" }
 # Linear-time regex for agent-written patterns in the openui and a2ui renderers.
 re2j = { module = "com.google.re2j:re2j", version = "1.8" }

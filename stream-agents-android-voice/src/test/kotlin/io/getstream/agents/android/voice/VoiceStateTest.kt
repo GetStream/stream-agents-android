@@ -28,6 +28,7 @@ import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.StreamAgents
 import io.getstream.agents.android.core.Turn
 import io.getstream.agents.android.core.TurnStep
+import io.getstream.agents.android.core.User
 import io.getstream.agents.android.core.VoiceCallRecord
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -53,6 +54,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -63,6 +65,9 @@ private const val CHAT_SESSION =
 
 private const val CALL_SESSION =
     """{"id":"s1","call_id":"s1","call_type":"agent","user_id":"john","agent_id":"a1","state":"live","modality":"voice","created_at":"2026-09-24T04:03:19Z","text":false}"""
+
+/** The threads [Dispatchers.IO] has at most, unless a property says otherwise. */
+private val IO_THREADS = maxOf(64, Runtime.getRuntime().availableProcessors())
 
 class VoiceStateTest {
 
@@ -534,6 +539,50 @@ class VoiceStateTest {
     }
 
     @Test
+    fun `a call started right after another was hung up waits for its microphone`() = runBlocking {
+        val router = TestRouter().apply { answer = { Reply(200, CALL_SESSION) } }
+        val agents = StreamAgents(url = router.url, customerId = "acme", apiKey = "key")
+        agents.setUser(User("john"), "token")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val held = CountDownLatch(1)
+        try {
+            val chat = agents.sessions.resume("s1")
+            val voice = TestVoiceDevice(FakeTransport(needsMicrophoneAlone = true)).voice(chat)
+            val next = TestVoiceDevice(FakeTransport(needsMicrophoneAlone = true)).voice(chat)
+            val state = VoiceState.create(scope) { voice }
+            state.start()
+            until { state.phase.value == CallConnectionState.Ready }
+            // Every IO thread is busy, so the hang-up cannot begin to leave yet.
+            val busy = AtomicInteger()
+            repeat(IO_THREADS) {
+                scope.launch(Dispatchers.IO) {
+                    busy.incrementAndGet()
+                    held.await(10, TimeUnit.SECONDS)
+                }
+            }
+            until { busy.get() == IO_THREADS }
+
+            state.hangUp()
+            val joining = scope.launch { next.join() }
+            delay(200)
+            assertNull(next.failure.value)
+            assertTrue(joining.isActive)
+
+            held.countDown()
+            withTimeout(5.seconds) { joining.join() }
+            assertNull(next.failure.value)
+            until { next.isJoined.value }
+            next.leave()
+            state.close()
+        } finally {
+            held.countDown()
+            scope.cancel()
+            agents.close()
+            router.close()
+        }
+    }
+
+    @Test
     fun `a call that fails to join is recorded on its session as failed and never attached`() =
         onRouter { _, agents, scope ->
             val made = CopyOnWriteArrayList<VoiceSession>()
@@ -604,20 +653,19 @@ class VoiceStateTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val chat = agents.sessions.resume("s1")
-            val state =
-                VoiceState.forSession(
-                    scope,
-                    MutableStateFlow<AgentSession?>(chat),
-                    ContextWrapper(null),
-                )
-
+            val sessions = MutableStateFlow<AgentSession?>(null)
+            val state = VoiceState.forSession(scope, sessions, ContextWrapper(null))
             state.start()
-            // The agent is being put on the call: no voice session yet.
+            sessions.value = chat
+            // The agent is being put on the call: no voice session yet and no on_call event yet.
             withTimeout(5.seconds) { asked.await() }
+            sessions.value = null
             state.hangUp()
             held.countDown()
 
             until { chat.voiceCalls.value.isNotEmpty() }
+            val deletes = router.requests.filter { it.method == "DELETE" }
+            assertEquals("/v1/agents/sessions/s1/voice", deletes.single().path)
             val record = chat.voiceCalls.value.single()
             assertEquals(VoiceCallRecord.Outcome.Cancelled, record.outcome)
             assertNull(record.duration)
@@ -677,6 +725,32 @@ class VoiceStateTest {
             // Both reached the router on the socket the leave then closes.
             until { router.socketsClosed.isNotEmpty() }
         }
+
+    @Test
+    fun `hanging up leaves the original conversation after the chat changes`() {
+        onRouter { router, agents, scope ->
+            val api = agents.sessions
+            val chat = api.resume("s1")
+            val sessions = MutableStateFlow<AgentSession?>(chat)
+            val state =
+                VoiceState.forSession(
+                    scope = scope,
+                    session = sessions,
+                    context = ContextWrapper(null),
+                )
+            state.start()
+            val phase = state.phase
+            until { phase.value == CallConnectionState.Failed }
+            sessions.value = null
+            state.hangUp()
+            val requests = router.requests
+            until {
+                requests.any { request ->
+                    request.method == "DELETE" && request.path == "/v1/agents/sessions/s1/voice"
+                }
+            }
+        }
+    }
 
     @Test
     fun `a chat whose voice start fails records a failed call on the chat`() =

@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+@file:Suppress("FunctionNaming")
+
 package io.getstream.agents.androidassistant
 
 import androidx.activity.compose.BackHandler
@@ -44,29 +46,20 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-/**
- * Juno's settings: how the agent writes its replies, [replyFormat], which [onReplyFormat] changes,
- * whether this phone's new conversations may have UI, [interactiveUi], which [onInteractiveUi]
- * changes, and the brand its UI wears, [brand], which [onBrand] changes. [onBack] leaves, as the
- * system back does.
- */
+/** Juno's reply, voice and brand settings. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(
-    replyFormat: ReplyFormat,
-    onReplyFormat: (ReplyFormat) -> Unit,
-    interactiveUi: Boolean,
-    onInteractiveUi: (Boolean) -> Unit,
-    brand: Brand,
-    onBrand: (Brand) -> Unit,
-    onBack: () -> Unit,
-) {
+fun SettingsScreen(chat: ChatViewModel, onBack: () -> Unit) {
+    val brands = chat.brand
+    val brand by brands.collectAsStateWithLifecycle()
     BackHandler(onBack = onBack)
     Scaffold(
         topBar = {
@@ -93,50 +86,7 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
-            Column(Modifier.selectableGroup().padding(top = 8.dp)) {
-                ReplyFormat.entries.forEach { option ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier =
-                            Modifier.fillMaxWidth()
-                                .selectable(
-                                    selected = option == replyFormat,
-                                    onClick = { onReplyFormat(option) },
-                                    role = Role.RadioButton,
-                                )
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                    ) {
-                        RadioButton(selected = option == replyFormat, onClick = null)
-                        Text(
-                            option.title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(start = 16.dp),
-                        )
-                    }
-                }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .toggleable(
-                            value = interactiveUi,
-                            onValueChange = onInteractiveUi,
-                            role = Role.Switch,
-                        )
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                Column(Modifier.weight(1f).padding(end = 16.dp)) {
-                    Text("Interactive UI", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Off leaves the UI instructions out of this phone's new conversations, " +
-                            "so the agent is expected to answer in text.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(checked = interactiveUi, onCheckedChange = null)
-            }
+            chat.ReplySettings()
             Text(
                 "Brand",
                 style = MaterialTheme.typography.titleSmall,
@@ -151,7 +101,7 @@ fun SettingsScreen(
                             Modifier.fillMaxWidth()
                                 .selectable(
                                     selected = option == brand,
-                                    onClick = { onBrand(option) },
+                                    onClick = { chat.chooseBrand(option) },
                                     role = Role.RadioButton,
                                 )
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -169,12 +119,9 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        if (option == brand)
-                            Icon(
-                                Icons.Filled.Check,
-                                contentDescription = null,
-                                tint = option.accent,
-                            )
+                        if (option == brand) {
+                            Icon(Icons.Filled.Check, null, tint = option.accent)
+                        }
                     }
                 }
             }
@@ -185,5 +132,61 @@ fun SettingsScreen(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun ChatViewModel.ReplySettings() {
+    val selected by replyFormat.collectAsStateWithLifecycle()
+    val isInteractive by interactiveUi.collectAsStateWithLifecycle()
+    Column(Modifier.selectableGroup().padding(top = 8.dp)) {
+        ReplyFormat.entries.forEach { option ->
+            val row =
+                Modifier.fillMaxWidth()
+                    .selectable(
+                        selected = option == selected,
+                        onClick = { chooseReplyFormat(option) },
+                        role = Role.RadioButton,
+                    )
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = row) {
+                RadioButton(selected = option == selected, onClick = null)
+                Text(
+                    option.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(start = 16.dp),
+                )
+            }
+        }
+    }
+    SettingsSwitch(
+        title = "Interactive UI",
+        description = "Turn off to request text replies in new conversations.",
+        checked = isInteractive,
+        onChange = this::chooseInteractiveUi,
+    )
+}
+
+@Composable
+private fun SettingsSwitch(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    val row =
+        Modifier.fillMaxWidth()
+            .toggleable(value = checked, onValueChange = onChange, role = Role.Switch)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = row) {
+        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

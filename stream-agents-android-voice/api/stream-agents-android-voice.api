@@ -568,3 +568,152 @@ public final class io/getstream/agents/android/voice/VoiceWaitingCaptionParams {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class io/getstream/agents/android/voice/transport/CoordinatorJoin {
+	public abstract fun join (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun join$default (Lio/getstream/agents/android/voice/transport/CoordinatorJoin;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class io/getstream/agents/android/voice/transport/CoordinatorJoin$DefaultImpls {
+	public static synthetic fun join$default (Lio/getstream/agents/android/voice/transport/CoordinatorJoin;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class io/getstream/agents/android/voice/transport/DrainingEdgeException : java/io/IOException {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;Ljava/io/IOException;)V
+	public final fun getEdge ()Ljava/lang/String;
+}
+
+public final class io/getstream/agents/android/voice/transport/IceServerDto {
+	public static final field $stable I
+	public fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;)Lio/getstream/agents/android/voice/transport/IceServerDto;
+	public static synthetic fun copy$default (Lio/getstream/agents/android/voice/transport/IceServerDto;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lio/getstream/agents/android/voice/transport/IceServerDto;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPassword ()Ljava/lang/String;
+	public final fun getUrls ()Ljava/util/List;
+	public final fun getUsername ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/getstream/agents/android/voice/transport/JoinCredentials {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
+	public final fun getEdgeName ()Ljava/lang/String;
+	public final fun getIceServers ()Ljava/util/List;
+	public final fun getSfuUrl ()Ljava/lang/String;
+	public final fun getToken ()Ljava/lang/String;
+	public final fun getWsEndpoint ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class io/getstream/agents/android/voice/transport/NetworkSignal {
+	public static final field Companion Lio/getstream/agents/android/voice/transport/NetworkSignal$Companion;
+	public static final field POLL_MS J
+	public abstract fun current ()Ljava/lang/Object;
+	public abstract fun getChanges ()Lkotlinx/coroutines/flow/Flow;
+	public abstract fun isGone (Ljava/lang/Object;)Z
+	public abstract fun isOnline ()Z
+}
+
+public final class io/getstream/agents/android/voice/transport/NetworkSignal$Companion {
+	public static final field POLL_MS J
+}
+
+public final class io/getstream/agents/android/voice/transport/NetworkSignalKt {
+	public static final fun awaitOnline (Lio/getstream/agents/android/voice/transport/NetworkSignal;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/getstream/agents/android/voice/transport/RejoinSignal {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/Throwable;Ljava/lang/String;JZ)V
+	public synthetic fun <init> (Ljava/lang/Throwable;Ljava/lang/String;JZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getCause ()Ljava/lang/Throwable;
+	public final fun getDropConnections ()Z
+	public final fun getMigratingFrom ()Ljava/lang/String;
+	public final fun getNetworkWaitMs ()J
+}
+
+public final class io/getstream/agents/android/voice/transport/SfuJoinException : java/io/IOException {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Throwable;Z)V
+	public synthetic fun <init> (Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Throwable;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getCode ()Ljava/lang/Integer;
+	public final fun getHttpStatus ()Ljava/lang/Integer;
+	public final fun isRetryable ()Z
+}
+
+public abstract interface class io/getstream/agents/android/voice/transport/VoiceCall {
+	public static final field AGENT_AUDIBLE F
+	public static final field Companion Lio/getstream/agents/android/voice/transport/VoiceCall$Companion;
+	public static final field FIRST_JOIN_LIMIT_MS J
+	public static final field FIRST_JOIN_TRIES I
+	public static final field OFFLINE_LIMIT_MS J
+	public static final field PERSON_AUDIBLE F
+	public static final field SECOND_TRY_WAIT_MS J
+	public static final field THIRD_TRY_WAIT_MS J
+	public abstract fun abandon ()V
+	public abstract fun agentLevel ()Ljava/lang/Float;
+	public abstract fun commit ()V
+	public abstract fun getEnded ()Lkotlinx/coroutines/flow/Flow;
+	public fun getJoinsOnce ()Z
+	public abstract fun getNeedsRejoin ()Lkotlinx/coroutines/flow/Flow;
+	public abstract fun getSpeakers ()Lkotlinx/coroutines/flow/Flow;
+	public abstract fun join (Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun join$default (Lio/getstream/agents/android/voice/transport/VoiceCall;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun leave (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun leave$default (Lio/getstream/agents/android/voice/transport/VoiceCall;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun personLevel ()Ljava/lang/Float;
+	public abstract fun setMuted (Z)V
+}
+
+public final class io/getstream/agents/android/voice/transport/VoiceCall$Companion {
+	public static final field AGENT_AUDIBLE F
+	public static final field FIRST_JOIN_LIMIT_MS J
+	public static final field FIRST_JOIN_TRIES I
+	public static final field OFFLINE_LIMIT_MS J
+	public static final field PERSON_AUDIBLE F
+	public static final field SECOND_TRY_WAIT_MS J
+	public static final field THIRD_TRY_WAIT_MS J
+}
+
+public final class io/getstream/agents/android/voice/transport/VoiceCall$DefaultImpls {
+	public static fun getJoinsOnce (Lio/getstream/agents/android/voice/transport/VoiceCall;)Z
+	public static synthetic fun join$default (Lio/getstream/agents/android/voice/transport/VoiceCall;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun leave$default (Lio/getstream/agents/android/voice/transport/VoiceCall;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class io/getstream/agents/android/voice/transport/VoiceCallRequest {
+	public static final field $stable I
+	public fun <init> (Landroid/content/Context;Lkotlinx/coroutines/CoroutineScope;Lokhttp3/OkHttpClient;Lio/getstream/agents/android/voice/transport/CoordinatorJoin;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/getstream/agents/android/voice/transport/NetworkSignal;Lkotlin/jvm/functions/Function1;)V
+	public final fun getClientHeader ()Ljava/lang/String;
+	public final fun getConnectionId ()Ljava/lang/String;
+	public final fun getContext ()Landroid/content/Context;
+	public final fun getCoordinator ()Lio/getstream/agents/android/voice/transport/CoordinatorJoin;
+	public final fun getHttp ()Lokhttp3/OkHttpClient;
+	public final fun getNetwork ()Lio/getstream/agents/android/voice/transport/NetworkSignal;
+	public final fun getOnRemoteMute ()Lkotlin/jvm/functions/Function1;
+	public final fun getScope ()Lkotlinx/coroutines/CoroutineScope;
+	public final fun getShortClientHeader ()Ljava/lang/String;
+}
+
+public final class io/getstream/agents/android/voice/transport/VoiceMeter {
+	public static final field $stable I
+	public static final field HOLD_MILLIS J
+	public fun <init> (F)V
+	public final fun isAudible ()Z
+	public final fun isSpeaking ()Z
+	public final fun measure (Ljava/nio/ByteBuffer;)V
+	public final fun measure ([FI)V
+	public final fun read ()Ljava/lang/Float;
+	public final fun reset ()V
+}
+
+public abstract interface class io/getstream/agents/android/voice/transport/VoiceTransport {
+	public abstract fun call (Lio/getstream/agents/android/voice/transport/VoiceCallRequest;)Lio/getstream/agents/android/voice/transport/VoiceCall;
+	public abstract fun getNeedsMicrophoneAlone ()Z
+}
+

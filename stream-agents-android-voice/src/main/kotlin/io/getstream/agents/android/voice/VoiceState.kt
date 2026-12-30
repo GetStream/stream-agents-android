@@ -32,21 +32,19 @@ import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.ToolApprovalRequest
 import io.getstream.agents.android.core.Turn
+import io.getstream.agents.android.voice.internal.VoiceTransports
+import io.getstream.agents.android.voice.transport.SfuJoinException
 import java.io.IOException
-import java.net.ConnectException
-import java.net.NoRouteToHostException
-import java.net.SocketException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -166,8 +164,8 @@ public sealed interface VoiceTrouble {
 }
 
 /**
- * `@Stable` state holder owning a [VoiceSession], 10ms PCM WebRTC audio metering, debounced voice
- * phase transitions, synchronized captions, the tools the agent calls, and voice tool approvals.
+ * `@Stable` state holder owning a [VoiceSession], audio metering, debounced voice phase
+ * transitions, synchronized captions, the tools the agent calls, and voice tool approvals.
  *
  * Designed to live inside **your own** `ViewModel` via [VoiceState.create] or
  * [VoiceState.forSession] (using `viewModelScope`), or retained automatically across configuration
@@ -249,8 +247,7 @@ internal constructor(
         public fun create(
             scope: CoroutineScope,
             createVoiceSession: suspend () -> VoiceSession,
-        ): VoiceState =
-            createInternal(scope = scope, onLeave = null, createVoiceSession = createVoiceSession)
+        ): VoiceState = createInternal(scope) { createVoiceSession() }
 
         /**
          * Creates a [VoiceState] that upgrades an existing [AgentSession] (such as
@@ -267,35 +264,46 @@ internal constructor(
             context: Context? = null,
         ): VoiceState {
             val explicitContext = context?.applicationContext ?: context
-            return createInternal(
-                scope = scope,
-                conversation = { session.value },
-                onLeave = {
-                    val activeSession = session.value ?: return@createInternal
-                    if (activeSession.socketState.value.isOnCall) {
-                        runCatching { activeSession.stopVoice() }
+            val controller =
+                LiveVoiceController(
+                    scope = scope,
+                    conversation = { session.value },
+                    onLeave = { activeSession, startedByUs ->
+                        if (activeSession != null && (activeSession.isOnCall || startedByUs)) {
+                            try {
+                                activeSession.stopVoice()
+                            } catch (_: AgentsException) {
+                                // The chat may already be closed or offline.
+                            }
+                        }
+                    },
+                ) { pending ->
+                    val activeSession = session.value ?: session.filterNotNull().first()
+                    pending.conversation = activeSession
+                    // A session whose socket stopped for good cannot follow the call: the agent is
+                    // not put on it, and why shows as the start failing, until the chat opens
+                    // another.
+                    activeSession.failure.value?.let { throw it }
+                    val resolvedContext =
+                        explicitContext
+                            ?: activeSession.backend.appContext
+                            ?: throw IllegalStateException(
+                                "VoiceState needs an Android Context: pass context = applicationContext " +
+                                    "when creating StreamAgents, or pass context to VoiceState.forSession()."
+                            )
+                    // Checked before the agent is put on a call this device could not join.
+                    VoiceTransports.installed()
+                    if (
+                        activeSession.session.callId.isEmpty() ||
+                            !activeSession.socketState.value.isOnCall
+                    ) {
+                        pending.startedByUs = true
+                        withContext(NonCancellable) { activeSession.startVoice() }
+                        currentCoroutineContext().ensureActive()
                     }
-                },
-            ) {
-                val activeSession = session.value ?: session.filterNotNull().first()
-                // A session whose socket stopped for good cannot follow the call: the agent is not
-                // put on it, and why shows as the start failing, until the chat opens another.
-                activeSession.failure.value?.let { throw it }
-                val resolvedContext =
-                    explicitContext
-                        ?: activeSession.backend.appContext
-                        ?: throw IllegalStateException(
-                            "VoiceState needs an Android Context: pass context = applicationContext " +
-                                "when creating StreamAgents, or pass context to VoiceState.forSession()."
-                        )
-                if (
-                    activeSession.session.callId.isEmpty() ||
-                        !activeSession.socketState.value.isOnCall
-                ) {
-                    activeSession.startVoice()
+                    VoiceSession.of(resolvedContext, activeSession)
                 }
-                VoiceSession.of(resolvedContext, activeSession)
-            }
+            return controller.toPublicState()
         }
 
         /**
@@ -305,14 +313,14 @@ internal constructor(
         internal fun createInternal(
             scope: CoroutineScope,
             conversation: (() -> AgentSession?)? = null,
-            onLeave: (suspend () -> Unit)? = null,
-            createVoiceSession: suspend () -> VoiceSession,
+            onLeave: (suspend (AgentSession?) -> Unit)? = null,
+            createVoiceSession: suspend (Pending) -> VoiceSession,
         ): VoiceState {
             val controller =
                 LiveVoiceController(
                     scope = scope,
                     conversation = conversation,
-                    onLeave = onLeave,
+                    onLeave = onLeave?.let { fn -> { session, _ -> fn(session) } },
                     createVoiceSession = createVoiceSession,
                 )
             return controller.toPublicState()
@@ -457,12 +465,19 @@ internal fun voiceTroubleForContext(context: String): VoiceTrouble =
         else -> VoiceTrouble.Agent
     }
 
+/** The conversation selected by one start, even if the chat changes during its request. */
+internal class Pending(@Volatile var conversation: AgentSession?) {
+    val voice = CompletableDeferred<VoiceSession?>()
+    var job: Job? = null
+    @Volatile var startedByUs: Boolean = false
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 private class LiveVoiceController(
     private val scope: CoroutineScope,
     private val conversation: (() -> AgentSession?)?,
-    private val onLeave: (suspend () -> Unit)?,
-    private val createVoiceSession: suspend () -> VoiceSession,
+    private val onLeave: (suspend (AgentSession?, Boolean) -> Unit)?,
+    private val createVoiceSession: suspend (Pending) -> VoiceSession,
 ) {
     private val phaseFlow = MutableStateFlow<CallConnectionState>(CallConnectionState.Idle)
     private val isActiveFlow = MutableStateFlow(false)
@@ -485,7 +500,7 @@ private class LiveVoiceController(
     @Volatile private var activeVoice: VoiceSession? = null
 
     /** The start under way, until it is left. */
-    private var starting: Starting? = null
+    private var starting: Pending? = null
 
     /** The call of the start under way, until it is left. Under [lock]. */
     private var recorder: VoiceCallRecorder? = null
@@ -518,24 +533,45 @@ private class LiveVoiceController(
         // waited for, so the agent is put on the call after it was taken off, not before.
         val recording = VoiceCallRecorder()
         // The conversation this start is for, recorded on when no voice session is made.
-        val startedOn = conversation?.invoke()
+        val pending = Pending(conversation?.invoke())
         // A call that failed while still joined is recorded as it is left here, at this time.
         val leftAt = Clock.System.now()
         val leftAtRealtime = SystemClock.elapsedRealtime()
         val failed: VoiceSession?
         val previous: VoiceCallRecorder?
         val shownBefore: ActiveVoiceCall?
+        val cleanup: Job?
+        val before: Job?
         synchronized(lock) {
             starting?.job?.cancel()
+            starting = pending
             failed = activeVoice
             activeVoice = null
             previous = recorder.takeIf { failed != null }
             shownBefore = previous?.leaving()
             recorder = recording
             chatApprovals = emptySet()
+            val previousLeave = leaving
+            cleanup =
+                if (failed != null) {
+                    CoroutineScope(Dispatchers.IO)
+                        .launch(start = CoroutineStart.LAZY) {
+                            withContext(NonCancellable) {
+                                previousLeave?.join()
+                                failed.leave()
+                                previous?.left(leftAt, leftAtRealtime)?.let {
+                                    failed.session.recordCall(it)
+                                }
+                            }
+                        }
+                        .also { leaving = it }
+                } else {
+                    null
+                }
+            before = cleanup ?: previousLeave
         }
+        cleanup?.start()
         if (shownBefore != null) failed?.session?.detachCall(shownBefore)
-        val before = leaving
         setPhase(CallConnectionState.Connecting)
         errorFlow.value = null
         captionFlow.value = null
@@ -543,37 +579,25 @@ private class LiveVoiceController(
         connectedAtFlow.value = null
         forgetWaitingInChat()
 
-        val made = CompletableDeferred<VoiceSession?>()
+        val made = pending.voice
         val job =
-            scope.launch {
-                if (failed != null) {
-                    withContext(NonCancellable) {
-                        failed.leave()
-                        previous?.left(leftAt, leftAtRealtime)?.let {
-                            failed.session.recordCall(it)
-                        }
-                    }
-                }
+            scope.launch(start = CoroutineStart.LAZY) {
                 before?.join()
                 val voice =
                     try {
-                        createVoiceSession()
+                        createVoiceSession(pending)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Throwable) {
-                        val trouble =
-                            when {
-                                isVoiceOfflineError(e) -> VoiceTrouble.Offline
-                                !e.message.isNullOrBlank() -> VoiceTrouble.Custom(e.message!!)
-                                else -> VoiceTrouble.StartFailed
-                            }
+                        ensureActive()
+                        val trouble = voiceTrouble(e, VoiceTrouble.StartFailed)
                         isCallJoinedFlow.value = false
                         errorFlow.value = trouble
                         setPhase(CallConnectionState.Failed)
                         recording
                             .failed(Clock.System.now(), SystemClock.elapsedRealtime())
                             .record
-                            ?.let { (startedOn ?: conversation?.invoke())?.recordCall(it) }
+                            ?.let { pending.conversation?.recordCall(it) }
                         return@launch
                     }
                 made.complete(voice)
@@ -639,12 +663,11 @@ private class LiveVoiceController(
                             }
                             if (failure != null) {
                                 errorFlow.value =
-                                    when {
-                                        isVoiceOfflineError(failure) -> VoiceTrouble.Offline
-                                        !failure.message.isNullOrBlank() ->
-                                            VoiceTrouble.Custom(failure.message!!)
-                                        else -> VoiceTrouble.Agent
-                                    }
+                                    voiceTrouble(
+                                        failure,
+                                        VoiceTrouble.Agent,
+                                        joined = voice.hasJoined,
+                                    )
                                 setPhase(CallConnectionState.Failed)
                             }
                         }
@@ -703,7 +726,13 @@ private class LiveVoiceController(
         // Settled however the start ends, cancelled before it ran included, so a leave never
         // waits for it forever.
         job.invokeOnCompletion { made.complete(null) }
-        starting = Starting(job, made, startedOn)
+        synchronized(lock) {
+            pending.job = job
+            if (starting !== pending) {
+                job.cancel()
+            }
+        }
+        job.start()
     }
 
     fun chatOpened() {
@@ -837,11 +866,14 @@ private class LiveVoiceController(
         // Read first: the time spent hanging up is not the call's.
         val endedAt = Clock.System.now()
         val endedAtRealtime = SystemClock.elapsedRealtime()
-        val pending: Starting?
+        val pending: Pending?
         val raisedBefore: Set<String>
         val joined: VoiceSession?
         val recording: VoiceCallRecorder?
         val call: ActiveVoiceCall?
+        val before: Job?
+        val declined = if (endForAll) null else pendingApprovalFlow.value?.id
+        val nextLeave: Job?
         synchronized(lock) {
             pending = starting
             starting = null
@@ -853,12 +885,46 @@ private class LiveVoiceController(
             call = recording?.leaving()
             raisedBefore = chatApprovals
             chatApprovals = emptySet()
+            before = leaving
+            val toDecline = declined?.takeIf { it !in raisedBefore }
+            nextLeave =
+                if (joined == null && pending == null) {
+                    null
+                } else {
+                    CoroutineScope(Dispatchers.IO)
+                        .launch(start = CoroutineStart.LAZY) {
+                            withContext(NonCancellable) {
+                                before?.join()
+                                // A call still being joined is left once its voice session is made.
+                                // One never made can still have put the agent on the call.
+                                val voice = joined ?: pending?.voice?.await()
+                                if (toDecline != null) {
+                                    try {
+                                        voice?.session?.decide(toDecline, allowed = false)
+                                    } catch (_: AgentsException) {
+                                        // Not sent: leaving goes on, and the router settles the
+                                        // call.
+                                    }
+                                }
+                                if (endForAll) {
+                                    voice?.end()
+                                } else {
+                                    voice?.leave()
+                                    onLeave?.invoke(
+                                        voice?.session ?: pending?.conversation,
+                                        pending?.startedByUs == true,
+                                    )
+                                }
+                                recording?.left(endedAt, endedAtRealtime)?.let {
+                                    (voice?.session ?: pending?.conversation)?.recordCall(it)
+                                }
+                            }
+                        }
+                        .also { leaving = it }
+                }
         }
-        // The approval the call screen shows is declined before the call is left, unless the chat
-        // asked for it before the call: the person may hang up to answer it there. Ending the
-        // session for everyone settles it anyway.
-        val declined =
-            if (endForAll) null else pendingApprovalFlow.value?.id?.takeIf { it !in raisedBefore }
+        // A call started right after this one waits for it, though its leave has yet to begin.
+        joined?.expectLeave()
         // Off the session at once, not after the leave's network round trip.
         if (call != null) joined?.session?.detachCall(call)
         connectedAtFlow.value = null
@@ -870,34 +936,7 @@ private class LiveVoiceController(
         captionFlow.value = null
         pendingApprovalFlow.value = null
         toolCallsFlow.value = emptyList()
-        if (joined == null && pending == null) return
-        val before = leaving
-        leaving =
-            CoroutineScope(Dispatchers.IO).launch {
-                withContext(NonCancellable) {
-                    before?.join()
-                    // A call still being joined is left once its voice session is made. One never
-                    // made can still have put the agent on the call.
-                    val voice = joined ?: pending?.voice?.await()
-                    if (declined != null) {
-                        try {
-                            voice?.session?.decide(declined, allowed = false)
-                        } catch (_: AgentsException) {
-                            // Not sent: leaving goes on, and the router settles the call.
-                        }
-                    }
-                    if (endForAll) {
-                        voice?.end()
-                    } else {
-                        voice?.leave()
-                        onLeave?.invoke()
-                    }
-                    recording?.left(endedAt, endedAtRealtime)?.let {
-                        (voice?.session ?: pending?.conversation ?: conversation?.invoke())
-                            ?.recordCall(it)
-                    }
-                }
-            }
+        nextLeave?.start()
     }
 
     fun toPublicState(): VoiceState =
@@ -924,16 +963,6 @@ private class LiveVoiceController(
 
     private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
-    /**
-     * A start: its job, the voice session it made, or null once it ended making none, and the
-     * conversation it was started for, if any.
-     */
-    private class Starting(
-        val job: Job,
-        val voice: Deferred<VoiceSession?>,
-        val conversation: AgentSession?,
-    )
-
     private companion object {
         const val MIN_PHASE_MILLIS = 400L
         const val SETTLE_MILLIS = 150L
@@ -957,25 +986,33 @@ private fun ToolApprovalRequest.toVoiceToolApproval(
         arguments = call.arguments.ifBlank { null },
     )
 
-private fun isVoiceOfflineError(error: Throwable?): Boolean {
-    var current = error
+private fun voiceTrouble(
+    error: Throwable,
+    fallback: VoiceTrouble,
+    joined: Boolean = false,
+): VoiceTrouble {
     val visited = HashSet<Throwable>()
-    while (current != null && visited.add(current)) {
-        when (current) {
-            is AgentsException.Transport,
-            is AgentsException.SocketClosed,
-            is UnknownHostException,
-            is ConnectException,
-            is NoRouteToHostException,
-            is SocketTimeoutException,
-            is SocketException,
-            is IOException -> return true
-        }
-        val msg = current.message?.lowercase().orEmpty()
-        if (VOICE_OFFLINE_HINTS.any { msg.contains(it) }) return true
-        current = current.cause
+    val causes = generateSequence(error) { it.cause }.takeWhile(visited::add).toList()
+    val nonRetryableJoin =
+        causes.filterIsInstance<SfuJoinException>().firstOrNull { !it.isRetryable }
+    val message = error.message
+    return when {
+        nonRetryableJoin != null && !joined -> VoiceTrouble.StartFailed
+        nonRetryableJoin != null ->
+            nonRetryableJoin.message?.takeIf { it.isNotBlank() }?.let(VoiceTrouble::Custom)
+                ?: fallback
+        causes.any(::isVoiceOfflineError) -> VoiceTrouble.Offline
+        !message.isNullOrBlank() -> VoiceTrouble.Custom(message)
+        else -> fallback
     }
-    return false
+}
+
+private fun isVoiceOfflineError(error: Throwable): Boolean {
+    val message = error.message?.lowercase().orEmpty()
+    return error is AgentsException.Transport ||
+        error is AgentsException.SocketClosed ||
+        error is IOException ||
+        VOICE_OFFLINE_HINTS.any { message.contains(it) }
 }
 
 private val VOICE_OFFLINE_HINTS =

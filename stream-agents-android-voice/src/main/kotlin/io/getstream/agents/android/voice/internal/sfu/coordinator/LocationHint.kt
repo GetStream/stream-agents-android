@@ -64,7 +64,7 @@ internal class LocationHint(private val http: OkHttpClient) {
         try {
             val call = http.newCall(Request.Builder().url(URL).head().build())
             call.timeout().timeout(TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            call.await().use { response ->
+            call.await { response ->
                 if (!response.isSuccessful) null
                 else response.header(POP_HEADER)?.take(3)?.takeIf { it.isNotBlank() } ?: MISSING
             }

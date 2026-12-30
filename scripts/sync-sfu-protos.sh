@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copies the SFU protos the voice module's SFU client is generated from (Wire) out of a
+# Copies the SFU protos the voice-webrtc module's SFU client is generated from (Wire) out of a
 # stream-video-android clone, gives each a java_package under
 # io.getstream.agents.android.voice.internal.sfu.proto, so the generated classes never clash with
 # Stream Video's own stream.video.sfu.* in an app that ships both, and records where they came
@@ -10,7 +10,7 @@ video="$1"
 ref="${2:-v1.39.0}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 from="stream-video-android-core/src/main/proto"
-to="$root/stream-agents-android-voice/src/main/proto"
+to="$root/stream-agents-android-voice-webrtc/src/main/proto"
 package="io.getstream.agents.android.voice.internal.sfu.proto"
 sha="$(git -C "$video" rev-parse "$ref^{commit}")"
 

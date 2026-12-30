@@ -34,36 +34,45 @@ import io.getstream.agents.android.core.SessionOptions
 import io.getstream.agents.android.core.SessionSocketState
 import io.getstream.agents.android.core.StreamAgents
 import io.getstream.agents.android.core.StreamCredentials
+import io.getstream.agents.android.voice.internal.VoiceTransports
 import io.getstream.agents.android.voice.internal.camera.AppForeground
 import io.getstream.agents.android.voice.internal.camera.Camera2Vision
 import io.getstream.agents.android.voice.internal.camera.CameraState
 import io.getstream.agents.android.voice.internal.camera.VisionCamera
 import io.getstream.agents.android.voice.internal.service.VoiceCallService
 import io.getstream.agents.android.voice.internal.sfu.AndroidNetworkSignal
-import io.getstream.agents.android.voice.internal.sfu.NetworkSignal
 import io.getstream.agents.android.voice.internal.sfu.RejoinBudget
-import io.getstream.agents.android.voice.internal.sfu.SfuCall
 import io.getstream.agents.android.voice.internal.sfu.SfuClientInfo
-import io.getstream.agents.android.voice.internal.sfu.SfuDependencies
 import io.getstream.agents.android.voice.internal.sfu.audio.AudioRouting
 import io.getstream.agents.android.voice.internal.sfu.audio.AudioSwitchRouting
-import io.getstream.agents.android.voice.internal.sfu.awaitOnline
-import io.getstream.agents.android.voice.internal.sfu.coordinator.CoreCoordinatorLink
 import io.getstream.agents.android.voice.internal.sfu.coordinator.LocationHint
 import io.getstream.agents.android.voice.internal.sfu.coordinator.RestCoordinatorJoin
-import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
-import io.getstream.agents.android.voice.internal.sfu.rtc.RtcFactory
+import io.getstream.agents.android.voice.internal.sfu.retryFirstJoin
+import io.getstream.agents.android.voice.internal.sfu.unlessTrue
+import io.getstream.agents.android.voice.transport.DrainingEdgeException
+import io.getstream.agents.android.voice.transport.NetworkSignal
+import io.getstream.agents.android.voice.transport.RejoinSignal
+import io.getstream.agents.android.voice.transport.SfuJoinException
+import io.getstream.agents.android.voice.transport.VoiceCall
+import io.getstream.agents.android.voice.transport.VoiceCallRequest
+import io.getstream.agents.android.voice.transport.VoiceTransport
+import io.getstream.agents.android.voice.transport.awaitOnline
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -77,7 +86,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.webrtc.AudioTrack
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TAG = "StreamAgents"
 
@@ -119,12 +128,14 @@ public enum class VoiceAgentState {
  */
 public class VoiceSession
 private constructor(
-    private val context: Context,
+    suppliedContext: Context,
     /** The conversation: the transcript, and what the agent is doing. */
     public val session: AgentSession,
     /** How [session] came, which says what leaving does to it. */
     private val holding: Holding,
 ) {
+    private val context = suppliedContext.applicationContext ?: suppliedContext
+
     /** How a voice session holds its [AgentSession], which says what [leave] does to it. */
     private enum class Holding {
         /** [start] opened it: leaving closes it, ending the session. */
@@ -143,7 +154,14 @@ private constructor(
         Handed,
     }
 
-    private val joined = MutableStateFlow<SfuCall?>(null)
+    private val detachedHolding =
+        if (holding == Holding.Handed) {
+            Holding.Handed
+        } else {
+            Holding.Watching
+        }
+
+    private val joined = MutableStateFlow<VoiceCall?>(null)
     private val muted = MutableStateFlow(false)
     private val cameraOn = MutableStateFlow(false)
     private val stoppedBy = MutableStateFlow<AgentsException?>(null)
@@ -162,12 +180,6 @@ private constructor(
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
-    /** The level of what the agent says, from the call's remote audio. */
-    private val agentMeter = VoiceMeter(audible = 0.04f)
-
-    /** The level of what this device's microphone records. */
-    private val personMeter = VoiceMeter(audible = 0.02f)
-
     /**
      * Whether the call is being joined, is joined or was left. Joins and leaves arrive from any
      * thread, so it is replaced only under [lock], together with what it publishes.
@@ -179,7 +191,7 @@ private constructor(
     private val watch = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** The call being joined, which a mute reaches before it is [joined]. Set under [lock]. */
-    private var pending: SfuCall? = null
+    private var pending: VoiceCall? = null
 
     /** Follows [session] while the call is joined, to hang up when it ends. Set under [lock]. */
     private var following: Job? = null
@@ -192,8 +204,8 @@ private constructor(
     /** Keeps a call that cannot stay up from being joined again without end. */
     private val rejoins = RejoinBudget()
 
-    /** The device's network, which a call reconnects over and a rejoin waits for. */
-    private val network: NetworkSignal by lazy { AndroidNetworkSignal(context) }
+    /** The device resources used by each join and rejoin. */
+    internal var device = VoiceDevice(context)
 
     /** Where this device is, asked once and kept for every join and rejoin of this session. */
     private val location by lazy { LocationHint(session.backend.streamHttp) }
@@ -205,19 +217,28 @@ private constructor(
     private var cameraWatch: Job? = null
 
     /** Where the joined call's audio plays, held until the call is left. Set under [lock]. */
-    private var routing: AudioRouting? = null
+    private var capture: Capture? = null
+
+    // Installed after credentials and before touching the device. All concurrent leaves wait
+    // for the same owner to finish, including when a join has not committed yet.
+    private var deviceCleanup: Capture? = null
 
     /** Whether this device has joined the call and not left it. */
     internal val isJoined: StateFlow<Boolean> =
         joined.map { it != null }.stateIn(watch, SharingStarted.Eagerly, false)
+
+    /** Whether this session has committed at least one join. */
+    @Volatile
+    internal var hasJoined: Boolean = false
+        private set
 
     /** This device's camera, for [VoiceCameraPreview]. */
     internal val camera: VisionCamera
         get() = vision
 
     /**
-     * Whether this device's microphone is off. The call records nothing while it is, and the others
-     * on it are told.
+     * Whether this device is muted: nothing it says is sent. The transport decides whether the
+     * microphone goes on recording meanwhile.
      */
     public val isMuted: StateFlow<Boolean> = muted.asStateFlow()
 
@@ -242,11 +263,7 @@ private constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     private val speakers: StateFlow<List<Boolean>> =
         joined
-            .flatMapLatest { call ->
-                call?.state?.map { state ->
-                    state.participants.values.filter { it.isSpeaking }.map { it.isLocal }
-                } ?: flowOf(emptyList())
-            }
+            .flatMapLatest { call -> call?.speakers ?: flowOf(emptyList()) }
             .stateIn(watch, SharingStarted.Eagerly, emptyList())
 
     /** Whether somebody else on the call, the agent, is speaking now, as the call measures it. */
@@ -275,16 +292,16 @@ private constructor(
             .stateIn(watch, SharingStarted.WhileSubscribed(), VoiceAgentState.Connecting)
 
     /**
-     * How loud the agent was since the last read, from 0 to 1, or null while it has been quiet for
-     * a moment. Read it every frame or so, as an animation does: each read starts a new measure.
+     * The agent's recent audio level from 0 to 1, or null while quiet or off the call. Read it
+     * every frame or so.
      */
-    public fun agentLevel(): Float? = agentMeter.read()
+    public fun agentLevel(): Float? = joined.value?.agentLevel()
 
     /**
-     * How loud this device's microphone was since the last read, from 0 to 1, or null while it has
-     * been quiet for a moment, muted included. Read it as [agentLevel].
+     * The microphone's recent audio level from 0 to 1, or null while quiet or off the call. Read it
+     * as [agentLevel].
      */
-    public fun personLevel(): Float? = personMeter.read()
+    public fun personLevel(): Float? = joined.value?.personLevel()
 
     /**
      * Joins the call from this device.
@@ -302,32 +319,12 @@ private constructor(
      * again.
      */
     public suspend fun join(camera: Boolean = false) {
-        val generation =
-            synchronized(lock) {
-                val next = phase.join()
-                if (next == null) {
-                    if (
-                        phase.step == CallPhase.Step.Leaving || phase.step == CallPhase.Step.Ended
-                    ) {
-                        // Not a silent no-op: a screen that left when it stopped and joins again
-                        // when it starts would otherwise show nothing happening, and never why.
-                        stoppedBy.value =
-                            AgentsException.Configuration(
-                                "this voice session has left its call; start or attach a voice session again"
-                            )
-                    }
-                    return
-                }
-                phase = next
-                phase.generation
-            }
+        val generation = beginJoin() ?: return
         // The call from when it starts. Unless it became [joined], because joining failed, was
         // cancelled or lost to a leave, it is left again rather than kept open with its
         // microphone on and nobody to hang it up. The service and routing go with it.
-        var joining: SfuCall? = null
-        var started: AudioRouting? = null
-        // Whether this join holds the service, which every start is to be matched by one stop of.
-        var service = false
+        var joining: VoiceCall? = null
+        var reserved: Capture? = null
         var error: Exception? = null
         try {
             val credentials = session.backend.streamCredentials()
@@ -337,42 +334,31 @@ private constructor(
                     "a voice call needs the RECORD_AUDIO permission: ask for it before joining"
                 )
             }
-            // Before any audio: a microphone service has to start while the app is in front.
+            val exclusive = device.transport.needsMicrophoneAlone
+            awaitMicrophone(generation, exclusive)
+            val owner =
+                synchronized(lock) {
+                    if (!phase.isCurrent(generation)) {
+                        return
+                    }
+                    Capture.reserve(exclusive).also { deviceCleanup = it }
+                }
+            reserved = owner
             VoiceCallService.whenTaskRemoved += swipedAway
-            VoiceCallService.start(context, title = "")
-            service = true
-            started = AudioSwitchRouting(context).also { it.start(preferSpeaker = true) }
-            val call = newCall(credentials, started)
-            // Muted before joining stays muted: a microphone turned on here would be published.
-            // Held as pending under the lock, so a mute while it joins reaches this call at once.
-            synchronized(lock) {
-                joining = call
-                pending = call
-            }
-            // Created rather than only joined: which of this and the agent's own join arrives
-            // first is a race, and the agent creates it the same way.
-            call.join(
-                session.session.callType,
-                session.session.callId,
-                create = true,
-                muted = muted.value,
-            )
-            if (!phase.isCurrent(generation)) return
+            device.startService()
+            val audio = device.routing()
+            owner.routing = audio
+            audio.start(preferSpeaker = true)
+            val call = joinFirst(generation, credentials) { joining = it }
             synchronized(lock) {
                 val on = phase.joined(generation) ?: return
-                // Muted or unmuted while the call was being joined, which reached the call as it
-                // joined: under the lock, so the call joins as the last word on it said.
-                call.setMuted(muted.value)
+                keep(call)
                 phase = on
                 stoppedBy.value = null
-                left.value = false
-                routing = started
-                started = null
-                service = false
-                joined.value = call
+                capture = owner
+                reserved = null
                 joining = null
-                following = watch.launch { hangUpWhenEnded() }
-                watching = watch.launch { follow(call) }
+                following = watch.launch { hangUpWhenEnded(generation) }
             }
             Log.i(TAG, "The call is joined.")
             // Only after joining: a join that fails opens no camera.
@@ -380,35 +366,39 @@ private constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // The coordinator, the SFU, WebRTC and the host's token provider throw what they
+            // The coordinator, the SFU, the transport and the host's token provider throw what they
             // throw; all of it is a call that did not start, which is what `failure` reports.
             error = e
             Log.w(TAG, "The call could not be joined: ${e.javaClass.simpleName}")
         } finally {
-            synchronized(lock) { pending = null }
-            joining?.leave("join failed")
-            started?.stop()
-            if (service) stopService()
-            // A join a leave overtook reports nothing: leaving is what was asked for.
             synchronized(lock) {
-                phase.failed(generation)?.let { idle ->
-                    phase = idle
-                    AgentsException.reporting(error)?.let { stoppedBy.value = it }
+                if (pending === joining) {
+                    pending = null
+                }
+            }
+            try {
+                withContext(NonCancellable) { release(reserved, joining, "join failed") }
+            } finally {
+                // A join a leave overtook reports nothing.
+                synchronized(lock) {
+                    phase.failed(generation)?.let { idle ->
+                        phase = idle
+                        AgentsException.reporting(error)?.let { stoppedBy.value = it }
+                    }
                 }
             }
         }
     }
 
     /**
-     * Turns this device's microphone off or on. The agent stays on the call either way. Before the
-     * call is joined it says how to join: muted, the microphone is never turned on. While the call
-     * is being joined it reaches that call at once, and the join ends as the last word on it said.
+     * Mutes or unmutes this device. A change before or during a join applies to that call, and the
+     * agent stays on the call either way.
      */
     public fun setMuted(muted: Boolean) {
         // Under the lock, so a leave on another thread takes the call first or after, never
         // between: a left call is not muted or unmuted.
         synchronized(lock) {
-            (joined.value ?: pending)?.setMuted(muted)
+            (pending ?: joined.value)?.setMuted(muted)
             this.muted.value = muted
         }
     }
@@ -460,6 +450,14 @@ private constructor(
     }
 
     /**
+     * Says that a [leave] or an [end] is on its way, so a call that needs the microphone waits for
+     * it rather than fails.
+     */
+    internal fun expectLeave() {
+        synchronized(lock) { deviceCleanup?.isLeaving = true }
+    }
+
+    /**
      * Hangs up: leaves the call and ends the agent session, whoever started it. After hanging up,
      * [join] does nothing: another call needs another [VoiceSession].
      */
@@ -479,11 +477,87 @@ private constructor(
         main.post { foreground.stop() }
     }
 
+    private fun beginJoin(): Int? =
+        synchronized(lock) {
+            val next = phase.join()
+            if (next != null) {
+                phase = next
+            } else if (phase.step == CallPhase.Step.Leaving || phase.step == CallPhase.Step.Ended) {
+                stoppedBy.value =
+                    AgentsException.Configuration(
+                        "this voice session has left its call; start or attach a voice session again"
+                    )
+            }
+            next?.generation
+        }
+
+    /** A mute or leave during either join must reach the new call before it publishes audio. */
+    private suspend fun VoiceCall.joinSession(generation: Int, migratingFrom: String? = null) {
+        synchronized(lock) {
+            if (!phase.isCurrent(generation)) {
+                return
+            }
+            pending = this
+        }
+        val conversation = session.session
+        join(
+            callType = conversation.callType,
+            callId = conversation.callId,
+            create = true,
+            muted = muted.value,
+            migratingFrom = migratingFrom,
+        )
+    }
+
+    /**
+     * Waits, for [VoiceDevice.handoverLimitMs] at most, while the microphone this call needs is
+     * held only by calls on their way out. One still in use is not waited for: reserving says so.
+     */
+    private suspend fun awaitMicrophone(generation: Int, exclusive: Boolean) {
+        withTimeoutOrNull(device.handoverLimitMs) {
+            while (phase.isCurrent(generation)) {
+                val leaving = Capture.leaving(exclusive) ?: break
+                left.unlessTrue { leaving.await() }
+            }
+        }
+    }
+
+    /** Publishes a successful join or rejoin under [lock]. */
+    private fun keep(call: VoiceCall) {
+        call.setMuted(muted.value)
+        call.commit()
+        pending = null
+        hasJoined = true
+        joined.value = call
+        watching?.cancel()
+        watching = watch.launch { follow(call) }
+    }
+
+    /** Joins a new call, handing each one it makes to [made] before joining it. */
+    private suspend fun joinFirst(
+        generation: Int,
+        credentials: StreamCredentials,
+        made: (VoiceCall) -> Unit,
+    ): VoiceCall {
+        var call = newCall(credentials).also(made)
+        if (!call.joinsOnce) {
+            call.joinSession(generation)
+            return call
+        }
+        var isUsed = false
+        retryFirstJoin(device.network, stopped = left) { migratingFrom ->
+            if (isUsed) call = newCall(credentials).also(made)
+            isUsed = true
+            call.joinSession(generation, migratingFrom)
+        }
+        return call
+    }
+
     private fun granted(permission: String): Boolean =
         context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
-    /** A call on its own WebRTC, joined as [credentials]' user, with audio played by [audio]. */
-    private fun newCall(credentials: StreamCredentials, audio: AudioRouting): SfuCall {
+    /** Creates a call for the signed-in user. The session owns its audio routing. */
+    private fun newCall(credentials: StreamCredentials): VoiceCall {
         val backend = session.backend
         val http = backend.streamHttp
         // The token the coordinator refused is refreshed, as for any other Stream client.
@@ -499,61 +573,52 @@ private constructor(
                 clientHeader = SfuClientInfo.longHeader(),
                 location = location,
             )
-        return SfuCall(
-                watch,
-                SfuDependencies(
-                    http = http,
-                    join = coordinator,
-                    link = CoreCoordinatorLink(backend),
-                    peers = RtcFactory(context),
-                    audio = audio,
-                    clientHeaderLong = SfuClientInfo.longHeader(),
-                    clientHeaderShort = SfuClientInfo.twirpHeader(),
-                    network = network,
-                ),
+        return device.transport.call(
+            VoiceCallRequest(
+                context = context,
+                scope = watch,
+                http = http,
+                coordinator = coordinator,
+                connectionId = backend.coordinatorConnectionId(),
+                clientHeader = SfuClientInfo.longHeader(),
+                shortClientHeader = SfuClientInfo.twirpHeader(),
+                network = device.network,
+                onRemoteMute = ::mutedRemotely,
             )
-            .also { call -> call.onMicSamples { samples, _, _ -> personMeter.measure(samples) } }
+        )
+    }
+
+    /** Somebody else muted this device on [call]. A call replaced or left since says nothing. */
+    private fun mutedRemotely(call: VoiceCall) {
+        synchronized(lock) {
+            if ((pending ?: joined.value) === call) {
+                setMuted(true)
+            }
+        }
     }
 
     /**
-     * Follows the joined [call]: meters the agent's audio, hangs up when the call ends, and joins
-     * once more when the call can't come back by itself.
+     * Follows the joined [call]: hangs up when the call ends, and joins once more when the call
+     * can't come back by itself.
      */
-    private suspend fun follow(call: SfuCall): Unit = coroutineScope {
-        launch { meterAgent(call) }
-        launch {
-            call.ended.first()
-            // Not from here: leaving cancels this.
+    private suspend fun follow(call: VoiceCall) = coroutineScope {
+        val ending = launch {
+            val ended = call.ended
+            val cause = ended.first()
+            // Leaving waits for this collector, so run it in the parent scope.
             watch.launch {
-                if (joined.value !== call) return@launch
+                val reason = "the call has ended; start or attach a voice session again"
                 leaveCall(
-                    if (holding == Holding.Handed) Holding.Handed else Holding.Watching,
-                    because =
-                        AgentsException.Configuration(
-                            "the call has ended; start or attach a voice session again"
-                        ),
+                    detachedHolding,
+                    AgentsException.reporting(cause) ?: AgentsException.Configuration(reason),
+                    expected = call,
                 )
             }
         }
-        call.needsRejoin.collect { cause -> rejoin(call, cause) }
-    }
-
-    /** Keeps [agentMeter] on the call's remote audio while [call] is the one joined. */
-    private suspend fun meterAgent(call: SfuCall) {
-        val metered = HashSet<AudioTrack>()
-        try {
-            call.remoteAudio.collect { tracks ->
-                if (joined.value !== call) return@collect
-                val now = tracks.values.toSet()
-                for (gone in metered - now) runCatching { gone.removeSink(agentMeter.sink) }
-                for (added in now - metered) runCatching { added.addSink(agentMeter.sink) }
-                metered.retainAll(now)
-                metered.addAll(now)
-            }
-        } finally {
-            for (track in metered) runCatching { track.removeSink(agentMeter.sink) }
-            metered.clear()
-        }
+        val requests = call.needsRejoin
+        val signal = requests.first()
+        rejoin(call, signal)
+        ending.cancel()
     }
 
     /**
@@ -561,77 +626,108 @@ private constructor(
      * joined again, as the same user with the same microphone. A join that failed for want of an
      * answer is tried again after [REJOIN_WAIT_MS], once the device has a network, since the first
      * moments after a network returns are when a join fails most. When the agent has gone, the join
-     * was refused, no network came back within [SfuCall.OFFLINE_LIMIT_MS] or there were more
+     * was refused, no network came back within [VoiceCall.OFFLINE_LIMIT_MS] or there were more
      * rejoins than [RejoinBudget] allows, there is no call any more: the failure is shown and what
      * the call held is let go of, see [dropCall]. The camera stays as it was through a rejoin: it
      * is this device's, not the call's.
      */
-    private suspend fun rejoin(lost: SfuCall, cause: Throwable) {
-        val audio = synchronized(lock) { routing.takeIf { joined.value === lost } } ?: return
-        lost.leave("rejoin")
-        var last = cause
-        // The lost call waited for a network for as long as a call may: only later tries wait.
-        var wait = 0L
-        while (synchronized(lock) { joined.value === lost }) {
-            val agentGone = !session.isOnCall || session.failure.value != null
-            if (agentGone || !network.awaitOnline(wait)) break
-            if (!rejoins.allows(SystemClock.elapsedRealtime())) {
-                Log.w(TAG, "The call was joined again too often; it is given up.")
-                break
-            }
-            val failed = rejoinOnce(lost, audio) ?: return
-            last = failed
-            if (failed is SfuJoinException && failed.httpStatus in 400..499) break
-            delay(REJOIN_WAIT_MS)
-            wait = SfuCall.OFFLINE_LIMIT_MS
-        }
-        dropCall(lost, last)
+    private suspend fun rejoin(lost: VoiceCall, signal: RejoinSignal) {
+        val generation = phase.generation
+        synchronized(lock) { capture?.takeIf { joined.value === lost } } ?: return
+        val failure = finishing("leave the lost call") { lost.leave("rejoin") }
+        val last = failure ?: retryJoin(lost = lost, signal = signal, generation = generation)
+        last?.let { dropCall(lost, it) }
     }
 
+    private suspend fun retryJoin(
+        lost: VoiceCall,
+        signal: RejoinSignal,
+        generation: Int,
+    ): Throwable? {
+        var last: Throwable? = signal.cause
+        var nextMigratingFrom = signal.migratingFrom
+        var wait = signal.networkWaitMs
+        while (mayRejoin(lost, wait)) {
+            last =
+                rejoinOnce(
+                    generation = generation,
+                    migratingFrom = nextMigratingFrom,
+                    dropConnections = signal.dropConnections,
+                )
+            val refused = last is SfuJoinException && !last.isRetryable
+            if (last == null || refused || !canContinue()) {
+                break
+            }
+            if (last is DrainingEdgeException) {
+                nextMigratingFrom = last.edge
+            }
+            delay(REJOIN_WAIT_MS)
+            wait = VoiceCall.OFFLINE_LIMIT_MS
+        }
+        return last
+    }
+
+    private fun canContinue(): Boolean = session.isOnCall && session.failure.value == null
+
+    private suspend fun mayRejoin(lost: VoiceCall, wait: Long): Boolean =
+        when {
+            joined.value !== lost || !canContinue() -> {
+                false
+            }
+            !rejoins.allows(SystemClock.elapsedRealtime()) -> {
+                Log.w(TAG, "Too many attempts to rejoin the call.")
+                false
+            }
+            else -> {
+                device.network.awaitOnline(wait) && joined.value === lost && canContinue()
+            }
+        }
+
     /**
-     * Joins the call [lost] was on with a new call, which takes its place when it joins. Returns
-     * what the join failed with, or null when there is nothing more to do: it joined, or this
-     * device left meanwhile.
+     * Replaces the lost call once the new call joins. Returns what the join failed with, or null
+     * when there is nothing more to do: it joined, or this device left meanwhile.
      */
-    private suspend fun rejoinOnce(lost: SfuCall, audio: AudioRouting): Exception? {
-        var again: SfuCall? = null
-        var kept = false
-        try {
-            // A rejoin mostly follows a change of network, and the connections kept from before
-            // it are dead: the join would wait on one until it timed out.
-            withContext(Dispatchers.IO) { session.backend.streamHttp.connectionPool.evictAll() }
-            val call = newCall(session.backend.streamCredentials(), audio)
+    private suspend fun rejoinOnce(
+        generation: Int,
+        migratingFrom: String?,
+        dropConnections: Boolean,
+        io: CoroutineDispatcher = Dispatchers.IO,
+    ): Exception? {
+        var again: VoiceCall? = null
+        return try {
+            // Connections kept across a network change may be dead.
+            val backend = session.backend
+            if (dropConnections) {
+                val pool = backend.streamHttp.connectionPool
+                withContext(io) { pool.evictAll() }
+            }
+            val credentials = backend.streamCredentials()
+            currentCoroutineContext().ensureActive()
+            check(canContinue()) { "Voice stopped while rejoining" }
+            val call = newCall(credentials)
             again = call
-            synchronized(lock) { if (joined.value === lost) pending = call }
-            call.join(
-                session.session.callType,
-                session.session.callId,
-                create = true,
-                muted = muted.value,
-            )
-            kept =
-                synchronized(lock) {
-                    pending = null
-                    if (joined.value !== lost) return@synchronized false
-                    call.setMuted(muted.value)
-                    joined.value = call
-                    watching?.cancel()
-                    watching = watch.launch { follow(call) }
-                    true
+            call.joinSession(generation, migratingFrom)
+            synchronized(lock) {
+                if (phase.isCurrent(generation)) {
+                    check(canContinue()) { "Voice stopped while rejoining" }
+                    keep(call)
+                    again = null
+                    Log.i(TAG, "The call is joined again.")
                 }
-            if (kept) Log.i(TAG, "The call is joined again.")
-            return null
+            }
+            null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "The call could not be joined again: ${e.javaClass.simpleName}")
-            synchronized(lock) { pending = null }
-            return e
+            e
         } finally {
-            // Left meanwhile, cancelled or failed: a call that was not kept is left, so nothing of
-            // it stays behind.
-            if (!kept)
-                withContext(NonCancellable) { finishing("leave the call") { again?.leave() } }
+            synchronized(lock) {
+                if (pending === again) {
+                    pending = null
+                }
+            }
+            withContext(NonCancellable) { finishing("leave the call") { again?.leave() } }
         }
     }
 
@@ -641,22 +737,18 @@ private constructor(
      * left as it is, as it is after a join that failed: the agent may still be on the call, and
      * whoever holds this voice session finishes with [leave] or [end], as always.
      */
-    private suspend fun dropCall(lost: SfuCall, cause: Throwable) {
-        val audio =
+    private suspend fun dropCall(lost: VoiceCall, cause: Throwable) {
+        val owner =
             synchronized(lock) {
-                pending = null
-                if (joined.value !== lost) return
+                if (joined.value !== lost) {
+                    return
+                }
                 stoppedBy.value = AgentsException.Transport(CallLost(cause))
                 stopLooking()
                 joined.value = null
-                routing.also { routing = null }
+                capture.also { capture = null }
             }
-        withContext(NonCancellable) {
-            if (audio != null) {
-                finishing("stop the call's audio routing") { audio.stop() }
-                stopService()
-            }
-        }
+        withContext(NonCancellable) { release(owner) }
     }
 
     /**
@@ -668,29 +760,45 @@ private constructor(
      * moving between the call and writing sends a `left` that ends [SessionSocketState.state] but
      * not the session, and is not this.
      */
-    private suspend fun hangUpWhenEnded() {
+    private suspend fun hangUpWhenEnded(generation: Int) {
         val dropped = session.awaitStop()
         if (dropped != null) {
-            stoppedBy.value = dropped
-            return
+            synchronized(lock) {
+                if (phase.isCurrent(generation) && joined.value != null) {
+                    stoppedBy.value = dropped
+                }
+            }
+        } else {
+            leaveCall(
+                detachedHolding,
+                because =
+                    AgentsException.Configuration(
+                        "this session has ended; start or attach a voice session again"
+                    ),
+                generation = generation,
+            )
         }
-        leaveCall(
-            if (holding == Holding.Handed) Holding.Handed else Holding.Watching,
-            because =
-                AgentsException.Configuration(
-                    "this session has ended; start or attach a voice session again"
-                ),
-        )
     }
 
     /**
      * Leaves the call and lets go of the session as [held] says. Never from inside [watching]: it
      * waits for that to stop.
      */
-    private suspend fun leaveCall(held: Holding, because: AgentsException? = null) {
+    private suspend fun leaveCall(
+        held: Holding,
+        because: AgentsException? = null,
+        expected: VoiceCall? = null,
+        generation: Int? = null,
+    ) {
         var watched: Job? = null
-        val (call, audio) =
+        val cleanup: Job?
+        val (call, owner) =
             synchronized(lock) {
+                val stale =
+                    generation != null && (!phase.isCurrent(generation) || joined.value == null)
+                if (stale || (expected != null && joined.value !== expected)) {
+                    return
+                }
                 // A leave of its own is not the session ending under the call. Cancelling it from
                 // inside itself is harmless: detaching lets go whether or not it is cancelled, and
                 // the phase below is reached either way.
@@ -698,7 +806,10 @@ private constructor(
                 following = null
                 // A join still waiting, for a network or between two tries, is given up now rather
                 // than when its wait is over.
-                pending?.abandon()
+                val joining = pending
+                pending = null
+                joining?.abandon()
+                cleanup = deviceCleanup?.also { it.isLeaving = true }?.done
                 watched = watching
                 watching?.cancel()
                 watching = null
@@ -706,25 +817,19 @@ private constructor(
                 stopLooking()
                 because?.let { stoppedBy.value = it }
                 left.value = true
-                (joined.value to routing).also {
+                (joined.value to capture).also {
                     joined.value = null
-                    routing = null
+                    capture = null
                 }
             }
         try {
-            // Whole, even from a coroutine that leaving cancelled: the SFU is told and WebRTC
-            // freed.
+            // Whole, even from a coroutine that leaving cancelled: the SFU is told and the call's
+            // audio freed.
             withContext(NonCancellable) {
-                // Cancelled is not stopped: the meter takes its sink off the agent's track as it
-                // stops, and the call frees that track. One after the other, never both at once.
+                // Cancelled is not stopped: a rejoin under way finishes first.
                 watched?.join()
-                // Whatever WebRTC throws while it is freed, the rest of the hang-up still happens:
-                // the routing, the service and the session are let go of.
-                finishing("leave the call") { call?.leave() }
-                if (audio != null) {
-                    finishing("stop the call's audio routing") { audio.stop() }
-                    stopService()
-                }
+                release(owner, call)
+                cleanup?.join()
                 // Neither throws for the router being out of reach: closing tells it as a best
                 // effort.
                 when (held) {
@@ -738,22 +843,38 @@ private constructor(
         }
     }
 
-    /** Lets go of the foreground service this call held, and of hearing the app swiped away. */
-    private fun stopService() {
-        VoiceCallService.whenTaskRemoved -= swipedAway
-        VoiceCallService.stop(context)
+    private suspend fun release(owner: Capture?, call: VoiceCall? = null, reason: String = "user") {
+        if (owner == null) {
+            return
+        }
+        owner.isLeaving = true
+        try {
+            finishing("leave the call") { call?.leave(reason) }
+        } finally {
+            try {
+                finishing("stop audio routing") { owner.routing?.stop() }
+            } finally {
+                VoiceCallService.whenTaskRemoved -= swipedAway
+                try {
+                    finishing("stop the call service") { device.stopService() }
+                } finally {
+                    owner.release()
+                }
+            }
+        }
     }
 
     /** Runs one step of a hang-up, logging rather than throwing what it failed with. */
-    private suspend fun finishing(what: String, step: suspend () -> Unit) {
+    private suspend fun finishing(what: String, step: suspend () -> Unit): Exception? =
         try {
             step()
+            null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Could not $what: ${e.javaClass.simpleName}")
+            e
         }
-    }
 
     public companion object {
         /** How long after a join that failed the call is joined again. */
@@ -761,16 +882,21 @@ private constructor(
 
         /**
          * Starts an agent on the new session's own call, `agent:<session id>`, and prepares to join
-         * it.
+         * it. Throws [AgentsException.Configuration], before the session starts, when the app does
+         * not have exactly one voice transport.
          */
         public suspend fun start(
             context: Context,
             agents: StreamAgents,
             options: SessionOptions = SessionOptions(),
-        ): VoiceSession = VoiceSession(context, agents.voice(options), Holding.Owned)
+        ): VoiceSession {
+            VoiceTransports.installed()
+            return VoiceSession(context, agents.voice(options), Holding.Owned)
+        }
 
         /**
-         * Joins a call an agent is already on, without creating a session.
+         * Joins a call an agent is already on, without creating a session. Throws as [start] does
+         * without a voice transport.
          *
          * [sessionId] is the id the router holds the session by. A session this caller did not open
          * is not found, since reading one is reading a conversation.
@@ -780,8 +906,10 @@ private constructor(
             agents: StreamAgents,
             sessionId: String,
             tools: List<AgentTool> = emptyList(),
-        ): VoiceSession =
-            VoiceSession(context, agents.sessions.resume(sessionId, tools), Holding.Watching)
+        ): VoiceSession {
+            VoiceTransports.installed()
+            return VoiceSession(context, agents.sessions.resume(sessionId, tools), Holding.Watching)
+        }
 
         /**
          * Joins the call of a session that already has voice on, on that session: a chat moved onto
@@ -832,3 +960,61 @@ internal fun voiceAgentState(
 /** The joined call was lost and could not be joined again; [cause] is what stopped it last. */
 private class CallLost(cause: Throwable) :
     IOException("the call was lost and could not be joined again", cause)
+
+/** One reservation from device startup through the last call's teardown, including rejoins. */
+private class Capture private constructor(private val exclusive: Boolean) {
+    val done = CompletableDeferred<Unit>()
+    var routing: AudioRouting? = null
+
+    /** Whether its call is on its way out, so another may wait for [done]. */
+    @Volatile var isLeaving = false
+
+    fun release() {
+        synchronized(owners) { owners.remove(this) }
+        done.complete(Unit)
+    }
+
+    companion object {
+        private val owners = mutableSetOf<Capture>()
+
+        /** The owners a call cannot share the microphone with, being [exclusive] or not. */
+        private fun conflicting(exclusive: Boolean): List<Capture> =
+            owners.filter { exclusive || it.exclusive }
+
+        /** What to wait for before [reserve], or null when it is free or a call is using it. */
+        fun leaving(exclusive: Boolean): Deferred<Unit>? =
+            synchronized(owners) {
+                    conflicting(exclusive).takeIf { all -> all.all { it.isLeaving } }?.firstOrNull()
+                }
+                ?.done
+
+        /** Takes the microphone, alone when [exclusive]. */
+        fun reserve(exclusive: Boolean): Capture =
+            synchronized(owners) {
+                if (conflicting(exclusive).isNotEmpty()) {
+                    throw AgentsException.Configuration(
+                        "a voice call needs the microphone to itself: leave the other call first"
+                    )
+                }
+                Capture(exclusive).also { owners.add(it) }
+            }
+    }
+}
+
+/** Android resources and the transport used by a voice session. */
+internal open class VoiceDevice(private val context: Context) {
+    open val network: NetworkSignal by lazy { AndroidNetworkSignal(context) }
+
+    /** How the calls travel. Throws when the app does not have exactly one transport. */
+    open val transport: VoiceTransport
+        get() = VoiceTransports.installed()
+
+    /** How long a join waits for a call on its way out to let go of the microphone. */
+    open val handoverLimitMs: Long = 10_000
+
+    open fun startService() = VoiceCallService.start(context, title = "")
+
+    open fun stopService() = VoiceCallService.stop(context)
+
+    open fun routing(): AudioRouting = AudioSwitchRouting(context)
+}

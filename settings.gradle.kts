@@ -25,6 +25,7 @@ dependencyResolutionManagement {
         maven("https://stream-io-repo.com") {
             content {
                 includeGroup("io.getstream")
+                includeGroup("io.getstream.piccolo")
             }
         }
     }
@@ -35,6 +36,8 @@ rootProject.name = "stream-agents-android"
 include(":stream-agents-android-core")
 include(":stream-agents-android-ui")
 include(":stream-agents-android-voice")
+include(":stream-agents-android-voice-webrtc")
+include(":stream-agents-android-voice-piccolo")
 include(":stream-agents-android-openui")
 include(":stream-agents-android-a2ui")
 include(":stream-agents-android-sample")

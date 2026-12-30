@@ -14,13 +14,17 @@
  * limitations under the License.
  */
 
+@file:OptIn(InternalAgentsApi::class)
+
 package io.getstream.agents.android.voice.internal.sfu.coordinator
 
+import io.getstream.agents.android.core.InternalAgentsApi
+import io.getstream.agents.android.voice.transport.CoordinatorJoin
+import io.getstream.agents.android.voice.transport.JoinCredentials
+import io.getstream.agents.android.voice.transport.SfuJoinException
 import java.io.IOException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -36,34 +40,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-
-/** Asks Stream Video's coordinator for an SFU to join a call on. */
-internal interface CoordinatorJoin {
-    /**
-     * Joins [callType]:[callId], creating it first when [create], as the coordinator socket's
-     * [connectionId] when there is one.
-     *
-     * @throws SfuJoinException when the coordinator refused or could not be reached.
-     */
-    suspend fun join(
-        callType: String,
-        callId: String,
-        create: Boolean,
-        connectionId: String?,
-    ): JoinCredentials
-}
-
-/**
- * A join the coordinator refused ([httpStatus], and Stream's error [code] when the answer carried
- * one), an answer that could not be read, or no answer at all ([cause]). The message names no host,
- * URL or token.
- */
-internal class SfuJoinException(
-    val httpStatus: Int?,
-    val code: Int?,
-    message: String,
-    cause: Throwable? = null,
-) : IOException(message, cause)
 
 /**
  * [CoordinatorJoin] over REST: `POST {baseUrl}/video/call/{type}/{id}/join` with `{create,
@@ -96,14 +72,17 @@ internal class RestCoordinatorJoin(
         callId: String,
         create: Boolean,
         connectionId: String?,
+        migratingFrom: String?,
     ): JoinCredentials {
         val url = url(callType, callId, connectionId)
-        val body =
-            buildJsonObject {
-                    put("create", create)
-                    put("location", location.get())
-                }
-                .toString()
+        val payload = buildJsonObject {
+            put("create", create)
+            put("location", location.get())
+            if (migratingFrom != null) {
+                put("migrating_from", migratingFrom)
+            }
+        }
+        val body = payload.toString()
         var sent = token(null)
         var refreshed = false
         var failures = 0
@@ -166,22 +145,16 @@ internal class RestCoordinatorJoin(
                 .header("X-Stream-Client", clientHeader)
                 .post(body.toRequestBody(JSON))
                 .build()
-        // The body is read off the caller's thread, which can be the main one.
-        return withContext(Dispatchers.IO) {
-            http.newCall(request).await().use { response ->
-                val text = response.body.string()
-                val envelope =
-                    runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
-                Answer(
-                    status = response.code,
-                    code = (envelope?.get("code") as? JsonPrimitive)?.intOrNull,
-                    message =
-                        (envelope?.get("message") as? JsonPrimitive)
-                            ?.takeIf { it.isString }
-                            ?.content,
-                    body = text,
-                )
-            }
+        return http.newCall(request).await { response ->
+            val text = response.body.string()
+            val envelope = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+            Answer(
+                status = response.code,
+                code = (envelope?.get("code") as? JsonPrimitive)?.intOrNull,
+                message =
+                    (envelope?.get("message") as? JsonPrimitive)?.takeIf { it.isString }?.content,
+                body = text,
+            )
         }
     }
 
@@ -214,17 +187,18 @@ internal class RestCoordinatorJoin(
 }
 
 /** Sends this call and waits for its response, cancelling the call if the caller goes away. */
-internal suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->
-    continuation.invokeOnCancellation { cancel() }
-    enqueue(
-        object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (continuation.isActive) continuation.resumeWith(Result.failure(e))
-            }
+internal suspend fun <T> Call.await(read: (Response) -> T): T =
+    suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel() }
+        enqueue(
+            object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWith(Result.failure(e))
+                }
 
-            override fun onResponse(call: Call, response: Response) {
-                continuation.resume(response) { _, value, _ -> value.close() }
+                override fun onResponse(call: Call, response: Response) {
+                    continuation.resumeWith(runCatching { response.use(read) })
+                }
             }
-        }
-    )
-}
+        )
+    }

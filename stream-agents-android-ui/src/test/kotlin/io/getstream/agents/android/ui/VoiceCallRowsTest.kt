@@ -391,7 +391,11 @@ class VoiceCallRowsTest {
                 // The second call ends and gets its own row.
                 session.detachCall(second)
                 session.recordCall(call("c-2"))
-                val both = withTimeout(TIMEOUT_MS) { rows.first { it.size == 2 } }
+                // Its row may show a moment before the lines it follows.
+                val both =
+                    withTimeout(TIMEOUT_MS) {
+                        rows.first { it.size == 2 && it.last().anchorId == "a-2" }
+                    }
                 assertEquals(
                     listOf("c-1" to "a-1", "c-2" to "a-2"),
                     both.map { it.record.id to it.anchorId },
