@@ -400,15 +400,16 @@ class PiccoloLinkTest {
         val audio = TestConnection()
         val link = link(audio)
         link.start()
-        audio.agentRms = 0.04f
-        audio.personRms = 0.02f
+        audio.agentRms = 0.009f
+        audio.personRms = 0.004f
         assertNull(link.agentLevel())
         assertNull(link.personLevel())
-        audio.agentRms = 0.5f
-        audio.personRms = 0.03f
+        // Speech at these levels is heard on WebRTC, which scales what it measured.
+        audio.agentRms = 0.03f
+        audio.personRms = 0.01f
         advanceTimeBy(101)
-        assertEquals(0.5f, link.agentLevel())
-        assertEquals(0.03f, link.personLevel())
+        assertEquals(0.126f, assertNotNull(link.agentLevel()), 0.0001f)
+        assertEquals(0.042f, assertNotNull(link.personLevel()), 0.0001f)
         assertEquals(listOf(false, true), link.speakers.value)
         link.setMuted(true)
         advanceTimeBy(101)

@@ -23,6 +23,7 @@ import io.getstream.agents.android.voice.PERSON_AUDIBLE
 import io.getstream.agents.android.voice.internal.sfu.coordinator.CoordinatorJoin
 import io.getstream.agents.android.voice.internal.sfu.coordinator.JoinCredentials
 import io.getstream.agents.android.voice.internal.sfu.coordinator.SfuJoinException
+import io.getstream.agents.android.voice.voiceLevel
 import io.getstream.piccolo.CallEvent
 import io.getstream.piccolo.PiccoloAudioConfig
 import io.getstream.piccolo.PiccoloAuth
@@ -224,16 +225,18 @@ internal class PiccoloLink(
         }
     }
 
+    // Piccolo's levels are the RMS of the last whole second, so the gaps between syllables are
+    // already averaged out: holding them longer, as the WebRTC meter does, would only end late.
     override fun agentLevel(): Float? =
         if (events.isConnected) {
-            connection?.agentRms?.takeIf { it > AGENT_AUDIBLE }
+            connection?.agentRms?.let(::voiceLevel)?.takeIf { it > AGENT_AUDIBLE }
         } else {
             null
         }
 
     override fun personLevel(): Float? =
         if (events.isConnected && target.value == false) {
-            connection?.personRms?.takeIf { it > PERSON_AUDIBLE }
+            connection?.personRms?.let(::voiceLevel)?.takeIf { it > PERSON_AUDIBLE }
         } else {
             null
         }

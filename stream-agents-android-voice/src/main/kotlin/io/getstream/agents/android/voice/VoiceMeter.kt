@@ -19,12 +19,8 @@ package io.getstream.agents.android.voice
 import android.os.SystemClock
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.min
 import kotlin.math.sqrt
 import org.webrtc.AudioTrackSink
-
-internal const val AGENT_AUDIBLE = 0.04f
-internal const val PERSON_AUDIBLE = 0.02f
 
 /**
  * Measures 10ms RMS audio levels, from the agent's audio track ([sink]) or from what the microphone
@@ -77,6 +73,6 @@ internal class VoiceMeter(private val audible: Float) {
         const val HOLD_MILLIS = 600L
 
         fun level(sumOfSquares: Float, samples: Int): Float =
-            min(1f, sqrt(sumOfSquares / samples) * 4.2f)
+            voiceLevel(sqrt(sumOfSquares / samples))
     }
 }
