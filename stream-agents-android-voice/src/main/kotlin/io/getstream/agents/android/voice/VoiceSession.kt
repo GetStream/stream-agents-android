@@ -47,6 +47,8 @@ import io.getstream.agents.android.voice.internal.sfu.audio.AudioRouting
 import io.getstream.agents.android.voice.internal.sfu.audio.AudioSwitchRouting
 import io.getstream.agents.android.voice.internal.sfu.coordinator.LocationHint
 import io.getstream.agents.android.voice.internal.sfu.coordinator.RestCoordinatorJoin
+import io.getstream.agents.android.voice.internal.sfu.retryFirstJoin
+import io.getstream.agents.android.voice.internal.sfu.unlessTrue
 import io.getstream.agents.android.voice.transport.DrainingEdgeException
 import io.getstream.agents.android.voice.transport.NetworkSignal
 import io.getstream.agents.android.voice.transport.RejoinSignal
@@ -61,6 +63,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -83,6 +86,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TAG = "StreamAgents"
 
@@ -217,7 +221,7 @@ private constructor(
 
     // Installed after credentials and before touching the device. All concurrent leaves wait
     // for the same owner to finish, including when a join has not committed yet.
-    private var deviceCleanup: Job? = null
+    private var deviceCleanup: Capture? = null
 
     /** Whether this device has joined the call and not left it. */
     internal val isJoined: StateFlow<Boolean> =
@@ -331,12 +335,13 @@ private constructor(
                 )
             }
             val exclusive = device.transport.needsMicrophoneAlone
+            awaitMicrophone(generation, exclusive)
             val owner =
                 synchronized(lock) {
                     if (!phase.isCurrent(generation)) {
                         return
                     }
-                    Capture.reserve(exclusive).also { deviceCleanup = it.done }
+                    Capture.reserve(exclusive).also { deviceCleanup = it }
                 }
             reserved = owner
             VoiceCallService.whenTaskRemoved += swipedAway
@@ -344,9 +349,7 @@ private constructor(
             val audio = device.routing()
             owner.routing = audio
             audio.start(preferSpeaker = true)
-            val call = newCall(credentials)
-            joining = call
-            call.joinSession(generation)
+            val call = joinFirst(generation, credentials) { joining = it }
             synchronized(lock) {
                 val on = phase.joined(generation) ?: return
                 keep(call)
@@ -447,6 +450,14 @@ private constructor(
     }
 
     /**
+     * Says that a [leave] or an [end] is on its way, so a call that needs the microphone waits for
+     * it rather than fails.
+     */
+    internal fun expectLeave() {
+        synchronized(lock) { deviceCleanup?.isLeaving = true }
+    }
+
+    /**
      * Hangs up: leaves the call and ends the agent session, whoever started it. After hanging up,
      * [join] does nothing: another call needs another [VoiceSession].
      */
@@ -498,6 +509,19 @@ private constructor(
         )
     }
 
+    /**
+     * Waits, for [VoiceDevice.handoverLimitMs] at most, while the microphone this call needs is
+     * held only by calls on their way out. One still in use is not waited for: reserving says so.
+     */
+    private suspend fun awaitMicrophone(generation: Int, exclusive: Boolean) {
+        withTimeoutOrNull(device.handoverLimitMs) {
+            while (phase.isCurrent(generation)) {
+                val leaving = Capture.leaving(exclusive) ?: break
+                left.unlessTrue { leaving.await() }
+            }
+        }
+    }
+
     /** Publishes a successful join or rejoin under [lock]. */
     private fun keep(call: VoiceCall) {
         call.setMuted(muted.value)
@@ -507,6 +531,26 @@ private constructor(
         joined.value = call
         watching?.cancel()
         watching = watch.launch { follow(call) }
+    }
+
+    /** Joins a new call, handing each one it makes to [made] before joining it. */
+    private suspend fun joinFirst(
+        generation: Int,
+        credentials: StreamCredentials,
+        made: (VoiceCall) -> Unit,
+    ): VoiceCall {
+        var call = newCall(credentials).also(made)
+        if (!call.joinsOnce) {
+            call.joinSession(generation)
+            return call
+        }
+        var isUsed = false
+        retryFirstJoin(device.network, stopped = left) { migratingFrom ->
+            if (isUsed) call = newCall(credentials).also(made)
+            isUsed = true
+            call.joinSession(generation, migratingFrom)
+        }
+        return call
     }
 
     private fun granted(permission: String): Boolean =
@@ -765,7 +809,7 @@ private constructor(
                 val joining = pending
                 pending = null
                 joining?.abandon()
-                cleanup = deviceCleanup
+                cleanup = deviceCleanup?.also { it.isLeaving = true }?.done
                 watched = watching
                 watching?.cancel()
                 watching = null
@@ -803,6 +847,7 @@ private constructor(
         if (owner == null) {
             return
         }
+        owner.isLeaving = true
         try {
             finishing("leave the call") { call?.leave(reason) }
         } finally {
@@ -921,6 +966,9 @@ private class Capture private constructor(private val exclusive: Boolean) {
     val done = CompletableDeferred<Unit>()
     var routing: AudioRouting? = null
 
+    /** Whether its call is on its way out, so another may wait for [done]. */
+    @Volatile var isLeaving = false
+
     fun release() {
         synchronized(owners) { owners.remove(this) }
         done.complete(Unit)
@@ -929,10 +977,21 @@ private class Capture private constructor(private val exclusive: Boolean) {
     companion object {
         private val owners = mutableSetOf<Capture>()
 
+        /** The owners a call cannot share the microphone with, being [exclusive] or not. */
+        private fun conflicting(exclusive: Boolean): List<Capture> =
+            owners.filter { exclusive || it.exclusive }
+
+        /** What to wait for before [reserve], or null when it is free or a call is using it. */
+        fun leaving(exclusive: Boolean): Deferred<Unit>? =
+            synchronized(owners) {
+                    conflicting(exclusive).takeIf { all -> all.all { it.isLeaving } }?.firstOrNull()
+                }
+                ?.done
+
         /** Takes the microphone, alone when [exclusive]. */
         fun reserve(exclusive: Boolean): Capture =
             synchronized(owners) {
-                if (owners.any { exclusive || it.exclusive }) {
+                if (conflicting(exclusive).isNotEmpty()) {
                     throw AgentsException.Configuration(
                         "a voice call needs the microphone to itself: leave the other call first"
                     )
@@ -949,6 +1008,9 @@ internal open class VoiceDevice(private val context: Context) {
     /** How the calls travel. Throws when the app does not have exactly one transport. */
     open val transport: VoiceTransport
         get() = VoiceTransports.installed()
+
+    /** How long a join waits for a call on its way out to let go of the microphone. */
+    open val handoverLimitMs: Long = 10_000
 
     open fun startService() = VoiceCallService.start(context, title = "")
 

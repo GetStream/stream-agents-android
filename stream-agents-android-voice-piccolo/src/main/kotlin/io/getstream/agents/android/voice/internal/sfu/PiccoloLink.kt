@@ -29,6 +29,7 @@ import io.getstream.agents.android.voice.transport.RejoinSignal
 import io.getstream.agents.android.voice.transport.SfuJoinException
 import io.getstream.agents.android.voice.transport.VoiceCall
 import io.getstream.agents.android.voice.transport.awaitOnline
+import io.getstream.agents.android.voice.transport.voiceLevel
 import io.getstream.piccolo.CallEvent
 import io.getstream.piccolo.PiccoloAudioConfig
 import io.getstream.piccolo.PiccoloAuth
@@ -80,6 +81,7 @@ internal class PiccoloLink(
     network: NetworkSignal,
     private val connect: (String, String, () -> String) -> PiccoloConnection,
 ) : VoiceCall {
+    override val joinsOnce = true
     private val job = SupervisorJob()
     private val work = CoroutineScope(job + dispatcher)
     private val closing = Mutex()
@@ -231,16 +233,18 @@ internal class PiccoloLink(
         }
     }
 
+    // Piccolo's levels are the RMS of the last whole second, so the gaps between syllables are
+    // already averaged out: holding them longer, as the WebRTC meter does, would only end late.
     override fun agentLevel(): Float? =
         if (events.isConnected) {
-            connection?.agentRms?.takeIf { it > VoiceCall.AGENT_AUDIBLE }
+            connection?.agentRms?.let(::voiceLevel)?.takeIf { it > VoiceCall.AGENT_AUDIBLE }
         } else {
             null
         }
 
     override fun personLevel(): Float? =
         if (events.isConnected && target.value == false) {
-            connection?.personRms?.takeIf { it > VoiceCall.PERSON_AUDIBLE }
+            connection?.personRms?.let(::voiceLevel)?.takeIf { it > VoiceCall.PERSON_AUDIBLE }
         } else {
             null
         }
@@ -374,8 +378,12 @@ internal class PiccoloEvents(
         }
     }
 
-    fun error(code: String) {
-        if (code == "event_overflow" && synchronized(this) { isActive }) {
+    /**
+     * An overflow asks for a fresh join. One that [mayHideMute] mutes first, for good: a mute by
+     * someone else may be among what was dropped, and nothing tells the new join about it.
+     */
+    fun error(code: String, mayHideMute: Boolean = true) {
+        if (code == "event_overflow" && mayHideMute && synchronized(this) { isActive }) {
             onRemoteMute()
             reconcile()
         }
@@ -554,7 +562,7 @@ private class RealPiccoloConnection(
                 when (event) {
                     is CallEvent.Attached -> events.attached(event.mediaCapable)
                     is CallEvent.Closed -> events.closed(event.code)
-                    is CallEvent.Error -> events.error(event.code)
+                    is CallEvent.Error -> events.error(event.code, event.mayHideMute())
                     is CallEvent.RemoteMuted -> events.muted(event.mute.trackId)
                     is CallEvent.StateChanged -> events.stateChanged(event.to)
                     is CallEvent.StateUpdated,
@@ -582,6 +590,14 @@ private class RealPiccoloConnection(
         }
     }
 }
+
+/**
+ * Whether an overflow may have dropped a remote mute, which Piccolo queues as a critical event. Its
+ * native queue says how many of those it dropped, so only its exact message without a count rules
+ * it out. Its Kotlin queue sends the same words with no JSON, and only after dropping one.
+ */
+internal fun CallEvent.Error.mayHideMute(): Boolean =
+    rawJson.isEmpty() || message != "event queue overflowed; fetch snapshot to resync state"
 
 /** Piccolo expects only the SFU host and port, without a path or query. */
 internal fun JoinCredentials.piccoloAddress(): String =

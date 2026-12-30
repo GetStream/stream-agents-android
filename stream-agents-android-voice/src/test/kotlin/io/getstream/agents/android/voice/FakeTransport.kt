@@ -32,13 +32,16 @@ import kotlinx.coroutines.flow.flowOf
  * The transport of this module's tests, whose calls join at once and stay silent. The test
  * resources name it in `META-INF/services`, as a transport's artifact does.
  */
-class FakeTransport(override val needsMicrophoneAlone: Boolean) : VoiceTransport {
+class FakeTransport(
+    override val needsMicrophoneAlone: Boolean,
+    private val joinsOnce: Boolean = needsMicrophoneAlone,
+) : VoiceTransport {
     /** What `ServiceLoader` calls. */
     constructor() : this(needsMicrophoneAlone = false)
 
     override fun call(request: VoiceCallRequest): VoiceCall {
         calls.incrementAndGet()
-        return SilentCall()
+        return SilentCall(joinsOnce)
     }
 
     companion object {
@@ -50,7 +53,7 @@ class FakeTransport(override val needsMicrophoneAlone: Boolean) : VoiceTransport
 /** A second transport, for an app that ships two. */
 class OtherTransport : VoiceTransport by FakeTransport()
 
-private class SilentCall : VoiceCall {
+private class SilentCall(override val joinsOnce: Boolean) : VoiceCall {
     override val speakers: Flow<List<Boolean>> = flowOf(emptyList())
     override val ended: Flow<Throwable?> = MutableSharedFlow()
     override val needsRejoin: Flow<RejoinSignal> = MutableSharedFlow()

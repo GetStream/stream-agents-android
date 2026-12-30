@@ -26,6 +26,8 @@ import io.getstream.agents.android.voice.internal.sfu.NoNetworkSignal
 import io.getstream.agents.android.voice.internal.sfu.audio.AudioRouting
 import io.getstream.agents.android.voice.transport.NetworkSignal
 import io.getstream.agents.android.voice.transport.VoiceTransport
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 private val grantedContext =
     object : ContextWrapper(null) {
@@ -36,6 +38,10 @@ private val grantedContext =
 internal open class TestVoiceDevice(override val transport: VoiceTransport) :
     VoiceDevice(grantedContext), AudioRouting {
     @Volatile var online = true
+
+    /** Holds a leave at the audio routing until it opens. */
+    @Volatile var stopGate: CountDownLatch? = null
+    override var handoverLimitMs: Long = 10_000
 
     @Volatile private var service = false
 
@@ -66,6 +72,7 @@ internal open class TestVoiceDevice(override val transport: VoiceTransport) :
     }
 
     override fun stop() {
+        stopGate?.await(10, TimeUnit.SECONDS)
         routing = false
     }
 }

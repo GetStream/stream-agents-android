@@ -649,12 +649,17 @@ public final class io/getstream/agents/android/voice/transport/SfuJoinException 
 public abstract interface class io/getstream/agents/android/voice/transport/VoiceCall {
 	public static final field AGENT_AUDIBLE F
 	public static final field Companion Lio/getstream/agents/android/voice/transport/VoiceCall$Companion;
+	public static final field FIRST_JOIN_LIMIT_MS J
+	public static final field FIRST_JOIN_TRIES I
 	public static final field OFFLINE_LIMIT_MS J
 	public static final field PERSON_AUDIBLE F
+	public static final field SECOND_TRY_WAIT_MS J
+	public static final field THIRD_TRY_WAIT_MS J
 	public abstract fun abandon ()V
 	public abstract fun agentLevel ()Ljava/lang/Float;
 	public abstract fun commit ()V
 	public abstract fun getEnded ()Lkotlinx/coroutines/flow/Flow;
+	public fun getJoinsOnce ()Z
 	public abstract fun getNeedsRejoin ()Lkotlinx/coroutines/flow/Flow;
 	public abstract fun getSpeakers ()Lkotlinx/coroutines/flow/Flow;
 	public abstract fun join (Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -667,11 +672,16 @@ public abstract interface class io/getstream/agents/android/voice/transport/Voic
 
 public final class io/getstream/agents/android/voice/transport/VoiceCall$Companion {
 	public static final field AGENT_AUDIBLE F
+	public static final field FIRST_JOIN_LIMIT_MS J
+	public static final field FIRST_JOIN_TRIES I
 	public static final field OFFLINE_LIMIT_MS J
 	public static final field PERSON_AUDIBLE F
+	public static final field SECOND_TRY_WAIT_MS J
+	public static final field THIRD_TRY_WAIT_MS J
 }
 
 public final class io/getstream/agents/android/voice/transport/VoiceCall$DefaultImpls {
+	public static fun getJoinsOnce (Lio/getstream/agents/android/voice/transport/VoiceCall;)Z
 	public static synthetic fun join$default (Lio/getstream/agents/android/voice/transport/VoiceCall;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun leave$default (Lio/getstream/agents/android/voice/transport/VoiceCall;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
@@ -688,6 +698,10 @@ public final class io/getstream/agents/android/voice/transport/VoiceCallRequest 
 	public final fun getOnRemoteMute ()Lkotlin/jvm/functions/Function1;
 	public final fun getScope ()Lkotlinx/coroutines/CoroutineScope;
 	public final fun getShortClientHeader ()Ljava/lang/String;
+}
+
+public final class io/getstream/agents/android/voice/transport/VoiceLevelKt {
+	public static final fun voiceLevel (F)F
 }
 
 public final class io/getstream/agents/android/voice/transport/VoiceMeter {

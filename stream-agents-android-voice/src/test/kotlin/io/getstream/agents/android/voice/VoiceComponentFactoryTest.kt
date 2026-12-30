@@ -32,12 +32,24 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.getstream.agents.android.core.AgentEvent
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class VoiceComponentFactoryTest {
+
+    // Collecting with a lifecycle needs a main dispatcher. Without one it throws, and the next
+    // runTest, in whichever class, fails for it.
+    @BeforeTest fun setMain() = Dispatchers.setMain(Dispatchers.Unconfined)
+
+    @AfterTest fun resetMain() = Dispatchers.resetMain()
 
     // Takes the nodes the screen's spacers emit and keeps none of them.
     private object NoOpApplier : AbstractApplier<Any>(Unit) {

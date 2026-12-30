@@ -20,7 +20,6 @@ import android.os.SystemClock
 import io.getstream.agents.android.core.InternalAgentsApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
@@ -72,6 +71,6 @@ public class VoiceMeter(private val audible: Float) {
         const val HOLD_MILLIS = 600L
 
         fun level(sumOfSquares: Float, samples: Int): Float =
-            min(1f, sqrt(sumOfSquares / samples) * 4.2f)
+            voiceLevel(sqrt(sumOfSquares / samples))
     }
 }

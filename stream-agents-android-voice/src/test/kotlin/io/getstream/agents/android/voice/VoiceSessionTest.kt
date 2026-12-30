@@ -30,6 +30,7 @@ import io.getstream.agents.android.voice.internal.VoiceTransports
 import io.getstream.agents.android.voice.transport.VoiceTransport
 import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -39,6 +40,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +52,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val VOICE_SESSION =
@@ -132,6 +135,107 @@ class VoiceSessionTest {
         } finally {
             owner.leave()
             other.leave()
+        }
+        assertFalse(one.running || two.running)
+    }
+
+    @Test
+    fun `a call waits for the one that is leaving to let go of the microphone`() = runBlocking {
+        for ((first, second) in exclusivePairs) {
+            handover(first, second) { one, other, gate ->
+                val joining = joins.launch { other.join() }
+                delay(200.milliseconds)
+                assertTrue(joining.isActive, "$first to $second")
+                assertNull(other.failure.value)
+                gate.countDown()
+                withTimeout(5.seconds) { joining.join() }
+                assertNull(other.failure.value)
+                until { other.isJoined.value }
+                assertFalse(one.running)
+            }
+        }
+    }
+
+    @Test
+    fun `leaving or cancelling ends the wait for the microphone at once`() = runBlocking {
+        for (cancel in listOf(false, true)) {
+            handover(true, true) { _, other, _ ->
+                val joining = joins.launch { other.join() }
+                delay(100.milliseconds)
+                assertTrue(joining.isActive)
+                if (cancel) joining.cancel() else other.leave()
+                withTimeout(2.seconds) { joining.join() }
+                assertNull(other.failure.value)
+                assertFalse(other.isJoined.value)
+            }
+        }
+    }
+
+    @Test
+    fun `a leave that never finishes is waited for only so long`() = runBlocking {
+        handover(true, true, limitMs = 300) { _, other, _ ->
+            val joining = joins.launch { other.join() }
+            delay(100.milliseconds)
+            assertTrue(joining.isActive)
+            withTimeout(5.seconds) { joining.join() }
+            val failure = assertIs<AgentsException.Configuration>(other.failure.value)
+            assertTrue(failure.message.orEmpty().contains("microphone to itself"))
+        }
+    }
+
+    @Test
+    fun `a call about to be left is waited for too`() = runBlocking {
+        agents.setUser(User("john"), "token")
+        val chat = agents.sessions.resume("s1")
+        val owner = device(alone = true).voice(chat)
+        val other = device(alone = true).voice(chat)
+        try {
+            owner.join()
+            owner.expectLeave()
+            val joining = joins.launch { other.join() }
+            delay(200.milliseconds)
+            assertTrue(joining.isActive)
+            owner.leave()
+            withTimeout(5.seconds) { joining.join() }
+            until { other.isJoined.value }
+        } finally {
+            owner.leave()
+            other.leave()
+            chat.close()
+        }
+    }
+
+    /** Whether each of two calls needs the microphone alone, where they cannot share it. */
+    private val exclusivePairs = listOf(true to true, false to true, true to false)
+
+    private fun device(alone: Boolean) =
+        TestVoiceDevice(FakeTransport(needsMicrophoneAlone = alone))
+
+    /** Runs [check] while a joined [first] call is held in the middle of leaving. */
+    private suspend fun handover(
+        first: Boolean,
+        second: Boolean,
+        limitMs: Long = 10_000,
+        check: suspend (TestVoiceDevice, VoiceSession, CountDownLatch) -> Unit,
+    ) {
+        agents.setUser(User("john"), "token")
+        val chat = agents.sessions.resume("s1")
+        val gate = CountDownLatch(1)
+        val one = device(first).apply { stopGate = gate }
+        val two = device(second).apply { handoverLimitMs = limitMs }
+        val owner = one.voice(chat)
+        val other = two.voice(chat)
+        try {
+            owner.join()
+            assertNull(owner.failure.value)
+            joins.launch { owner.leave() }
+            until { !owner.isJoined.value }
+            check(one, other, gate)
+        } finally {
+            gate.countDown()
+            owner.leave()
+            other.leave()
+            chat.close()
         }
         assertFalse(one.running || two.running)
     }

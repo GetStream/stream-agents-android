@@ -27,6 +27,7 @@ import io.getstream.agents.android.voice.transport.NetworkSignal
 import io.getstream.agents.android.voice.transport.RejoinSignal
 import io.getstream.agents.android.voice.transport.SfuJoinException
 import io.getstream.agents.android.voice.transport.VoiceCall
+import io.getstream.piccolo.CallEvent
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
@@ -361,6 +362,34 @@ class PiccoloLinkTest {
     }
 
     @Test
+    fun `an overflow that lost no mute asks for a fresh join and leaves the person unmuted`() =
+        runTest {
+            val audio = TestConnection()
+            val link = link(audio)
+            var remoteMutes = 0
+            link.onRemoteMute = { remoteMutes++ }
+            link.start()
+            audio.events.error("event_overflow", mayHideMute = false)
+            assertEquals(0, remoteMutes)
+            assertNull(link.awaitRejoin().migratingFrom)
+            link.assertDrained()
+            link.leave()
+        }
+
+    @Test
+    fun `only an overflow known to have kept every critical event cannot hide a mute`() {
+        val lossless = "event queue overflowed; fetch snapshot to resync state"
+        val critical =
+            "event queue overflowed (1 critical event(s) dropped); fetch snapshot to resync state"
+        fun overflow(message: String, raw: String) = CallEvent.Error("event_overflow", message, raw)
+        assertFalse(overflow(lossless, "{}").mayHideMute())
+        assertTrue(overflow(critical, "{}").mayHideMute())
+        // The Kotlin queue says the same words, without JSON, once it dropped a critical event.
+        assertTrue(overflow(lossless, "").mayHideMute())
+        assertTrue(overflow("reworded", "{}").mayHideMute())
+    }
+
+    @Test
     fun `offline probes share a deadline until the next attachment`() = runTest {
         val audio = TestConnection()
         val network =
@@ -410,15 +439,16 @@ class PiccoloLinkTest {
         val audio = TestConnection()
         val link = link(audio)
         link.start()
-        audio.agentRms = 0.04f
-        audio.personRms = 0.02f
+        audio.agentRms = 0.009f
+        audio.personRms = 0.004f
         assertNull(link.agentLevel())
         assertNull(link.personLevel())
-        audio.agentRms = 0.5f
-        audio.personRms = 0.03f
+        // Speech at these levels is heard on WebRTC, which scales what it measured.
+        audio.agentRms = 0.03f
+        audio.personRms = 0.01f
         advanceTimeBy(101)
-        assertEquals(0.5f, link.agentLevel())
-        assertEquals(0.03f, link.personLevel())
+        assertEquals(0.126f, assertNotNull(link.agentLevel()), 0.0001f)
+        assertEquals(0.042f, assertNotNull(link.personLevel()), 0.0001f)
         assertEquals(listOf(false, true), link.speakers.value)
         link.setMuted(true)
         advanceTimeBy(101)

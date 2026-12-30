@@ -22,6 +22,10 @@ import kotlinx.coroutines.flow.Flow
 /** One connection to a voice call, from the coordinator join through teardown. */
 @InternalAgentsApi
 public interface VoiceCall {
+    /** Whether [join] is a single try, so that the session tries a first join again itself. */
+    public val joinsOnce: Boolean
+        get() = false
+
     /** The participants speaking now, by whether each is this device (`true`) or not. */
     public val speakers: Flow<List<Boolean>>
 
@@ -73,6 +77,18 @@ public interface VoiceCall {
          * Stream Video leaves a call after 30 s disconnected.
          */
         public const val OFFLINE_LIMIT_MS: Long = 30_000
+
+        /** How often a first join is tried, as Stream Video tries a join three times. */
+        public const val FIRST_JOIN_TRIES: Int = 3
+
+        /** How long a first join may take with its tries and its waits, as Stream Video's. */
+        public const val FIRST_JOIN_LIMIT_MS: Long = 30_000
+
+        /** How long after the first failed try of a join the second starts. */
+        public const val SECOND_TRY_WAIT_MS: Long = 500
+
+        /** How long after the second failed try of a join the third starts. */
+        public const val THIRD_TRY_WAIT_MS: Long = 2_000
     }
 }
 

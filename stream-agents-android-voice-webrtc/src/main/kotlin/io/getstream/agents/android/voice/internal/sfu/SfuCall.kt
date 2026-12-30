@@ -887,17 +887,17 @@ internal class SfuCall(scope: CoroutineScope, private val deps: SfuDependencies)
         const val RECONNECT_ANSWER_MS: Long = 5_000
 
         /** How often a first join is tried, as Stream Video tries a join three times. */
-        const val JOIN_TRIES: Int = 3
+        const val JOIN_TRIES: Int = VoiceCall.FIRST_JOIN_TRIES
 
         /** How long a first join may take with its tries and its waits, as Stream Video's. */
-        const val JOIN_LIMIT_MS: Long = 30_000
+        const val JOIN_LIMIT_MS: Long = VoiceCall.FIRST_JOIN_LIMIT_MS
 
         private const val NO_ANSWER = "the join had no answer"
         private const val NO_NETWORK = "the device had no network"
 
         /** How long after the first failed try of a join the second starts, and the third. */
-        const val FIRST_JOIN_WAIT_MS: Long = 500
-        const val JOIN_WAIT_MS: Long = 2_000
+        const val FIRST_JOIN_WAIT_MS: Long = VoiceCall.SECOND_TRY_WAIT_MS
+        const val JOIN_WAIT_MS: Long = VoiceCall.THIRD_TRY_WAIT_MS
 
         /** How long the SFU keeps a session for a fast reconnect, unless its answer says. */
         const val FAST_DEADLINE_MS: Long = 10_000
