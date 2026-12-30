@@ -53,6 +53,7 @@ import io.getstream.android.core.api.serialization.StreamEventSerialization
 import io.getstream.android.core.api.socket.StreamWebSocketFactory
 import io.getstream.android.core.api.socket.listeners.StreamClientListener
 import io.getstream.android.core.api.subscribe.StreamSubscriptionManager
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -71,7 +72,8 @@ import kotlinx.coroutines.flow.stateIn
  *
  * The token is [credentials]' first, then [Backend.refreshedStreamToken] for the one Stream
  * refused. With [video] the socket is connected for Stream Video too, so a call this device joins
- * can name it. Throws [AgentsException.ChatFailed] when the socket could not connect.
+ * can name it. Throws [AgentsException.ChatFailed] when Stream Chat refused the socket, and
+ * [AgentsException.Transport] when it could not be reached.
  */
 internal suspend fun openChat(
     context: Context,
@@ -123,7 +125,6 @@ internal suspend fun openChat(
                         StreamWebSocketFactory(backend.okHttp, log.taggedLogger("socket")),
                 ),
         )
-    val socket = CoreSocket(client, scope)
     val connected =
         try {
             client.connect()
@@ -135,6 +136,7 @@ internal suspend fun openChat(
         scope.cancel()
         if (error is CancellationException) throw error
         val said = (error as? StreamEndpointException)?.apiError
+        if (said == null && error.cause is IOException) throw AgentsException.Transport(error)
         throw AgentsException.ChatFailed(
             "Stream Chat refused the connection" +
                 (said?.let { " (code ${it.code})" + it.message?.let { m -> ": $m" }.orEmpty() }
@@ -143,7 +145,8 @@ internal suspend fun openChat(
         )
     }
     return ChatConnection(
-        socket = socket,
+        // Read once connected, so its connection id is there when this returns.
+        socket = CoreSocket(client, scope),
         tokens = CoreTokens(tokenManager),
         http = backend.http(),
         apiKey = credentials.apiKey,

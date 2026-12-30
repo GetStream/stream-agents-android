@@ -20,6 +20,7 @@ package io.getstream.agents.android.core
 
 import android.content.Context
 import io.getstream.agents.android.core.chat.ChannelId
+import io.getstream.agents.android.core.chat.ChatConnection
 import io.getstream.agents.android.core.chat.WatchedChannel
 import io.getstream.agents.android.core.chat.openChat
 import kotlin.time.Instant
@@ -127,14 +128,16 @@ public suspend fun AgentSession.conversationChannel(
         )
     }
     val cid = ChannelId.of(channel)
-    val connection =
-        backend.shared(
-            KIND,
-            open = { openChat(context, backend, it, video = backend.calls) },
-            disconnect = { it.close() },
-        )
+    val connection = backend.chatConnection(context)
     return WatchedChannel(cid, connection, scope, messageLimit).also { it.start() }
 }
+
+/**
+ * The connection to Stream Chat every session of the user shares, opened if none is, and connected
+ * for video too with [Backend.calls].
+ */
+internal suspend fun Backend.chatConnection(context: Context): ChatConnection =
+    shared(KIND, open = { openChat(context, this, it, video = calls) }, disconnect = { it.close() })
 
 /** Reads the window of thinking a live update of a reply carries, if it carries one. */
 @InternalAgentsApi
