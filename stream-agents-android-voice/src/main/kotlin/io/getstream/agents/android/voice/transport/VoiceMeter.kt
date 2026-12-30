@@ -20,19 +20,29 @@ import android.os.SystemClock
 import io.getstream.agents.android.core.InternalAgentsApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.min
 import kotlin.math.sqrt
 
+private const val NEVER = Long.MIN_VALUE / 2
+
 /**
- * Measures 10ms RMS audio levels from 16-bit PCM, of the agent or of what the microphone records,
- * so the voice UI reacts smoothly to each syllable rather than waiting for coarse server-side
- * speaker events.
+ * Measures 10ms RMS audio levels from PCM, of the agent or of what the microphone records, so the
+ * voice UI reacts smoothly to each syllable rather than waiting for coarse server-side speaker
+ * events.
  */
 @InternalAgentsApi
 public class VoiceMeter(private val audible: Float) {
     private val lock = Any()
     private var sumOfSquares = 0f
     private var samples = 0
-    private var lastAudible = Long.MIN_VALUE / 2
+    private var lastAudible = NEVER
+
+    /** Whether anything was audible a moment ago. Unlike [read] it leaves the level to be read. */
+    public val isAudible: Boolean
+        get() {
+            val now = SystemClock.elapsedRealtime()
+            return synchronized(lock) { now - lastAudible < HOLD_MILLIS }
+        }
 
     /** The level since the last read, or null once nothing was audible for a moment. */
     public fun read(): Float? {
@@ -59,6 +69,33 @@ public class VoiceMeter(private val audible: Float) {
             val value = pcm.get(index) / 32768f
             sum += value * value
         }
+        add(sum, count)
+    }
+
+    /**
+     * Adds the first [count] of [samples], from -1 to 1. It neither keeps nor changes the array and
+     * allocates nothing, so a real-time audio thread may call it.
+     */
+    public fun measure(samples: FloatArray, count: Int) {
+        if (count == 0) return
+        var sum = 0f
+        for (index in 0 until count) {
+            val value = samples[index]
+            sum += value * value
+        }
+        add(sum, count)
+    }
+
+    /** Forgets everything measured so far. */
+    public fun reset() {
+        synchronized(lock) {
+            sumOfSquares = 0f
+            samples = 0
+            lastAudible = NEVER
+        }
+    }
+
+    private fun add(sum: Float, count: Int) {
         val now = SystemClock.elapsedRealtime()
         synchronized(lock) {
             sumOfSquares += sum
@@ -71,6 +108,6 @@ public class VoiceMeter(private val audible: Float) {
         const val HOLD_MILLIS = 600L
 
         fun level(sumOfSquares: Float, samples: Int): Float =
-            voiceLevel(sqrt(sumOfSquares / samples))
+            min(1f, sqrt(sumOfSquares / samples) * 4.2f)
     }
 }

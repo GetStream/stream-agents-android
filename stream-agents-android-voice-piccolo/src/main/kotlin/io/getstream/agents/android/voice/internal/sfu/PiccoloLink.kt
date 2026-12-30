@@ -28,9 +28,11 @@ import io.getstream.agents.android.voice.transport.NetworkSignal
 import io.getstream.agents.android.voice.transport.RejoinSignal
 import io.getstream.agents.android.voice.transport.SfuJoinException
 import io.getstream.agents.android.voice.transport.VoiceCall
+import io.getstream.agents.android.voice.transport.VoiceMeter
 import io.getstream.agents.android.voice.transport.awaitOnline
-import io.getstream.agents.android.voice.transport.voiceLevel
+import io.getstream.piccolo.AudioTap
 import io.getstream.piccolo.CallEvent
+import io.getstream.piccolo.DeviceAudioDriver
 import io.getstream.piccolo.PiccoloAudioConfig
 import io.getstream.piccolo.PiccoloAuth
 import io.getstream.piccolo.PiccoloCall
@@ -99,6 +101,18 @@ internal class PiccoloLink(
         )
     private val target = MutableStateFlow<Boolean?>(null)
     private val initialToken = AtomicBoolean(true)
+    private val agentMeter = VoiceMeter(audible = VoiceCall.AGENT_AUDIBLE)
+    private val personMeter = VoiceMeter(audible = VoiceCall.PERSON_AUDIBLE)
+
+    // Runs on Piccolo's real-time audio threads, with the buffer it plays or sends: it must not
+    // block, allocate or throw. The microphone may still be on for a moment after a mute.
+    private val tap = AudioTap { isAgent, samples, count ->
+        if (isAgent) {
+            agentMeter.measure(samples, count)
+        } else if (target.value == false) {
+            personMeter.measure(samples, count)
+        }
+    }
 
     @Volatile private var committed = false
 
@@ -170,6 +184,7 @@ internal class PiccoloLink(
             val call = connect(credentials.piccoloAddress(), cid) { token(credentials.token) }
             connection = call
             currentCoroutineContext().ensureActive()
+            call.tap = tap
             withContext(mainDispatcher) { call.join(events) }
         } catch (failure: LinkageError) {
             throw SfuJoinException(
@@ -188,7 +203,9 @@ internal class PiccoloLink(
             }
         work.launch {
             while (events.isConnected) {
-                events.updateSpeakers(agentLevel() != null, personLevel() != null)
+                // Not the levels: reading one takes it from the voice UI.
+                val isPersonAudible = target.value == false && personMeter.isAudible
+                events.updateSpeakers(agentMeter.isAudible, isPersonAudible)
                 delay(LEVEL_INTERVAL_MS)
             }
         }
@@ -210,6 +227,8 @@ internal class PiccoloLink(
         }
 
     override fun setMuted(muted: Boolean) {
+        // What was said before the mute is not heard again after it.
+        if (!muted && target.value != false) personMeter.reset()
         target.value = muted
         main.launch { reconcile() }
     }
@@ -233,21 +252,10 @@ internal class PiccoloLink(
         }
     }
 
-    // Piccolo's levels are the RMS of the last whole second, so the gaps between syllables are
-    // already averaged out: holding them longer, as the WebRTC meter does, would only end late.
-    override fun agentLevel(): Float? =
-        if (events.isConnected) {
-            connection?.agentRms?.let(::voiceLevel)?.takeIf { it > VoiceCall.AGENT_AUDIBLE }
-        } else {
-            null
-        }
+    override fun agentLevel(): Float? = if (events.isConnected) agentMeter.read() else null
 
     override fun personLevel(): Float? =
-        if (events.isConnected && target.value == false) {
-            connection?.personRms?.let(::voiceLevel)?.takeIf { it > VoiceCall.PERSON_AUDIBLE }
-        } else {
-            null
-        }
+        if (events.isConnected && target.value == false) personMeter.read() else null
 
     override fun abandon() {
         events.retire()
@@ -262,6 +270,7 @@ internal class PiccoloLink(
             closing.withLock {
                 val call = connection
                 connection = null
+                call?.tap = null
                 call?.close()
             }
         }
@@ -497,8 +506,9 @@ private val PiccoloPhase.isActive: Boolean
 /** The native client is constructed only for a real connection. */
 internal interface PiccoloConnection {
     val isMuted: Boolean
-    val agentRms: Float?
-    val personRms: Float?
+
+    /** Hears each 10 ms of the agent and of the microphone, while the microphone is on. */
+    var tap: AudioTap?
     val transport: String?
         get() = null
 
@@ -541,17 +551,19 @@ private class RealPiccoloConnection(
 
     private val call = PiccoloCall(config, context)
     private val audio = call.audio
-    private val levels = audio.levels
+
+    // Piccolo makes this driver itself for a config that brings no driver of its own.
+    private val device = (audio.driver as DeviceAudioDriver).deviceAudio
     private var unsubscribe: (() -> Unit)? = null
 
     override val isMuted: Boolean
         get() = audio.isMuted
 
-    override val agentRms: Float?
-        get() = levels?.outRms
-
-    override val personRms: Float?
-        get() = levels?.micRms
+    override var tap: AudioTap?
+        get() = device.tap
+        set(value) {
+            device.tap = value
+        }
 
     override val transport: String?
         get() = call.transport?.name?.lowercase()

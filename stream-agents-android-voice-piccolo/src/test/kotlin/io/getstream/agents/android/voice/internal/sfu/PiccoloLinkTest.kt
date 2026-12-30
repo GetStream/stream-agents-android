@@ -27,6 +27,7 @@ import io.getstream.agents.android.voice.transport.NetworkSignal
 import io.getstream.agents.android.voice.transport.RejoinSignal
 import io.getstream.agents.android.voice.transport.SfuJoinException
 import io.getstream.agents.android.voice.transport.VoiceCall
+import io.getstream.piccolo.AudioTap
 import io.getstream.piccolo.CallEvent
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
@@ -439,13 +440,13 @@ class PiccoloLinkTest {
         val audio = TestConnection()
         val link = link(audio)
         link.start()
-        audio.agentRms = 0.009f
-        audio.personRms = 0.004f
+        advanceTimeBy(1)
+        audio.play(0.009f)
+        audio.speak(0.004f)
         assertNull(link.agentLevel())
         assertNull(link.personLevel())
-        // Speech at these levels is heard on WebRTC, which scales what it measured.
-        audio.agentRms = 0.03f
-        audio.personRms = 0.01f
+        audio.play(0.03f)
+        audio.speak(0.01f)
         advanceTimeBy(101)
         assertEquals(0.126f, assertNotNull(link.agentLevel()), 0.0001f)
         assertEquals(0.042f, assertNotNull(link.personLevel()), 0.0001f)
@@ -462,6 +463,73 @@ class PiccoloLinkTest {
         advanceUntilIdle()
         assertTrue(currentTime < 400)
         link.leave()
+    }
+
+    @Test
+    fun `each side of the call is metered by itself`() = runTest {
+        val audio = TestConnection()
+        val link = link(audio)
+        link.start()
+        advanceTimeBy(1)
+        audio.play(0.1f)
+        assertNull(link.personLevel())
+        assertEquals(0.42f, assertNotNull(link.agentLevel()), 0.0001f)
+        audio.speak(0.05f)
+        assertEquals(0.21f, assertNotNull(link.personLevel()), 0.0001f)
+        assertEquals(0f, link.agentLevel())
+        link.leave()
+    }
+
+    @Test
+    fun `finding who speaks leaves the levels for the voice UI`() = runTest {
+        val audio = TestConnection()
+        val link = link(audio)
+        link.start()
+        advanceTimeBy(1)
+        audio.play(0.1f)
+        audio.speak(0.05f)
+        advanceTimeBy(501)
+        assertEquals(listOf(false, true), link.speakers.value)
+        assertEquals(0.42f, assertNotNull(link.agentLevel()), 0.0001f)
+        assertEquals(0.21f, assertNotNull(link.personLevel()), 0.0001f)
+        advanceTimeBy(101)
+        assertEquals(listOf(false, true), link.speakers.value)
+        link.leave()
+    }
+
+    @Test
+    fun `a mute silences the person at once, and what came before it stays forgotten`() = runTest {
+        val audio = TestConnection()
+        val link = link(audio)
+        link.start()
+        advanceTimeBy(1)
+        audio.speak(0.05f)
+        link.setMuted(true)
+        assertNull(link.personLevel())
+        // The driver is not muted yet, so the microphone is still heard.
+        assertFalse(audio.isMuted)
+        audio.speak(0.05f)
+        link.setMuted(false)
+        assertNull(link.personLevel())
+        advanceTimeBy(101)
+        assertTrue(link.speakers.value.isEmpty())
+        audio.speak(0.1f)
+        assertEquals(0.42f, assertNotNull(link.personLevel()), 0.0001f)
+        link.leave()
+    }
+
+    @Test
+    fun `the tap stays through a reconnect and is gone before the client closes`() = runTest {
+        val audio = TestConnection()
+        val link = link(audio)
+        link.start()
+        audio.events.stateChanged("reconnecting")
+        audio.events.attached(true)
+        audio.play(0.1f)
+        assertNotNull(link.agentLevel())
+        link.leave()
+        assertTrue(audio.isClosed)
+        assertNull(audio.tap)
     }
 
     @Test
@@ -800,8 +868,16 @@ internal class TestConnection(
     override val transport: String?
         get() = readTransport?.invoke()
 
-    override var agentRms = 0f
-    override var personRms = 0f
+    @Volatile override var tap: AudioTap? = null
+
+    /** Plays 10 ms of the agent at [rms]. */
+    fun play(rms: Float) = tap?.process(true, FloatArray(480) { rms }, 480)
+
+    /** Records 10 ms at [rms], which the driver hands on only while it is not muted. */
+    fun speak(rms: Float) {
+        if (!driverMuted) tap?.process(false, FloatArray(480) { rms }, 480)
+    }
+
     lateinit var token: () -> String
     lateinit var events: PiccoloEvents
 
@@ -821,6 +897,7 @@ internal class TestConnection(
 
     override suspend fun close() {
         check(!isClosed)
+        check(tap == null) { "closed with its tap on" }
         isClosed = true
         closeFailure?.let { throw it }
     }

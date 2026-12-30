@@ -700,16 +700,15 @@ public final class io/getstream/agents/android/voice/transport/VoiceCallRequest 
 	public final fun getShortClientHeader ()Ljava/lang/String;
 }
 
-public final class io/getstream/agents/android/voice/transport/VoiceLevelKt {
-	public static final fun voiceLevel (F)F
-}
-
 public final class io/getstream/agents/android/voice/transport/VoiceMeter {
 	public static final field $stable I
 	public static final field HOLD_MILLIS J
 	public fun <init> (F)V
+	public final fun isAudible ()Z
 	public final fun measure (Ljava/nio/ByteBuffer;)V
+	public final fun measure ([FI)V
 	public final fun read ()Ljava/lang/Float;
+	public final fun reset ()V
 }
 
 public abstract interface class io/getstream/agents/android/voice/transport/VoiceTransport {
