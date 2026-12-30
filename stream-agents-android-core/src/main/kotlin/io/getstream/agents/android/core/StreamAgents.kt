@@ -202,10 +202,14 @@ public class StreamAgents(
     /**
      * Connects the Stream Chat client the app's sessions share, for the user [setUser] named,
      * without opening a session. With [Backend.calls] it is connected for video too, so a call
-     * joined from this device names it. It stays connected until [disconnect] or a sign-out.
+     * joined from this device names it.
      *
-     * Throws [AgentsException.Configuration] without the app's Stream key, a user, or a context,
-     * [AgentsException.ChatFailed] when Stream Chat refused the connection, and
+     * Returns once Stream Chat accepted the connection, or at once when the client is already
+     * built, even while its socket is reconnecting: a call joined then names no connection, and
+     * neither does one joined after a sign-out, another user or [disconnect] ended it.
+     *
+     * Throws [AgentsException.Configuration] without the app's Stream key, a user, or a context, or
+     * once closed, [AgentsException.ChatFailed] when Stream Chat refused the connection, and
      * [AgentsException.Transport] when it could not be reached.
      */
     public suspend fun connect() {
