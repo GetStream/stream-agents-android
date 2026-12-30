@@ -22,6 +22,7 @@ import io.getstream.agents.android.core.Backend
 import io.getstream.agents.android.core.InternalAgentsApi
 import io.getstream.agents.android.core.StreamAgents
 import io.getstream.agents.android.core.User
+import io.getstream.agents.android.core.chatConnection
 import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
@@ -83,8 +84,9 @@ class ChatProductsTest {
 
     @After
     fun stop() {
-        agents?.let { runBlocking { it.disconnect() } }
+        // Closed first, so a connect still pending is cancelled rather than waited for.
         agents?.close()
+        agents?.let { runBlocking { it.disconnect() } }
         chat.stop(0, 0)
     }
 
@@ -93,7 +95,10 @@ class ChatProductsTest {
         val agents = StreamAgents(backend, RuntimeEnvironment.getApplication())
         this@ChatProductsTest.agents = agents
         agents.setUser(User("john"), "token")
-        withTimeout(10.seconds) { agents.connect() }
+        withTimeout(10.seconds) {
+            agents.connect()
+            backend.chatConnection(RuntimeEnvironment.getApplication()).connected()
+        }
         val products =
             JSONObject(withTimeout(10.seconds) { auths.receive() }).getJSONArray("products")
         List(products.length()) { products.getString(it) } to backend
