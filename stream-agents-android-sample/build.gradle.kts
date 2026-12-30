@@ -31,6 +31,15 @@ android {
         buildConfigField("String", "BACKEND_URL", "\"${setting("assistant.backendUrl", "ASSISTANT_BACKEND_URL", "http://localhost:8098")}\"")
         buildConfigField("String", "STREAM_API_KEY", "\"${setting("assistant.streamApiKey", "STREAM_API_KEY", "")}\"")
     }
+    // How a voice call's audio travels: an app ships one transport.
+    flavorDimensions += "voice"
+    productFlavors {
+        create("webrtc") {
+            dimension = "voice"
+            isDefault = true
+        }
+        create("piccolo") { dimension = "voice" }
+    }
     buildFeatures {
         buildConfig = true
         compose = true
@@ -50,7 +59,8 @@ kotlin {
 dependencies {
     implementation(project(":stream-agents-android-core"))
     implementation(project(":stream-agents-android-voice"))
-    implementation(libs.piccolo)
+    "webrtcImplementation"(project(":stream-agents-android-voice-webrtc"))
+    "piccoloImplementation"(project(":stream-agents-android-voice-piccolo"))
     implementation(project(":stream-agents-android-ui"))
     implementation(project(":stream-agents-android-openui"))
     implementation(project(":stream-agents-android-a2ui"))

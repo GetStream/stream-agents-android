@@ -50,6 +50,7 @@ kotlin {
 dependencies {
     implementation(project(":stream-agents-android-core"))
     implementation(project(":stream-agents-android-voice"))
+    implementation(project(":stream-agents-android-voice-webrtc"))
     implementation(libs.stream.chat.ai.compose)
     implementation(libs.okhttp)
 

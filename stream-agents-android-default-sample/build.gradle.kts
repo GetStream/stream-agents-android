@@ -44,6 +44,7 @@ kotlin {
 dependencies {
     implementation(project(":stream-agents-android-ui"))
     implementation(project(":stream-agents-android-voice"))
+    implementation(project(":stream-agents-android-voice-webrtc"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

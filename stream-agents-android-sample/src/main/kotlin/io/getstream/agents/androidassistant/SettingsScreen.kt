@@ -53,7 +53,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.getstream.agents.android.voice.VoiceSignaling
 
 /** Juno's reply, voice and brand settings. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -140,7 +139,6 @@ fun SettingsScreen(chat: ChatViewModel, onBack: () -> Unit) {
 private fun ChatViewModel.ReplySettings() {
     val selected by replyFormat.collectAsStateWithLifecycle()
     val isInteractive by interactiveUi.collectAsStateWithLifecycle()
-    val signaling by voiceSignaling.collectAsStateWithLifecycle()
     Column(Modifier.selectableGroup().padding(top = 8.dp)) {
         ReplyFormat.entries.forEach { option ->
             val row =
@@ -167,13 +165,6 @@ private fun ChatViewModel.ReplySettings() {
         checked = isInteractive,
         onChange = this::chooseInteractiveUi,
     )
-    SettingsSwitch(
-        title = "Piccolo signaling",
-        description = "Use Piccolo for the next voice call. Turn off to use WebRTC.",
-        checked = signaling == VoiceSignaling.Piccolo,
-        enabled = isPiccoloSupported,
-        onChange = this::usePiccolo,
-    )
 }
 
 @Composable
@@ -181,17 +172,11 @@ private fun SettingsSwitch(
     title: String,
     description: String,
     checked: Boolean,
-    enabled: Boolean = true,
     onChange: (Boolean) -> Unit,
 ) {
     val row =
         Modifier.fillMaxWidth()
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                onValueChange = onChange,
-                role = Role.Switch,
-            )
+            .toggleable(value = checked, onValueChange = onChange, role = Role.Switch)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = row) {
         Column(Modifier.weight(1f).padding(end = 16.dp)) {
@@ -202,6 +187,6 @@ private fun SettingsSwitch(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(checked = checked, enabled = enabled, onCheckedChange = null)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

@@ -20,10 +20,8 @@ package io.getstream.agents.androidassistant
 
 import android.Manifest
 import android.app.Application
-import android.content.Context
 import android.net.Uri
 import android.os.Build
-import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.getstream.agents.android.a2ui.generativeui.A2UIRenderer
@@ -40,7 +38,6 @@ import io.getstream.agents.android.ui.MessageRole
 import io.getstream.agents.android.ui.SessionConnectionState
 import io.getstream.agents.android.ui.ThinkingStatus
 import io.getstream.agents.android.voice.VoiceSession
-import io.getstream.agents.android.voice.VoiceSignaling
 import io.getstream.agents.androidassistant.components.TripComponents
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
@@ -185,15 +182,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     /** How the agent writes its replies, which picks the renderer for their generated UI. */
     val replyFormat: StateFlow<ReplyFormat> = format.asStateFlow()
 
-    private val preferences = application.getSharedPreferences("juno", Context.MODE_PRIVATE)
-
-    /** Whether the native audio library supports this device. */
-    val isPiccoloSupported = Build.SUPPORTED_ABIS.any { it in PICCOLO_ABIS }
-    private val signaling = MutableStateFlow(storedSignaling())
-
-    /** Signaling for the next voice call on this phone. */
-    val voiceSignaling: StateFlow<VoiceSignaling> = signaling.asStateFlow()
-
     private val brands = MutableStateFlow(Brand.stored(application))
 
     /** The brand the agent's UI wears, in the chat and on a call. */
@@ -257,29 +245,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val refused = failed.value
         show(null, incognito.value)
         failed.value = refused
-    }
-
-    private fun storedSignaling(): VoiceSignaling {
-        val stored = preferences.getString(SIGNALING_KEY, null)
-        val choice =
-            VoiceSignaling.entries.firstOrNull { it.name == stored } ?: VoiceSignaling.Default
-        return if (!isPiccoloSupported && choice == VoiceSignaling.Piccolo) {
-            VoiceSignaling.WebRtc
-        } else {
-            choice
-        }
-    }
-
-    /** Selects signaling for the next call on this phone. */
-    fun usePiccolo(enabled: Boolean) {
-        val chosen =
-            if (enabled && isPiccoloSupported) {
-                VoiceSignaling.Piccolo
-            } else {
-                VoiceSignaling.WebRtc
-            }
-        signaling.value = chosen
-        preferences.edit { putString(SIGNALING_KEY, chosen.name) }
     }
 
     /** Has the agent's UI wear [chosen], in every conversation, straight away. */
@@ -391,7 +356,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         context = getApplication(),
                         agents = Assistant.agents,
                         sessionId = session.id,
-                        signaling = signaling.value,
                     )
                 calling.value = voice
                 watchVoice(voice)
@@ -613,8 +577,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private companion object {
-        const val SIGNALING_KEY = "signaling"
-        val PICCOLO_ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86_64")
         val cleanups = mutableMapOf<String, Job>()
         val pendingStopSessionIds = mutableSetOf<String>()
 
