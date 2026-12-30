@@ -261,6 +261,18 @@ class StreamClientsTest {
     }
 
     @Test
+    fun `a closed client builds no Stream client`() = runTest {
+        val backend = Backend(apiKey = "key").apply { setUser(User("john"), "token") }
+        backend.close()
+
+        val refused =
+            assertFailsWith<AgentsException.Configuration> {
+                backend.shared("chat", open = { error("opened") }, disconnect = {})
+            }
+        assertEquals("the client is closed", refused.message)
+    }
+
+    @Test
     fun `beside a customer id the key is Stream's`() = runTest {
         val local =
             Backend(url = "http://localhost:8080", customerId = "acme", apiKey = "stream-key")
