@@ -1,8 +1,8 @@
 {
   "debug": {
-    "stream-agents-android-core": 2744,
-    "stream-agents-android-ui": 16764,
-    "stream-agents-android-voice": 22912,
+    "stream-agents-android-core": 2748,
+    "stream-agents-android-ui": 16760,
+    "stream-agents-android-voice": 22924,
     "stream-agents-android-openui": 1252,
     "stream-agents-android-a2ui": 428
   },
