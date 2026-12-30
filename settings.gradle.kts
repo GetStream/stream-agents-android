@@ -22,15 +22,10 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        exclusiveContent {
-            forRepository {
-                maven("https://snapshots.stream-io-repo.com")
-            }
-            filter { includeModule("io.getstream.piccolo", "piccolo") }
-        }
         maven("https://stream-io-repo.com") {
             content {
                 includeGroup("io.getstream")
+                includeGroup("io.getstream.piccolo")
             }
         }
     }
