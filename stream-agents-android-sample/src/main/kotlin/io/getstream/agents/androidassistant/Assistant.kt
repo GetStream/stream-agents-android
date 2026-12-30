@@ -85,6 +85,7 @@ object Assistant {
                 customerId = CUSTOMER_ID,
                 apiKey = streamApiKey,
                 context = application,
+                calls = true,
             )
             .apply { setUser(user) { streamToken() } }
     }

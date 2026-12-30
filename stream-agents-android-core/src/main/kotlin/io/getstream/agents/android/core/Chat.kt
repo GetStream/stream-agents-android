@@ -128,7 +128,11 @@ public suspend fun AgentSession.conversationChannel(
     }
     val cid = ChannelId.of(channel)
     val connection =
-        backend.shared(KIND, open = { openChat(context, backend, it) }, disconnect = { it.close() })
+        backend.shared(
+            KIND,
+            open = { openChat(context, backend, it, video = backend.calls) },
+            disconnect = { it.close() },
+        )
     return WatchedChannel(cid, connection, scope, messageLimit).also { it.start() }
 }
 

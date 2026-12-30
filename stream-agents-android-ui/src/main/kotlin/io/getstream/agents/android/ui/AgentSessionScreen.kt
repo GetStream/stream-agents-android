@@ -45,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.getstream.agents.android.core.InternalAgentsApi
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -94,6 +96,10 @@ import kotlinx.coroutines.flow.map
  * factory's [MessageList] uses it too. Keep one host for as long as the conversation shows, and
  * send what the person does in it with `state.createResponse(action.label, uiAction =
  * action.json)`.
+ *
+ * With [onReturnToCall], the factory's [AgentSessionComponentFactory.VoiceCallBar] shows under the
+ * top bar while this device is on a call on the conversation (`session.activeCall`), and a tap on
+ * it calls [onReturnToCall]. The conversation starts below the bar.
  */
 @JvmName("AgentSessionScreen")
 @Composable
@@ -106,6 +112,7 @@ public fun AgentSessionScreen(
     contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
     containerColor: Color = MaterialTheme.colorScheme.background,
     ui: AIUIHost? = null,
+    onReturnToCall: (() -> Unit)? = null,
 ) {
     val connection by state.connection.collectAsStateWithLifecycle()
     val hasMessages by state.hasMessages.collectAsStateWithLifecycle()
@@ -113,14 +120,20 @@ public fun AgentSessionScreen(
     val deviceOffline by rememberIsDeviceOffline()
     val isOffline = sessionOffline || deviceOffline
     val onRetry = remember(state) { state::retry }
+    val activeCall by rememberActiveCall(state)
 
     val composerLink = remember { ComposerLink() }
     var suggestionsOpen by rememberSaveable { mutableStateOf(false) }
     // The picked card is kept by its title and prompt, so a changed list can't show another one.
     var pickedTitle by rememberSaveable { mutableStateOf<String?>(null) }
     var pickedPrompt by rememberSaveable { mutableStateOf<String?>(null) }
+    val showsCallRows by rememberShowsVoiceCallRows(state)
+    // A call row in an empty conversation shows in the message list, in place of the cards.
     val showsSuggestions =
-        connection is SessionConnectionState.Ready && !hasMessages && suggestions.isNotEmpty()
+        connection is SessionConnectionState.Ready &&
+            !hasMessages &&
+            !showsCallRows &&
+            suggestions.isNotEmpty()
     // Without the cards there's no pick to keep. Leaving Ready before any message also takes the
     // composer and its draft away, so a pick kept across it would mark a card nothing holds.
     LaunchedEffect(showsSuggestions) {
@@ -178,12 +191,38 @@ public fun AgentSessionScreen(
                 contentWindowInsets =
                     contentWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 topBar = {
-                    factory.TopBar(
-                        TopBarParams(
-                            state = state,
-                            hasMessages = hasMessages,
-                            onCloseSuggestions = onCloseSuggestions,
-                        )
+                    val call = activeCall
+                    TopBarWithCallBar(
+                        insets = contentWindowInsets,
+                        topBar = {
+                            factory.TopBar(
+                                TopBarParams(
+                                    state = state,
+                                    hasMessages = hasMessages,
+                                    onCloseSuggestions = onCloseSuggestions,
+                                )
+                            )
+                        },
+                        callBar =
+                            if (onReturnToCall != null && call != null) {
+                                {
+                                    factory.VoiceCallBar(
+                                        VoiceCallBarParams(
+                                            call = call,
+                                            onClick = onReturnToCall,
+                                            modifier =
+                                                Modifier.windowInsetsPadding(
+                                                        contentWindowInsets.only(
+                                                            WindowInsetsSides.Horizontal
+                                                        )
+                                                    )
+                                                    .padding(horizontal = 16.dp),
+                                        )
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                     )
                 },
             ) { innerPadding ->
@@ -347,6 +386,33 @@ private fun SuggestionsHeader(
     }
 }
 
+/** Kept for binary compatibility with the version without `onReturnToCall`. */
+@Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+@JvmName("AgentSessionScreen")
+@Composable
+public fun AgentSessionScreen(
+    state: AgentSessionState,
+    modifier: Modifier = Modifier,
+    showToolCalls: Boolean = true,
+    suggestions: List<Suggestion> = emptyList(),
+    componentFactory: AgentSessionComponentFactory? = null,
+    contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
+    containerColor: Color = MaterialTheme.colorScheme.background,
+    ui: AIUIHost? = null,
+) {
+    AgentSessionScreen(
+        state = state,
+        modifier = modifier,
+        showToolCalls = showToolCalls,
+        suggestions = suggestions,
+        componentFactory = componentFactory,
+        contentWindowInsets = contentWindowInsets,
+        containerColor = containerColor,
+        ui = ui,
+        onReturnToCall = null,
+    )
+}
+
 /**
  * [AgentSessionScreen] with plain prompts for [suggestions], each shown as a card titled with it.
  * To pass none, leave [suggestions] out or pass `emptyList<Suggestion>()`.
@@ -362,6 +428,7 @@ public fun AgentSessionScreen(
     contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
     containerColor: Color = MaterialTheme.colorScheme.background,
     ui: AIUIHost? = null,
+    onReturnToCall: (() -> Unit)? = null,
 ) {
     val cards = remember(suggestions) { suggestions.map { Suggestion(title = it) } }
     AgentSessionScreen(
@@ -373,6 +440,34 @@ public fun AgentSessionScreen(
         contentWindowInsets = contentWindowInsets,
         containerColor = containerColor,
         ui = ui,
+        onReturnToCall = onReturnToCall,
+    )
+}
+
+/** Kept for binary compatibility with the version of plain prompts without `onReturnToCall`. */
+@Deprecated(message = "Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+@JvmName("AgentSessionScreenWithPrompts")
+@Composable
+public fun AgentSessionScreen(
+    state: AgentSessionState,
+    modifier: Modifier = Modifier,
+    showToolCalls: Boolean = true,
+    suggestions: List<String>,
+    componentFactory: AgentSessionComponentFactory? = null,
+    contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
+    containerColor: Color = MaterialTheme.colorScheme.background,
+    ui: AIUIHost? = null,
+) {
+    AgentSessionScreen(
+        state = state,
+        modifier = modifier,
+        showToolCalls = showToolCalls,
+        suggestions = suggestions,
+        componentFactory = componentFactory,
+        contentWindowInsets = contentWindowInsets,
+        containerColor = containerColor,
+        ui = ui,
+        onReturnToCall = null,
     )
 }
 
@@ -399,6 +494,22 @@ public fun AgentSessionScreen(
         containerColor = containerColor,
         ui = ui,
     )
+}
+
+/**
+ * Whether [state]'s message list shows any call row. False until first read: rows are placed only
+ * once the conversation's first messages are in, after the screen first shows.
+ */
+@Composable
+private fun rememberShowsVoiceCallRows(state: AgentSessionState): State<Boolean> {
+    val shows =
+        remember(state) {
+            combine(state.messages, state.voiceCallRows) { messages, rows ->
+                    !arrangeVoiceCallRows(messages, rows).isEmpty
+                }
+                .distinctUntilChanged()
+        }
+    return shows.collectAsStateWithLifecycle(initialValue = false)
 }
 
 /**

@@ -106,6 +106,8 @@ internal constructor(
     internal val isLoadingOlderMessages: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow(),
     /** Whether the latest stored message carries its reply's tool steps ([carriesToolSteps]). */
     internal val latestCarriesToolSteps: StateFlow<Boolean> = MutableStateFlow(false),
+    /** The calls this device had on the conversation, each placed after a message. */
+    internal val voiceCallRows: StateFlow<List<VoiceCallRow>> = MutableStateFlow(emptyList()),
 ) {
     /**
      * Creates an agent response for [text] and optional local [attachments] (photos and/or audio).
@@ -321,9 +323,12 @@ private class LiveSessionController(
     private val isOfflineFlow = MutableStateFlow(false)
     private val activeToolCallsFlow = MutableStateFlow<List<ToolCall>>(emptyList())
     private val latestCarriesToolStepsFlow = MutableStateFlow(false)
+    private val voiceCallRowsFlow = MutableStateFlow<List<VoiceCallRow>>(emptyList())
     private val observedToolStarts = HashMap<String, Long>()
 
     private val messagesFlow = MutableStateFlow<List<AIMessage>>(emptyList())
+    // The same, but null until the engine's first messages are in, for placing the call rows.
+    private val loadedMessagesFlow = MutableStateFlow<List<AIMessage>?>(null)
     private val statusFlow = MutableStateFlow<ThinkingStatus>(ThinkingStatus.Idle)
     private val hasMessagesFlow = MutableStateFlow(false)
     private val hasOlderMessagesFlow = MutableStateFlow(false)
@@ -331,6 +336,9 @@ private class LiveSessionController(
 
     /** The engine's messages, as last shown, before [unsent] is added. */
     private var engineMessages: List<AIMessage> = emptyList()
+
+    /** Whether [engineMessages] holds the engine's first messages or later ones. */
+    private var engineLoaded = false
 
     /**
      * Questions asked while no session was ready, oldest first, each with the id it is shown under:
@@ -347,6 +355,7 @@ private class LiveSessionController(
     private var engineScope: CoroutineScope? = null
     private var toolCallsJob: Job? = null
     private var connectivityJob: Job? = null
+    private var voiceCallsJob: Job? = null
 
     init {
         scope.coroutineContext[Job]?.invokeOnCompletion { close() }
@@ -381,6 +390,18 @@ private class LiveSessionController(
                             sessionFlow.value = made
                             made
                         }
+                    // Started with the first session and kept until closed, so the rows stay when a
+                    // retry opens another session.
+                    if (voiceCallsJob == null && !closed) {
+                        voiceCallsJob =
+                            followVoiceCalls(
+                                session = sessionFlow,
+                                messages = loadedMessagesFlow,
+                                hasOlderMessages = hasOlderMessagesFlow,
+                                rows = voiceCallRowsFlow,
+                                scope = scope,
+                            )
+                    }
                     val context =
                         if (session.session.conversationId.isNotEmpty()) {
                             resolveContext(session)
@@ -407,7 +428,8 @@ private class LiveSessionController(
                         engine = engine,
                         scope = childScope,
                         onMessages = { msgs ->
-                            engineMessages = msgs
+                            engineMessages = msgs.orEmpty()
+                            engineLoaded = msgs != null
                             publishMessages()
                         },
                         status = statusFlow,
@@ -569,6 +591,7 @@ private class LiveSessionController(
             synchronized(unsent) { unsent.map { (id, attempt) -> attempt.asPendingMessage(id) } }
         val msgs = if (queued.isEmpty()) engineMessages else engineMessages + queued
         messagesFlow.value = msgs
+        loadedMessagesFlow.value = if (engineLoaded) msgs else null
         hasMessagesFlow.value = msgs.isNotEmpty()
     }
 
@@ -627,6 +650,7 @@ private class LiveSessionController(
         closed = true
         connectJob?.cancel()
         stopFollowing()
+        voiceCallsJob?.cancel()
         val session = sessionFlow.value ?: return
         sessionFlow.value = null
         release(session)
@@ -672,6 +696,7 @@ private class LiveSessionController(
             closeAction = ::close,
             isLoadingOlderMessages = loadingOlderFlow.asStateFlow(),
             latestCarriesToolSteps = latestCarriesToolStepsFlow.asStateFlow(),
+            voiceCallRows = voiceCallRowsFlow.asStateFlow(),
         )
 }
 
@@ -679,13 +704,14 @@ private class LiveSessionController(
 internal fun followEngine(
     engine: ChatEngine,
     scope: CoroutineScope,
-    onMessages: (List<AIMessage>) -> Unit,
+    /** Gets the engine's messages, null until its first messages are in. */
+    onMessages: (List<AIMessage>?) -> Unit,
     status: MutableStateFlow<ThinkingStatus>,
     hasOlderMessages: MutableStateFlow<Boolean>,
     isLoadingOlderMessages: MutableStateFlow<Boolean>,
     latestCarriesToolSteps: MutableStateFlow<Boolean>,
 ) {
-    scope.launch { engine.messages.collect { msgs -> onMessages(msgs) } }
+    scope.launch { engine.loadedMessages.collect { msgs -> onMessages(msgs) } }
     scope.launch { engine.status.collect { status.value = it } }
     scope.launch { engine.hasOlderMessages.collect { hasOlderMessages.value = it } }
     scope.launch { engine.isLoadingOlderMessages.collect { isLoadingOlderMessages.value = it } }

@@ -18,7 +18,7 @@ Assume Kotlin 2.2, JVM 11 bytecode, AGP 8 with `kotlin-android`, Gradle with the
 ```
 core   io.getstream:stream-agents-android-core   io.getstream.agents.android.core   Headless Android library: HTTP, socket, state, Stream Chat (no Compose, no WebRTC)
 ui     io.getstream:stream-agents-android-ui     io.getstream.agents.android.ui     Jetpack Compose chat UI & AgentSessionState (depends on :core; no WebRTC)
-voice  io.getstream:stream-agents-android-voice  io.getstream.agents.android.voice  Audio-only SFU voice (`VoiceSession`) + Camera2 vision + Compose voice UI (`VoiceState`, `VoiceScreen`, `VoiceGlow`, `VoiceWave`, `VoiceCameraPreview`) (depends on :core, the audio-only WebRTC; declares RECORD_AUDIO)
+voice  io.getstream:stream-agents-android-voice  io.getstream.agents.android.voice  Audio-only SFU voice (`VoiceSession`) + Camera2 vision + Compose voice UI (`VoiceState`, `VoiceScreen`, `VoiceGlow`, `VoiceWave`, `VoiceCameraPreview`) (depends on :core, :ui for its design tokens and call time, the audio-only WebRTC; declares RECORD_AUDIO)
 ```
 
 Three Android library modules, mirroring Swift's split between `StreamAgents` and `StreamAgentsVoice`
@@ -40,7 +40,8 @@ artifact IDs, reverse-DNS lower-case Kotlin packages.
   `MessageList`, `MessageInput`, `MarkdownLatex`, `ToolCalls`, `Suggestions`, and `StreamAITheme`.
   It has **no** dependency on `:voice`, WebRTC, or `RECORD_AUDIO`.
 - `voice` depends on `:core` + the audio-only WebRTC (`stream-video-webrtc-android-audioonly`,
-  `implementation`) + Compose UI (without `:ui` or `stream-chat-android-ai-compose`) and ships
+  `implementation`) + `:ui` (`implementation`, for its design tokens and call time only) + Compose UI
+  (without `stream-chat-android-ai-compose`) and ships
   `VoiceSession`, `VoiceAgentState`, `VoiceState`, `VoiceScreen`, `VoiceGlow`, `VoiceWave`,
   `VoiceIndicator`, `VoiceCaptions`, `VoiceControls`, `VoiceCameraPreview` and
   `rememberVoiceState`. Its SFU client (`voice.internal.sfu`), Camera2 vision
@@ -268,7 +269,8 @@ for the router, Stream Chat and the voice call. There is no call token and no cr
   `give(kind, client)` records an app's own. Both are `@InternalAgentsApi`.
 - `agents.disconnect()` closes only what was built. Leaving a call or closing a session
   disconnects nothing; the next session reuses the client.
-- The chat socket connects for `chat` and `video`, so a voice join names its connection id
+- The chat socket connects for `chat`, and for `video` too when the app built `Backend` with
+  `calls = true`, so a voice join names its connection id
   (`Backend.coordinatorConnectionId()`) when one is open. A join never opens or waits for one.
 - A hand-written type that holds a token (`StreamCredentials`, `Guest`) overrides `toString()` to
   show it as `[redacted]` (`REDACTED`), since a data class prints every field. The generated

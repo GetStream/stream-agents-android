@@ -110,6 +110,9 @@ afterEvaluate {
 
 dependencies {
     api(project(":stream-agents-android-core"))
+    // The design tokens and the call time the voice UI shares with the chat. Never `api`: no ui
+    // type is part of this module's API.
+    implementation(project(":stream-agents-android-ui"))
     // The audio-only WebRTC the SFU client is built on. Never `api`: no WebRTC type is part of
     // this SDK's API.
     implementation(libs.stream.webrtc.audioonly)

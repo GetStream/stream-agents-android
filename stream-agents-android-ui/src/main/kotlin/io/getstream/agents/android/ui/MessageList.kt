@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -204,6 +205,7 @@ private fun MessageListContent(
     val status by state.status.collectAsStateWithLifecycle()
     val hasOlderMessages by state.hasOlderMessages.collectAsStateWithLifecycle()
     val isLoadingOlder by state.isLoadingOlderMessages.collectAsStateWithLifecycle()
+    val voiceCallRows by state.voiceCallRows.collectAsStateWithLifecycle()
     val composerInset = LocalComposerInset.current
 
     // The rows show only the replies on screen, so the host takes every reply's UI first, and a
@@ -212,7 +214,13 @@ private fun MessageListContent(
 
     val thinking = status as? ThinkingStatus.Thinking
 
-    if (messages.isEmpty() && thinking == null) {
+    // A row shows after its message, inside that message's item; one made before any message shows
+    // first, one waiting for a place shows at the end, and one whose message isn't loaded is
+    // hidden.
+    val callRows =
+        remember(messages, voiceCallRows) { arrangeVoiceCallRows(messages, voiceCallRows) }
+
+    if (messages.isEmpty() && thinking == null && callRows.isEmpty) {
         Column(modifier = modifier.fillMaxSize().composerInsetPadding(composerInset)) {
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -354,49 +362,81 @@ private fun MessageListContent(
             contentPadding = contentPadding,
         ) {
             itemsIndexed(
+                items = callRows.leading,
+                key = { _, row -> "__voice_call_${row.record.id}" },
+                contentType = { _, _ -> "voice_call" },
+            ) { index, row ->
+                val last = index == callRows.leading.lastIndex
+                VoiceCallStatusItem(
+                    factory,
+                    row,
+                    top = if (index > 0) 16.dp else 0.dp,
+                    bottom = if (last && messages.isNotEmpty()) 16.dp else 0.dp,
+                )
+            }
+
+            itemsIndexed(
                 items = messages,
                 key = { _, msg -> msg.id },
                 contentType = { _, msg -> msg.role },
             ) { index, msg ->
-                when (msg.role) {
-                    MessageRole.User -> {
-                        // A new turn sits further from the previous one than parts of a turn.
-                        Box(modifier = Modifier.padding(top = if (index > 0) 24.dp else 0.dp)) {
-                            factory.UserMessage(UserMessageParams(message = msg))
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    when (msg.role) {
+                        MessageRole.User -> {
+                            // A new turn sits further from the previous one than parts of a turn.
+                            Box(modifier = Modifier.padding(top = if (index > 0) 24.dp else 0.dp)) {
+                                factory.UserMessage(UserMessageParams(message = msg))
+                            }
                         }
-                    }
-                    MessageRole.Assistant -> {
-                        // The reply's last part and the actions row pad the space between them.
-                        Column(
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .padding(top = if (index > 0) 16.dp else 0.dp)
-                        ) {
-                            CompositionLocalProvider(LocalThinkingSince provides thinkingSince) {
-                                factory.AssistantMessage(
-                                    AssistantMessageParams(
+                        MessageRole.Assistant -> {
+                            // The reply's last part and the actions row pad the space between
+                            // them.
+                            Column(
+                                modifier =
+                                    Modifier.fillMaxWidth()
+                                        .padding(top = if (index > 0) 16.dp else 0.dp)
+                            ) {
+                                CompositionLocalProvider(
+                                    LocalThinkingSince provides thinkingSince
+                                ) {
+                                    factory.AssistantMessage(
+                                        AssistantMessageParams(
+                                            message = msg,
+                                            onDecideTool = onDecideTool,
+                                            onConnectTool = onConnectTool,
+                                            onDeclineAuthorization = onDeclineAuthorization,
+                                            onRetryAuthorization = onRetryAuthorization,
+                                        )
+                                    )
+                                }
+                                factory.ReplyActions(
+                                    ReplyActionsParams(
                                         message = msg,
-                                        onDecideTool = onDecideTool,
-                                        onConnectTool = onConnectTool,
-                                        onDeclineAuthorization = onDeclineAuthorization,
-                                        onRetryAuthorization = onRetryAuthorization,
+                                        isLatestReply = msg.id == latestAssistantId,
                                     )
                                 )
                             }
-                            factory.ReplyActions(
-                                ReplyActionsParams(
-                                    message = msg,
-                                    isLatestReply = msg.id == latestAssistantId,
-                                )
-                            )
                         }
+                    }
+                    callRows.byMessage[msg.id]?.forEach { row ->
+                        key(row.record.id) { VoiceCallStatusItem(factory, row, top = 16.dp) }
                     }
                 }
             }
 
+            items(
+                items = callRows.end,
+                key = { row -> "__voice_call_${row.record.id}" },
+                contentType = { "voice_call" },
+            ) { row ->
+                val anythingAbove = messages.isNotEmpty() || callRows.leading.isNotEmpty()
+                VoiceCallStatusItem(factory, row, top = if (anythingAbove) 16.dp else 0.dp)
+            }
+
             if (activeThinking != null) {
                 item(key = "__agent_thinking__", contentType = "thinking") {
-                    Box(Modifier.padding(top = if (messages.isNotEmpty()) 16.dp else 0.dp)) {
+                    val anythingAbove = messages.isNotEmpty() || !callRows.isEmpty
+                    Box(Modifier.padding(top = if (anythingAbove) 16.dp else 0.dp)) {
                         AgentThinkingIndicator(thinking = activeThinking, since = thinkingSince)
                     }
                 }
@@ -460,6 +500,19 @@ private fun MessageListContent(
                 }
             )
         }
+    }
+}
+
+/** A call's status line in the list, [top] and [bottom] spacing it from the items around it. */
+@Composable
+private fun VoiceCallStatusItem(
+    factory: AgentSessionComponentFactory,
+    row: VoiceCallRow,
+    top: Dp,
+    bottom: Dp = 0.dp,
+) {
+    Box(modifier = Modifier.padding(top = top, bottom = bottom)) {
+        factory.VoiceCallStatus(VoiceCallStatusParams(record = row.record))
     }
 }
 
