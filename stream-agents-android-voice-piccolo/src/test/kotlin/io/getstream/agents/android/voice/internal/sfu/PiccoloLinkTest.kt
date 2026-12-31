@@ -255,6 +255,52 @@ class PiccoloLinkTest {
     }
 
     @Test
+    fun `audio that stops for good or loses the microphone requests one fresh join`() = runTest {
+        val failures =
+            listOf<Pair<String, (PiccoloEvents) -> Unit>>(
+                "audio_stopped" to { it.audio("stopped") },
+                "microphone_stopped" to { it.audio("started", hasMicrophone = false) },
+            )
+        for ((code, fail) in failures) {
+            val audio = TestConnection()
+            val link = link(audio)
+            link.start()
+            audio.events.audio("started", hasMicrophone = true)
+            audio.events.error("audio_error")
+            fail(audio.events)
+            val signal = link.awaitRejoin()
+            assertTrue(signal.cause.message.orEmpty().contains(code), code)
+            assertNull(signal.migratingFrom)
+            audio.events.audio("stopped")
+            link.assertDrained()
+            link.leave()
+        }
+    }
+
+    @Test
+    fun `audio that restarts, never had a microphone or stops with the call requests no join`() =
+        runTest {
+            val audio = TestConnection()
+            val link = link(audio)
+            link.start()
+            val events = audio.events
+            events.audio("started", hasMicrophone = false)
+            events.audio("started", hasMicrophone = true)
+            events.error("audio_error")
+            events.audio("started", hasMicrophone = true)
+            events.audio("route")
+            assertEquals(PiccoloPhase.Connected, events.phase)
+            link.assertDrained()
+
+            // Piccolo stops its audio before it says why the call closed.
+            events.audio("stopped", isClosed = true)
+            events.closed("kicked")
+            assertIs<SfuJoinException>(link.ended.first())
+            link.assertDrained()
+            link.leave()
+        }
+
+    @Test
     fun `transient failures request exactly one fresh join and migrations name the edge`() =
         runTest {
             val closes =
@@ -885,6 +931,12 @@ class PiccoloLinkTest {
         commit()
     }
 }
+
+private fun PiccoloEvents.audio(
+    event: String,
+    hasMicrophone: Boolean = false,
+    isClosed: Boolean = false,
+) = audioChanged(event, hasMicrophone = hasMicrophone, isClosed = isClosed)
 
 private suspend fun VoiceCall.awaitRejoin(): RejoinSignal = needsRejoin.first()
 

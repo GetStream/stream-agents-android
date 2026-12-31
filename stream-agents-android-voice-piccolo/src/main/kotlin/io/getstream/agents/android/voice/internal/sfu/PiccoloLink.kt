@@ -32,6 +32,7 @@ import io.getstream.agents.android.voice.transport.VoiceMeter
 import io.getstream.agents.android.voice.transport.awaitOnline
 import io.getstream.piccolo.AudioTap
 import io.getstream.piccolo.CallEvent
+import io.getstream.piccolo.ConnectionState
 import io.getstream.piccolo.DeviceAudioDriver
 import io.getstream.piccolo.PiccoloAudioConfig
 import io.getstream.piccolo.PiccoloAuth
@@ -302,6 +303,8 @@ internal class PiccoloEvents(
     private val talking = MutableStateFlow(NOBODY)
     val speakers = talking.asStateFlow()
     private var deadline: Job? = null
+    // Only the audio device's events use it, on Main.
+    private var hadMicrophone = false
     var edge: String? = null
 
     @Volatile
@@ -391,8 +394,7 @@ internal class PiccoloEvents(
             "e2ee_unsupported",
             "mic_permission_denied",
             "audio_start_failed" -> refused(code)
-            // DeviceAudio emits audio_error before its automatic restart recovery; permanent
-            // failures arrive as audio_start_failed.
+            // Piccolo restarts its audio after this one. audioChanged hears when that fails.
             "audio_error" -> {
                 if (synchronized(this) { isActive }) {
                     Log.w(
@@ -403,6 +405,24 @@ internal class PiccoloEvents(
             }
             "migrate_host_denied" -> lost(code, edge)
             else -> lost(code)
+        }
+    }
+
+    /**
+     * What Piccolo's audio device reports. After a failure it restarts, at first with the
+     * microphone and then without it, and gives up after a few. Piccolo sends no error for either,
+     * so the call would stay connected in silence: a fresh join starts the audio again. [isClosed]
+     * is for the stop that comes with the end of the call, whose reason follows it.
+     */
+    fun audioChanged(event: String, hasMicrophone: Boolean, isClosed: Boolean) {
+        if (isClosed) return
+        when (event) {
+            "started" -> {
+                val lostMicrophone = hadMicrophone && !hasMicrophone
+                hadMicrophone = hasMicrophone
+                if (lostMicrophone) lost("microphone_stopped")
+            }
+            "stopped" -> lost("audio_stopped")
         }
     }
 
@@ -587,6 +607,16 @@ private class RealPiccoloConnection(
                     is CallEvent.CustomEvent -> Unit
                 }
             }
+        // Piccolo's driver listens here too, and passes on only errors and routes.
+        val driverListener = device.onEvent
+        device.onEvent = { event, info ->
+            driverListener?.invoke(event, info)
+            events.audioChanged(
+                event = event,
+                hasMicrophone = info["capture"] == true,
+                isClosed = call.connection == ConnectionState.CLOSED,
+            )
+        }
         call.join()
     }
 
