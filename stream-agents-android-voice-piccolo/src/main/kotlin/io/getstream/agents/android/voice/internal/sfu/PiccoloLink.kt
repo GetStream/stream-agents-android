@@ -390,8 +390,17 @@ internal class PiccoloEvents(
         when (code) {
             "e2ee_unsupported",
             "mic_permission_denied",
-            "audio_error",
             "audio_start_failed" -> refused(code)
+            // DeviceAudio emits audio_error before its automatic restart recovery; permanent
+            // failures arrive as audio_start_failed.
+            "audio_error" -> {
+                if (synchronized(this) { isActive }) {
+                    Log.w(
+                        TAG,
+                        "Piccolo audio error: code=$code, transport=${transport() ?: "none"}",
+                    )
+                }
+            }
             "migrate_host_denied" -> lost(code, edge)
             else -> lost(code)
         }

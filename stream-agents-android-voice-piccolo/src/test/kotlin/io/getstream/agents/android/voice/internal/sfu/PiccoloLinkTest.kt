@@ -198,8 +198,7 @@ class PiccoloLinkTest {
                 "replaced",
                 "invalid",
             )
-        val errors =
-            listOf("e2ee_unsupported", "mic_permission_denied", "audio_error", "audio_start_failed")
+        val errors = listOf("e2ee_unsupported", "mic_permission_denied", "audio_start_failed")
         for (code in closes + errors) {
             val stop = signal(code, closes)
             val rejected = TestConnection(stop)
@@ -223,6 +222,36 @@ class PiccoloLinkTest {
             link.assertDrained()
             link.leave()
         }
+    }
+
+    @Test
+    fun `audio_error does not end a call while audio_start_failed still refuses it`() = runTest {
+        val joiningAudio = TestConnection {}
+        val joiningLink = link(joiningAudio)
+        val joining = launch { joiningLink.start() }
+        runCurrent()
+        val beforeJoinError = Log.logged.size
+        joiningAudio.events.error("audio_error")
+        assertEquals(PiccoloPhase.Joining, joiningAudio.events.phase)
+        assertEquals(1, Log.logged.drop(beforeJoinError).count { it.isPiccoloWarning() })
+        joiningAudio.events.attached(mediaCapable = true)
+        joining.join()
+        assertEquals(PiccoloPhase.Connected, joiningAudio.events.phase)
+
+        val beforeActiveError = Log.logged.size
+        joiningAudio.events.error("audio_error")
+        assertEquals(PiccoloPhase.Connected, joiningAudio.events.phase)
+        val warnings = Log.logged.drop(beforeActiveError).filter { it.isPiccoloWarning() }
+        assertEquals(1, warnings.size)
+        assertTrue(warnings.single().message.orEmpty().contains("code=audio_error"))
+        joiningLink.assertDrained()
+
+        joiningAudio.events.error("audio_start_failed")
+        val refusal = assertIs<SfuJoinException>(joiningLink.ended.first())
+        assertFalse(refusal.isRetryable)
+        assertEquals("The call ended (audio_start_failed)", refusal.message)
+        joiningLink.assertDrained()
+        joiningLink.leave()
     }
 
     @Test
@@ -727,7 +756,7 @@ class PiccoloLinkTest {
                 runTogether(
                     executor,
                     { refusedAudio.events.closed("kicked") },
-                    { refusedAudio.events.error("audio_error") },
+                    { refusedAudio.events.error("audio_start_failed") },
                 )
                 assertEquals(1, Log.logged.drop(beforeRefused).count { it.isPiccoloWarning() })
                 assertIs<SfuJoinException>(refusedLink.ended.first())
