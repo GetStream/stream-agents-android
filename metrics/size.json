@@ -4,7 +4,7 @@
     "stream-agents-android-ui": 16760,
     "stream-agents-android-voice": 17172,
     "stream-agents-android-voice-webrtc": 5768,
-    "stream-agents-android-voice-piccolo": 5032,
+    "stream-agents-android-voice-piccolo": 4076,
     "stream-agents-android-openui": 1252,
     "stream-agents-android-a2ui": 428
   },
@@ -13,7 +13,7 @@
     "stream-agents-android-ui": 1504,
     "stream-agents-android-voice": 1024,
     "stream-agents-android-voice-webrtc": 5276,
-    "stream-agents-android-voice-piccolo": 4972,
+    "stream-agents-android-voice-piccolo": 4012,
     "stream-agents-android-openui": 780,
     "stream-agents-android-a2ui": 496
   }
