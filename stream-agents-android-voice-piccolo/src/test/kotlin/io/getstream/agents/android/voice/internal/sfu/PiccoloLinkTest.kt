@@ -278,27 +278,40 @@ class PiccoloLinkTest {
     }
 
     @Test
-    fun `audio that restarts, never had a microphone or stops with the call requests no join`() =
-        runTest {
-            val audio = TestConnection()
-            val link = link(audio)
-            link.start()
-            val events = audio.events
-            events.audio("started", hasMicrophone = false)
-            events.audio("started", hasMicrophone = true)
+    fun `a call that starts without a microphone is refused`() = runTest {
+        val audio = TestConnection { events ->
             events.error("audio_error")
-            events.audio("started", hasMicrophone = true)
-            events.audio("route")
-            assertEquals(PiccoloPhase.Connected, events.phase)
-            link.assertDrained()
-
-            // Piccolo stops its audio before it says why the call closed.
-            events.audio("stopped", isClosed = true)
-            events.closed("kicked")
-            assertIs<SfuJoinException>(link.ended.first())
-            link.assertDrained()
-            link.leave()
+            events.audio("started", hasMicrophone = false)
+            events.attached(mediaCapable = true)
         }
+        val link = link(audio)
+        val refusal = assertFailsWith<SfuJoinException> { link.start() }
+        assertFalse(refusal.isRetryable)
+        assertEquals("The call ended (microphone_unavailable)", refusal.message)
+        assertTrue(audio.isClosed)
+        link.assertDrained()
+    }
+
+    @Test
+    fun `audio that restarts or stops with the call requests no join`() = runTest {
+        val audio = TestConnection()
+        val link = link(audio)
+        link.start()
+        val events = audio.events
+        events.audio("started", hasMicrophone = true)
+        events.error("audio_error")
+        events.audio("started", hasMicrophone = true)
+        events.audio("route")
+        assertEquals(PiccoloPhase.Connected, events.phase)
+        link.assertDrained()
+
+        // Piccolo stops its audio before it says why the call closed.
+        events.audio("stopped", isClosed = true)
+        events.closed("kicked")
+        assertIs<SfuJoinException>(link.ended.first())
+        link.assertDrained()
+        link.leave()
+    }
 
     @Test
     fun `transient failures request exactly one fresh join and migrations name the edge`() =

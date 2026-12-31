@@ -411,17 +411,19 @@ internal class PiccoloEvents(
     /**
      * What Piccolo's audio device reports. After a failure it restarts, at first with the
      * microphone and then without it, and gives up after a few. Piccolo sends no error for either,
-     * so the call would stay connected in silence: a fresh join starts the audio again. [isClosed]
-     * is for the stop that comes with the end of the call, whose reason follows it.
+     * so the call would stay connected in silence: a fresh join starts the audio again. A call that
+     * has no microphone from the start is refused, since the agent would never hear the person.
+     * [isClosed] is for the stop that comes with the end of the call, whose reason follows it.
      */
     fun audioChanged(event: String, hasMicrophone: Boolean, isClosed: Boolean) {
         if (isClosed) return
         when (event) {
-            "started" -> {
-                val lostMicrophone = hadMicrophone && !hasMicrophone
-                hadMicrophone = hasMicrophone
-                if (lostMicrophone) lost("microphone_stopped")
-            }
+            "started" ->
+                when {
+                    hasMicrophone -> hadMicrophone = true
+                    hadMicrophone -> lost("microphone_stopped")
+                    else -> refused("microphone_unavailable")
+                }
             "stopped" -> lost("audio_stopped")
         }
     }
